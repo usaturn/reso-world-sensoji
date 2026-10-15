@@ -1,4 +1,4 @@
-# Local-only repository for parallel work on the asakusa01 sub-issues (no remote; never pushed).
+# Repository for asakusa01 (origin: usaturn/reso-world-sensoji, private).
 # Generated or session-bound files stay out: environments, caches, ResoLoop state, bundles and build outputs.
 .venv/
 __pycache__/

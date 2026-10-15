@@ -29,6 +29,7 @@ Use `resoloop` as the only mutation interface for Resonite content in this proje
 
 - このプロジェクトは Git リポジトリ `usaturn/reso-world-sensoji`（非公開、remote は `origin`）。`main` が統合の基準で、統合したら `main` を push する。`si/<ID>` は push しない。実機の state（`.resoloop/`）と統合マニフェスト（`content/`）は Git に入れず、この checkout にだけある
 - 2026-10-16 に履歴を 1 コミット（旧 `main` の `407ff5d` と同じ tree）にまとめた（create-reso-world #92）。Issue・Plan・報告にある旧 SHA は、`/workspaces/reso-world/worlds/asakusa01-history-407ff5d.bundle` を別の場所に `git clone --bare` して引く。このリポジトリには fetch しない
+- Meshy の原本 `worlds/asakusa01-meshy/` と旧履歴のバンドルは、まとめて 1 つのアーカイブにして Google Drive に保存してある（https://drive.google.com/file/d/1jWPPHT_7RGh6cB2PpTFD7pADLYCWFAo0/view?usp=drive_link）。ローカルの原本も消さない
 - 子 Issue の担当は、ブランチ `si/<ID>`（例 `si/A1`）と兄弟の worktree `worlds/asakusa01-<ID>/` で作業する: `git -C /workspaces/reso-world/worlds/asakusa01 worktree add ../asakusa01-<ID> -b si/<ID> main`。worktree では `uv sync` し、テクスチャを `uv run python -m modeling.asakusa01.surfaces`、看板のテクスチャを `uv run python -m modeling.asakusa01.signs` で焼いてからビルドする（看板のテクスチャが無いと、看板を置かないセクタも含めてどのセクタのビルドも `FileNotFoundError` で止まる）
 - 実機（Resonite、`resoloop diff`・`apply`・`capture`）に触るのは統合役（Issue #69 を受け持つセッション）だけ。子 Issue の担当は、オフラインのテスト・ruff・自分のセクタの Blender ビルドと export・統合マニフェストの `resoloop validate` まで
 - 持ち主のファイルは子 Issue に書いてある。共有のファイル（`sectors.py` の一覧、`materials.py` の `MATERIALS`、`pipeline.py`、`layout.py`、`build.py`）を変えるときは最小にし、コミットを分け、子 Issue の完了報告に書く

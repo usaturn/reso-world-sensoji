@@ -1,0 +1,128 @@
+{
+  "name": "jokoro",
+  "blend": "jokoro.blend",
+  "object": "jokoro",
+  "collection": "Asakusa01MeshyJokoroExport",
+  "materials": [
+    "Asakusa01_meshy_jokoro"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "4513c98b8f783ee5459dfaa57e1a0191c6bd6d74e0f75a06992a28e47a8eb56e",
+    "bytes": 45083936
+  },
+  "triangles_source": 1209830,
+  "triangles": 14700,
+  "triangle_target": 15000,
+  "welded_vertices": 41674,
+  "decimate": [
+    {
+      "before": 1209830,
+      "ratio": 0.01215,
+      "after": 14700
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 2.4,
+  "yaw_deg": 0.0,
+  "scale_from_source": 1.26317,
+  "dimensions_m": [
+    1.9972,
+    1.6153,
+    2.3981
+  ],
+  "bounds_m": {
+    "min": [
+      -0.9992,
+      -0.808,
+      0.0001
+    ],
+    "max": [
+      0.9979,
+      0.8073,
+      2.3982
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/jokoro-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/jokoro-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/jokoro-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/jokoro-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    }
+  },
+  "emission": {
+    "kept": false,
+    "max_255": 2
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.048,
+    "max_ray_distance_m": 0.1439,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 319,
+      "cover": 0.6329,
+      "stretch": 0.1664,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "prop",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A large bronze Japanese temple incense burner (jokoro) on a stone pedestal, an ornate roof-shaped lid with lion finials, four legs, green patina bronze, a cyberpunk retrofit with small exhaust fan vents and cables on the base.",
+    "preview": {
+      "operation": "jokoro-preview",
+      "task_id": "01a12778-a38f-7319-9a1b-4363e9095571",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "jokoro-refine",
+      "task_id": "01a128f3-d771-727b-a9d1-b086e0460e8d",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+--- a/modeling/asakusa01/blender_io.py
++++ b/modeling/asakusa01/blender_io.py
+@@ -30,7 +30,7 @@
+ 
+ def face_uvs(points, normal, spec, explicit) -> list[tuple[float, float]]:
+     """UVs of one Blender face (``points`` and ``normal`` in Blender coordinates, world-anchored)."""
+-    if spec.surface is None:
++    if spec.surface is None and spec.image is None:
+         return metric_face_uvs(points, tuple(-c for c in normal), uv_per_meter=UV_PER_METER)
+     scale = 1.0 / spec.tile
+     if explicit is not None and abs(uv_area(explicit)) > 1e-9:     # a sheet's rim has no UV area: project it

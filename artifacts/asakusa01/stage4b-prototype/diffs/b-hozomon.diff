@@ -1,0 +1,20 @@
+--- a/modeling/asakusa01/hozomon.py
++++ b/modeling/asakusa01/hozomon.py
+@@ -11,7 +11,7 @@
+ from typing import Any
+ 
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import wa
+ from modeling.asakusa01.layout import centre_x
+ from modeling.asakusa01.sectors import register
+@@ -182,4 +182,8 @@
+             g.Assembly("lantern", "hozomon-lanterns", "hozomon", origin, lantern_parts(m), {"masses": []}),
+             g.Assembly("sandals", "hozomon-sandals", "hozomon", origin, sandal_parts(m), {"masses": []}),
+             g.Assembly("leds", "hozomon-leds", "hozomon", origin, fittings.eave_leds(parts, "led"), dict(meta)),
++            # Stage 4b: the sponsors' holograms over the end of Nakamise (a cultural asset as a billboard).
++            g.Assembly("holo", "hozomon-sponsors", "hozomon", origin,
++                       [signage.holo_panel(f"sponsor-{k}", (centre_x(m) + dx, y0 + 13.0, z0 - 3.2), 4.8, k, 180.0)
++                        for k, dx in enumerate((-5.4, 0.0, 5.4))], dict(meta)),
+             *cameras]

@@ -1,0 +1,72 @@
+--- a/modeling/asakusa01/nakamise.py
++++ b/modeling/asakusa01/nakamise.py
+@@ -21,7 +21,7 @@
+ 
+ from modeling.asakusa01 import SEED, STOREY
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import wa
+ from modeling.asakusa01.sectors import register
+ 
+@@ -55,7 +55,8 @@
+ # --------------------------------------------------------------------------- shop rows
+ 
+ 
+-def shop_row(m: dict[str, Any]) -> list[g.MeshData]:
++def shop_row(m: dict[str, Any], bays: list[tuple[float, float, bool]] | None = None) -> list[g.MeshData]:
++    """The row's parts; ``bays`` (if given) collects each shop's (z from, z to, closed) for the signs."""
+     (x0, y0, z0), (x1, _, z1) = m["min"], m["max"]
+     s = 1.0 if x0 > 0 else -1.0                       # +1: east row (street on its low-x face)
+     street, back = (x0, x1) if s > 0 else (x1, x0)
+@@ -82,9 +83,12 @@
+         parts += wa.pillar(f"post{k}", street + s * POST_R, z, y0, ground, POST_R, VERMILION)
+     for k in range(n):
+         za, zb = zs[k] + POST_R + 0.05, zs[k + 1] - POST_R - 0.05
+-        if rng.random() < CLOSED_SHARE:
+-            parts.append(_box(f"shutter{k}", (min(street, street + s * 0.08), y0, za),
+-                              (max(street, street + s * 0.08), ground - 0.45, zb), "bldg_shutter"))
++        closed = rng.random() < CLOSED_SHARE
++        if bays is not None:
++            bays.append((za, zb, closed))
++        if closed:
++            parts.append(_box(f"shutter{k}", (min(street + s * 0.03, street + s * 0.11), y0, za),
++                              (max(street + s * 0.03, street + s * 0.11), ground - 0.45, zb), "bldg_shutter"))
+             parts.append(_box(f"shutter-box{k}", (min(street, street + s * 0.3), ground - 0.45, za),
+                               (max(street, street + s * 0.3), ground - 0.1, zb), "bldg_shutter"))
+         else:
+@@ -276,18 +280,23 @@
+ def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
+     out = []
+     origin = (0.0, 0.0, 0.0)
++    shops = blades = 0                                   # running sign cells (stage 4b)
+     for m in data["masses"]:
+         if m["sector"] != "nakamise":
+             continue
+         if m["kind"] == "shop-row":
+             name = m["id"].replace("shops-", "nakamise-")
+-            parts = shop_row(m)
++            bays: list[tuple[float, float, bool]] = []
++            parts = shop_row(m, bays)
+             out.append(g.Assembly("shop-row", name, "nakamise", origin, parts,
+                                   {"masses": [m["id"]], "occludes": [m["id"]]}))
+             # Stage 4a: an LED line under the pent roof's street edge (庇の LED), magenta and cyan in turn.
+             led = "led_magenta" if int(m["id"][-1]) % 2 else "led"
+             out.append(g.Assembly("leds", f"{name}-leds", "nakamise", origin,
+                                   fittings.eave_leds(parts, led, prefixes=("pent",)), {"masses": [], "parent": name}))
++            # Stage 4b: shop-name boards, LED screens over the shutters and a ticker under the eave beam.
++            out += signage.shop_signs(name, m, bays, shops)
++            shops += len(bays)
+         else:
+             parts, finish = building(m, data)
+             tint = _rng(m["id"] + ":tint").choice(TINTS[finish])
+@@ -295,4 +304,9 @@
+             out.append(g.Assembly("building", f"bldg-{m['id']}", "nakamise", origin, parts,
+                                   {"masses": [m["id"]], "occludes": [m["id"]], "tint": {finish: tint},
+                                    "refine": STOREY}))
++            if m["id"].startswith("back-"):              # stage 4b: blade signs, and a few rooftop adverts
++                out += signage.blade_signs(f"bldg-{m['id']}", m, parts, blades)
++                blades += 2
++                if m["id"] in signage.BILLBOARDS:
++                    out.append(signage.billboard(f"bldg-{m['id']}", m, signage.BILLBOARDS[m["id"]]))
+     return out

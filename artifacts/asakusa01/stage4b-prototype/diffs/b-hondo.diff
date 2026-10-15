@@ -1,0 +1,21 @@
+--- a/modeling/asakusa01/hondo.py
++++ b/modeling/asakusa01/hondo.py
+@@ -10,7 +10,7 @@
+ from typing import Any
+ 
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import shapes, wa
+ from modeling.asakusa01.layout import centre_x
+ from modeling.asakusa01.sectors import register
+@@ -149,6 +149,9 @@
+            g.Assembly("leds", "hondo-hall-leds", "hondo", (0.0, 0.0, 0.0), fittings.eave_leds(hall, "led_amber"),
+                       {"masses": [], "parent": "hondo-hall"}),
+            g.Assembly("lantern", "hondo-lantern", "hondo", (0.0, 0.0, 0.0), lantern_parts(ms), {"masses": []})]
++    x, beam_low, z = _lantern_beam(ms)                  # stage 4b: the lantern's electronic band
++    out.append(signage.lantern_band("hondo-lantern-band", "hondo-lantern", "hondo", x, beam_low - LANTERN_H / 2, z,
++                                    LANTERN_R, "band_hondo", height=0.6))
+     for mid in ("wall-w", "wall-e"):
+         out.append(g.Assembly("wall", f"hondo-{mid}", "hondo", (0.0, 0.0, 0.0), wall_parts(ms[mid]),
+                               {"masses": [mid], "occludes": [mid]}))

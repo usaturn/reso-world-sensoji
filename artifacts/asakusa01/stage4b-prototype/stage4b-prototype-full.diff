@@ -1,0 +1,1320 @@
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/blender_io.py work/modeling/asakusa01/blender_io.py
+--- a/modeling/asakusa01/blender_io.py	2026-10-11 04:03:10.888908261 +0900
++++ b/modeling/asakusa01/blender_io.py	2026-10-11 04:02:51.934974572 +0900
+@@ -30,7 +30,7 @@
+ 
+ def face_uvs(points, normal, spec, explicit) -> list[tuple[float, float]]:
+     """UVs of one Blender face (``points`` and ``normal`` in Blender coordinates, world-anchored)."""
+-    if spec.surface is None:
++    if spec.surface is None and spec.image is None:
+         return metric_face_uvs(points, tuple(-c for c in normal), uv_per_meter=UV_PER_METER)
+     scale = 1.0 / spec.tile
+     if explicit is not None and abs(uv_area(explicit)) > 1e-9:     # a sheet's rim has no UV area: project it
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/gate.py work/modeling/asakusa01/gate.py
+--- a/modeling/asakusa01/gate.py	2026-10-11 04:03:10.888700025 +0900
++++ b/modeling/asakusa01/gate.py	2026-10-11 04:11:56.839458905 +0900
+@@ -10,7 +10,7 @@
+ from typing import Any
+ 
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import wa
+ from modeling.asakusa01.layout import centre_x
+ from modeling.asakusa01.sectors import register
+@@ -109,4 +109,12 @@
+                                   1.3 * k, sweeps[sx])
+               for sx in (-1, 1) for k in range(2)]
+     out.append(g.Assembly("cables", "kaminarimon-cables", "gate", (0.0, 0.0, 0.0), cables, dict(meta)))
++    # Stage 4b: the e-paper band round the great lantern, and two multilingual guide holograms.
++    out.append(signage.lantern_band("kaminarimon-lantern-band", "kaminarimon-lantern", "gate", cx,
++                                    y0 + HEAD - 0.4 - LANTERN_H / 2, (z0 + z1) / 2, LANTERN_R, "band_kaminarimon"))
++    out.append(g.Assembly("holo", "plaza-guide", "gate", (0.0, 0.0, 0.0),
++                          [g.box("pedestal", (cx - 9.0, y0 + 0.6, 3.0), (0.5, 1.2, 0.5), "wa_stone"),
++                           signage.holo_panel("guide", (cx - 9.0, y0 + 1.75, 3.0), 2.4, 3, 180.0)], {"masses": []}))
++    out.append(g.Assembly("holo", "nakamise-holo", "gate", (0.0, 0.0, 0.0),
++                          [signage.holo_panel("nakamise", (cx, y0 + 6.4, z1 + 1.3), 4.8, 5, 180.0)], {"masses": []}))
+     return out
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/hondo.py work/modeling/asakusa01/hondo.py
+--- a/modeling/asakusa01/hondo.py	2026-10-11 04:03:10.889694216 +0900
++++ b/modeling/asakusa01/hondo.py	2026-10-11 04:11:56.840669327 +0900
+@@ -10,7 +10,7 @@
+ from typing import Any
+ 
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import shapes, wa
+ from modeling.asakusa01.layout import centre_x
+ from modeling.asakusa01.sectors import register
+@@ -149,6 +149,9 @@
+            g.Assembly("leds", "hondo-hall-leds", "hondo", (0.0, 0.0, 0.0), fittings.eave_leds(hall, "led_amber"),
+                       {"masses": [], "parent": "hondo-hall"}),
+            g.Assembly("lantern", "hondo-lantern", "hondo", (0.0, 0.0, 0.0), lantern_parts(ms), {"masses": []})]
++    x, beam_low, z = _lantern_beam(ms)                  # stage 4b: the lantern's electronic band
++    out.append(signage.lantern_band("hondo-lantern-band", "hondo-lantern", "hondo", x, beam_low - LANTERN_H / 2, z,
++                                    LANTERN_R, "band_hondo", height=0.6))
+     for mid in ("wall-w", "wall-e"):
+         out.append(g.Assembly("wall", f"hondo-{mid}", "hondo", (0.0, 0.0, 0.0), wall_parts(ms[mid]),
+                               {"masses": [mid], "occludes": [mid]}))
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/hozomon.py work/modeling/asakusa01/hozomon.py
+--- a/modeling/asakusa01/hozomon.py	2026-10-11 04:03:10.889618893 +0900
++++ b/modeling/asakusa01/hozomon.py	2026-10-11 04:11:56.841829392 +0900
+@@ -11,7 +11,7 @@
+ from typing import Any
+ 
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import wa
+ from modeling.asakusa01.layout import centre_x
+ from modeling.asakusa01.sectors import register
+@@ -182,4 +182,8 @@
+             g.Assembly("lantern", "hozomon-lanterns", "hozomon", origin, lantern_parts(m), {"masses": []}),
+             g.Assembly("sandals", "hozomon-sandals", "hozomon", origin, sandal_parts(m), {"masses": []}),
+             g.Assembly("leds", "hozomon-leds", "hozomon", origin, fittings.eave_leds(parts, "led"), dict(meta)),
++            # Stage 4b: the sponsors' holograms over the end of Nakamise (a cultural asset as a billboard).
++            g.Assembly("holo", "hozomon-sponsors", "hozomon", origin,
++                       [signage.holo_panel(f"sponsor-{k}", (centre_x(m) + dx, y0 + 13.0, z0 - 3.2), 4.8, k, 180.0)
++                        for k, dx in enumerate((-5.4, 0.0, 5.4))], dict(meta)),
+             *cameras]
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/materials.py work/modeling/asakusa01/materials.py
+--- a/modeling/asakusa01/materials.py	2026-10-11 04:03:10.888759709 +0900
++++ b/modeling/asakusa01/materials.py	2026-10-11 04:02:51.935323345 +0900
+@@ -16,6 +16,7 @@
+ 
+ BLENDER_PREFIX = "Asakusa01_"
+ TEXTURE_DIR = PROJECT_ROOT / "artifacts" / "asakusa01" / "textures"
++SIGN_DIR = PROJECT_ROOT / "artifacts" / "asakusa01" / "signs"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -31,6 +32,14 @@
+     # "ground": upward faces on the world ground plane. Explicit part UVs (roof slopes) win over both.
+     projection: Literal["world", "ground"] = "world"
+     family: str | None = None        # vertex-colour wear profile (vcolor.WEAR); None: no vertex colours
++    # Stage 4b signs: ``image`` is a sign texture (``signs.SIGN_DIR / <image>.png``, explicit UVs in texture
++    # space, ``tile`` 1); ``unlit`` turns the exported PBS material into an UnlitMaterial with that BlendMode
++    # (bright in daylight); ``sprite`` = (columns, rows, frames, seconds per frame) steps a sprite sheet;
++    # ``scroll`` = (u, v) per second pans the texture (tickers, the lantern bands).
++    image: str | None = None
++    unlit: Literal["Opaque", "Alpha", "Additive"] | None = None
++    sprite: tuple[int, int, int, float] | None = None
++    scroll: tuple[float, float] | None = None
+ 
+ 
+ MATERIALS: dict[str, MaterialSpec] = {
+@@ -81,6 +90,20 @@
+     "bldg_glass": MaterialSpec((0.025, 0.03, 0.035), metallic=0.6, roughness=0.12),
+     "bldg_metal": MaterialSpec((0.42, 0.43, 0.44), metallic=0.6, roughness=0.5, family="metal"),
+     "bldg_shutter": MaterialSpec((0.36, 0.37, 0.38), metallic=0.5, roughness=0.55, family="metal"),
++    # Stage 4b signs (``signage.py`` places them, ``signs.py`` renders the textures).
++    "sign_board": MaterialSpec((1.0, 1.0, 1.0), roughness=0.6, image="sign-boards", tile=1.0),
++    "sign_board_neon": MaterialSpec((1.0, 1.0, 1.0), image="sign-boards", tile=1.0, unlit="Opaque"),
++    "sign_blade": MaterialSpec((1.0, 1.0, 1.0), image="sign-blades", tile=1.0, unlit="Opaque"),
++    "ad_square_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-1", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 3.0)),
++    "ad_square_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-2", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 3.5)),
++    "ad_square_3": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-3", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 2.5)),
++    "ad_wide_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-1", tile=1.0, unlit="Opaque", sprite=(2, 4, 8, 4.0)),
++    "ad_wide_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-2", tile=1.0, unlit="Opaque", sprite=(2, 4, 8, 5.0)),
++    "ticker": MaterialSpec((1.0, 1.0, 1.0), image="ticker", tile=1.0, unlit="Opaque", scroll=(0.04, 0.0)),
++    "band_kaminarimon": MaterialSpec((1.0, 1.0, 1.0), image="band-kaminarimon", tile=1.0, unlit="Opaque",
++                                     scroll=(0.03, 0.0)),
++    "band_hondo": MaterialSpec((1.0, 1.0, 1.0), image="band-hondo", tile=1.0, unlit="Opaque", scroll=(0.02, 0.0)),
++    "holo_text": MaterialSpec((1.0, 1.0, 1.0), image="holo", tile=1.0, unlit="Additive"),
+     # The site ground in front of the gates and in the precinct: granite paving on world-planar UVs.
+     "wa_paving": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="paving", tile=4.0, projection="ground"),
+ }
+@@ -106,6 +129,8 @@
+             shader.inputs["Emission Strength"].default_value = spec.emission_strength
+         if spec.surface:
+             _texture(material, shader, spec.surface)
++        if spec.image:
++            _image(material, shader, spec.image)
+         material.use_fake_user = True
+         created[name] = material
+     return created
+@@ -133,3 +158,20 @@
+             nmap.name, nmap.space = "normal-map", "TANGENT"
+             links.new(node.outputs["Color"], nmap.inputs["Color"])
+             links.new(nmap.outputs["Normal"], shader.inputs["Normal"])
++
++
++def _image(material: Any, shader: Any, name: str) -> None:
++    """Wire a sign texture (sRGB, no normal map) into Base Color: the exporter turns it into AlbedoTexture,
++    which the manifest hands to the UnlitMaterial of ``unlit`` signs."""
++    import bpy  # type: ignore[import-not-found]
++
++    path = SIGN_DIR / f"{name}.png"
++    if not path.is_file():
++        raise FileNotFoundError(f"{path} is missing: run `uv run python -m modeling.asakusa01.signs` first")
++    image = bpy.data.images.load(str(path), check_existing=True)
++    image.colorspace_settings.name = "sRGB"
++    nodes, links = material.node_tree.nodes, material.node_tree.links
++    node = nodes.get("tex-image") or nodes.new("ShaderNodeTexImage")
++    node.name, node.image = "tex-image", image
++    node.interpolation, node.extension, node.projection = "Linear", "REPEAT", "FLAT"
++    links.new(node.outputs["Color"], shader.inputs["Base Color"])
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/nakamise.py work/modeling/asakusa01/nakamise.py
+--- a/modeling/asakusa01/nakamise.py	2026-10-11 04:03:10.889316307 +0900
++++ b/modeling/asakusa01/nakamise.py	2026-10-11 04:02:51.935530429 +0900
+@@ -21,7 +21,7 @@
+ 
+ from modeling.asakusa01 import SEED, STOREY
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import wa
+ from modeling.asakusa01.sectors import register
+ 
+@@ -55,7 +55,8 @@
+ # --------------------------------------------------------------------------- shop rows
+ 
+ 
+-def shop_row(m: dict[str, Any]) -> list[g.MeshData]:
++def shop_row(m: dict[str, Any], bays: list[tuple[float, float, bool]] | None = None) -> list[g.MeshData]:
++    """The row's parts; ``bays`` (if given) collects each shop's (z from, z to, closed) for the signs."""
+     (x0, y0, z0), (x1, _, z1) = m["min"], m["max"]
+     s = 1.0 if x0 > 0 else -1.0                       # +1: east row (street on its low-x face)
+     street, back = (x0, x1) if s > 0 else (x1, x0)
+@@ -82,9 +83,12 @@
+         parts += wa.pillar(f"post{k}", street + s * POST_R, z, y0, ground, POST_R, VERMILION)
+     for k in range(n):
+         za, zb = zs[k] + POST_R + 0.05, zs[k + 1] - POST_R - 0.05
+-        if rng.random() < CLOSED_SHARE:
+-            parts.append(_box(f"shutter{k}", (min(street, street + s * 0.08), y0, za),
+-                              (max(street, street + s * 0.08), ground - 0.45, zb), "bldg_shutter"))
++        closed = rng.random() < CLOSED_SHARE
++        if bays is not None:
++            bays.append((za, zb, closed))
++        if closed:
++            parts.append(_box(f"shutter{k}", (min(street + s * 0.03, street + s * 0.11), y0, za),
++                              (max(street + s * 0.03, street + s * 0.11), ground - 0.45, zb), "bldg_shutter"))
+             parts.append(_box(f"shutter-box{k}", (min(street, street + s * 0.3), ground - 0.45, za),
+                               (max(street, street + s * 0.3), ground - 0.1, zb), "bldg_shutter"))
+         else:
+@@ -276,18 +280,23 @@
+ def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
+     out = []
+     origin = (0.0, 0.0, 0.0)
++    shops = blades = 0                                   # running sign cells (stage 4b)
+     for m in data["masses"]:
+         if m["sector"] != "nakamise":
+             continue
+         if m["kind"] == "shop-row":
+             name = m["id"].replace("shops-", "nakamise-")
+-            parts = shop_row(m)
++            bays: list[tuple[float, float, bool]] = []
++            parts = shop_row(m, bays)
+             out.append(g.Assembly("shop-row", name, "nakamise", origin, parts,
+                                   {"masses": [m["id"]], "occludes": [m["id"]]}))
+             # Stage 4a: an LED line under the pent roof's street edge (庇の LED), magenta and cyan in turn.
+             led = "led_magenta" if int(m["id"][-1]) % 2 else "led"
+             out.append(g.Assembly("leds", f"{name}-leds", "nakamise", origin,
+                                   fittings.eave_leds(parts, led, prefixes=("pent",)), {"masses": [], "parent": name}))
++            # Stage 4b: shop-name boards, LED screens over the shutters and a ticker under the eave beam.
++            out += signage.shop_signs(name, m, bays, shops)
++            shops += len(bays)
+         else:
+             parts, finish = building(m, data)
+             tint = _rng(m["id"] + ":tint").choice(TINTS[finish])
+@@ -295,4 +304,9 @@
+             out.append(g.Assembly("building", f"bldg-{m['id']}", "nakamise", origin, parts,
+                                   {"masses": [m["id"]], "occludes": [m["id"]], "tint": {finish: tint},
+                                    "refine": STOREY}))
++            if m["id"].startswith("back-"):              # stage 4b: blade signs, and a few rooftop adverts
++                out += signage.blade_signs(f"bldg-{m['id']}", m, parts, blades)
++                blades += 2
++                if m["id"] in signage.BILLBOARDS:
++                    out.append(signage.billboard(f"bldg-{m['id']}", m, signage.BILLBOARDS[m["id"]]))
+     return out
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/nakamise.py.orig work/modeling/asakusa01/nakamise.py.orig
+--- a/modeling/asakusa01/nakamise.py.orig	1970-01-01 09:00:00.000000000 +0900
++++ b/modeling/asakusa01/nakamise.py.orig	2026-10-11 04:02:51.289124291 +0900
+@@ -0,0 +1,298 @@
++"""Sector ``nakamise``: the Nakamise shop rows (仲見世) and the mixed-use buildings (雑居ビル) behind them and
++around the site (Spec 4.1, 5.1; stage 3).
++
++Shop rows: two storeys of vermilion posts and plastered upper walls with lattice windows under a low gabled
++tile roof whose ridge runs along the street. The ground floor opens into shallow shops (counters now, goods
++in stage 5) or is closed by roll shutters (LED screens in stage 4); a tiled pent roof shades the shop fronts.
++The back faces the alley with plain walls, doors, air-conditioners and pipes.
++
++Mixed-use buildings: tiled, concrete or painted boxes of 3.2 m storeys with windows, slab lips, shop fronts or
++back doors, air-conditioners and roof clutter on the faces seen from the site; each takes one of three facade
++textures, coloured per building by a vertex-colour tint. Windows hidden behind a neighbour are left out.
++
++Object names avoid the placeholders' ids (``shops-w1``, ``back-w1``, ``outer-w01``), so the placeholders are
++pruned rather than moved into this sector (their slot keys come from the names).
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import Any
++
++from modeling.asakusa01 import SEED, STOREY
++from modeling.asakusa01 import geometry as g
++from modeling.asakusa01 import fittings
++from modeling.asakusa01 import wa
++from modeling.asakusa01.sectors import register
++
++SHOP_BAY = 3.5           # target width of one shop
++GROUND = 3.3             # top of the shops' storey above the ground
++UPPER = 5.4              # top of the upper walls
++RIDGE = 6.7              # roof top at the ridge
++RECESS = 1.3             # depth of the open shops under the upper floor
++PENT = 0.9               # pent roof over the street
++OVERHANG = 0.6
++VERGE = 0.35             # the roof ends just past the gables (the first row stands 1 m from Kaminarimon)
++POST_R = 0.14
++CLOSED_SHARE = 0.3       # shops shut behind roll shutters
++FINISHES = ("bldg_tile", "bldg_concrete", "bldg_paint")
++TINTS = {
++    "bldg_tile": ((1.0, 1.0, 1.0), (1.08, 1.0, 0.9), (0.92, 0.95, 1.0), (1.05, 0.96, 0.92)),
++    "bldg_concrete": ((1.0, 1.0, 1.0), (0.95, 0.97, 1.02), (1.04, 1.02, 0.97)),
++    "bldg_paint": ((1.15, 1.02, 0.95), (0.9, 1.02, 1.12), (1.0, 1.1, 0.92), (1.15, 1.15, 1.1), (1.1, 0.92, 0.95)),
++}
++VERMILION = "wa_vermilion"
++
++
++def _rng(mid: str) -> random.Random:
++    return random.Random(f"{SEED}:nakamise:{mid}")
++
++
++def _box(name: str, lo, hi, material: str) -> g.MeshData:
++    return g.box(name, [(lo[k] + hi[k]) / 2 for k in range(3)], [hi[k] - lo[k] for k in range(3)], material)
++
++
++# --------------------------------------------------------------------------- shop rows
++
++
++def shop_row(m: dict[str, Any]) -> list[g.MeshData]:
++    (x0, y0, z0), (x1, _, z1) = m["min"], m["max"]
++    s = 1.0 if x0 > 0 else -1.0                       # +1: east row (street on its low-x face)
++    street, back = (x0, x1) if s > 0 else (x1, x0)
++    depth, length = x1 - x0, z1 - z0
++    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
++    rng = _rng(m["id"])
++    n = max(3, round(length / SHOP_BAY))
++    zs = [z0 + length * k / n for k in range(n + 1)]
++    inner = street + s * RECESS
++
++    def xs(a: float, b: float) -> tuple[float, float]:
++        return (min(a, b), max(a, b))
++
++    ground, upper = y0 + GROUND, y0 + UPPER
++    xi = xs(inner, back)
++    parts = [_box("body", (xi[0], y0, z0), (xi[1], ground, z1), "wa_plaster"),
++             _box("upper", (min(street, back), ground, z0), (max(street, back), upper, z1), "wa_plaster"),
++             _box("shop-floor", (min(street, inner), y0, z0), (max(street, inner), y0 + 0.12, z1), "wa_wood")]
++    parts.append(_box("floor-beam", (min(street, street - s * 0.12), ground - 0.1, z0),
++                      (max(street, street - s * 0.12), ground + 0.25, z1), VERMILION))
++    parts.append(_box("eave-beam", (min(street, street - s * 0.12), upper - 0.3, z0),
++                      (max(street, street - s * 0.12), upper, z1), VERMILION))
++    for k, z in enumerate(zs):
++        parts += wa.pillar(f"post{k}", street + s * POST_R, z, y0, ground, POST_R, VERMILION)
++    for k in range(n):
++        za, zb = zs[k] + POST_R + 0.05, zs[k + 1] - POST_R - 0.05
++        if rng.random() < CLOSED_SHARE:
++            parts.append(_box(f"shutter{k}", (min(street, street + s * 0.08), y0, za),
++                              (max(street, street + s * 0.08), ground - 0.45, zb), "bldg_shutter"))
++            parts.append(_box(f"shutter-box{k}", (min(street, street + s * 0.3), ground - 0.45, za),
++                              (max(street, street + s * 0.3), ground - 0.1, zb), "bldg_shutter"))
++        else:
++            parts.append(_box(f"counter{k}", (min(street + s * 0.15, street + s * 0.7), y0, za + 0.15),
++                              (max(street + s * 0.15, street + s * 0.7), y0 + 0.9, zb - 0.15), "wa_wood"))
++            parts.append(_box(f"shelves{k}", (min(inner, inner - s * 0.35), y0, za + 0.1),
++                              (max(inner, inner - s * 0.35), y0 + 2.3, zb - 0.1), "wa_dark"))
++        win = (za + 0.4, zb - 0.4)
++        parts.append(_box(f"window{k}", (min(street, street - s * 0.06), ground + 0.55, win[0]),
++                          (max(street, street - s * 0.06), upper - 0.65, win[1]), "wa_grille"))
++        if rng.random() < 0.6:                          # back of the shop: a door or an air-conditioner
++            bz = (za + zb) / 2
++            parts.append(_box(f"back-door{k}", (min(back, back + s * 0.06), y0, bz - 0.45),
++                              (max(back, back + s * 0.06), y0 + 2.0, bz + 0.45), "wa_dark"))
++        else:
++            bz = za + 0.9
++            parts.append(_box(f"back-ac{k}", (min(back, back + s * 0.35), y0 + 2.2, bz - 0.4),
++                              (max(back, back + s * 0.35), y0 + 2.8, bz + 0.4), "bldg_metal"))
++    for k in (0, n):                                    # downspouts at both ends of the back wall
++        z = zs[k] + (0.15 if k == 0 else -0.15)
++        parts.append(g.cylinder(f"pipe{k}", (back + s * 0.12, (y0 + upper) / 2, z), 0.06, upper - y0, 8, "bldg_metal"))
++    parts += pent_roof(street, s, ground, z0, z1)
++    ez = depth / 2 + OVERHANG
++    eave = wa.eave_height(y0 + RIDGE, ez, 0.2, OVERHANG, upper + 0.1)       # the roof rests on the upper walls
++    roof = wa.Roof("kirizuma", (0.0, 0.0), (length / 2 + VERGE, ez), eave, y0 + RIDGE, rise=0.25, rise_len=2.5,
++                   camber=0.2, verge=VERGE, thickness=0.3, rows=4, cell=2.0)
++    local = roof.panels("wa_tile") + roof.soffits("wa_wood") + roof.ridges("wa_tile", height=0.4, width=0.35)
++    local += roof.gables("wa_plaster", VERMILION, upper, depth / 2)
++    # The roof is authored with its ridge along X; a quarter turn lays it along the street (Z).
++    parts += [g.transformed(p, math.pi / 2, (cx, 0.0, cz)) for p in local]
++    return parts
++
++
++def pent_roof(street: float, s: float, ground: float, z0: float, z1: float) -> list[g.MeshData]:
++    """A tiled pent roof (庇) over the shop fronts, sloping down towards the street."""
++    hi, lo = ground + 0.75, ground + 0.4
++    cols = max(2, round((z1 - z0) / 2.0))
++    zs = [z0 + (z1 - z0) * k / cols for k in range(cols + 1)]
++    grid = [[(street - s * PENT, lo, z) for z in zs], [(street, hi, z) for z in zs]]
++    slope = math.hypot(PENT, hi - lo)
++    uv = [[(-s * z, 0.0) for z in zs], [(-s * z, slope) for z in zs]]
++    return [g.thick_sheet("pent", grid, (0.0, -0.12, 0.0), "wa_tile", uv),
++            g.thick_sheet("pent-soffit", [[(p[0], p[1] - 0.14, p[2]) for p in row] for row in grid],
++                          (0.0, -0.03, 0.0), "wa_wood")]
++
++
++# --------------------------------------------------------------------------- mixed-use buildings
++
++
++def _faces(m: dict[str, Any], data: dict[str, Any]) -> list[str]:
++    """Faces seen from the site: towards the street (``in``), and an end over a cross street or the levee."""
++    seen = ["in"]
++    if m["id"].startswith("back-"):
++        return seen + ["zlo", "zhi"]
++    if m["min"][2] <= data["levee"]["body"]["max"][2] + 1e-6:
++        seen.append("zlo")
++    return seen
++
++
++def _open(face_x: float, a: float, b: float, y: float, m: dict[str, Any],
++          data: dict[str, Any]) -> list[tuple[float, float]]:
++    """Stretches of [a, b] along an outer building's inner face (at x = ``face_x``) that are not covered at
++    height ``y`` by a mass standing against that face (the buildings behind the shops, the walls by the Hondo)."""
++    spans = [(a, b)]
++    for o in data["masses"]:
++        if o is m or not (abs(o["min"][0] - face_x) < 0.01 or abs(o["max"][0] - face_x) < 0.01):
++            continue
++        if y > o["max"][1] + 0.3:
++            continue
++        lo, hi = o["min"][2] - 0.5, o["max"][2] + 0.5
++        spans = [piece for sa, sb in spans for piece in ((sa, min(sb, lo)), (max(sa, hi), sb))
++                 if piece[1] - piece[0] > 0.05]
++    return spans
++
++
++def window_columns(a: float, b: float) -> tuple[int, list[float]]:
++    """The window columns of a face spanning ``a``..``b``: their count and centres (about 3 m apart). The seams
++    between columns (``a + (b - a) * k / n``) carry the downspout and the blade signs; the centres are 1.5 m
++    or more from any seam."""
++    n = max(1, int((b - a) // 3.0))
++    return n, [a + (b - a) * (k + 0.5) / n for k in range(n)]
++
++
++def building(m: dict[str, Any], data: dict[str, Any]) -> tuple[list[g.MeshData], str]:
++    (x0, y0, z0), (x1, y1, z1) = m["min"], m["max"]
++    rng = _rng(m["id"])
++    finish = rng.choice(FINISHES)
++    inward = 1.0 if x0 < 0 else -1.0                   # direction from the building towards the street
++    x_in = x1 if inward > 0 else x0
++    floors = max(2, int((y1 - y0 - 0.4) // STOREY))
++    parts = [_box("body", (x0, y0, z0), (x1, y1, z1), finish)]
++
++    def face_frame(face: str) -> tuple[float, float, float, tuple[float, float]]:
++        """(face position, outward sign, axis 0=x/2=z, span along the face)."""
++        if face == "in":
++            return x_in, inward, 0, (z0, z1)
++        return (z0, -1.0, 2, (x0, x1)) if face == "zlo" else (z1, 1.0, 2, (x0, x1))
++
++    def slab(name: str, at: float, out: float, axis: int, a: float, b: float, ya: float, yb: float, depth: float,
++             material: str) -> g.MeshData:
++        lo, hi = sorted((at, at + out * depth))
++        if axis == 0:
++            return _box(name, (lo, ya, a), (hi, yb, b), material)
++        return _box(name, (a, ya, lo), (b, yb, hi), material)
++
++    for face in _faces(m, data):
++        at, out, axis, (a, b) = face_frame(face)
++
++        def spans(y: float) -> list[tuple[float, float]]:
++            outer_in = face == "in" and m["id"].startswith("outer-")
++            return _open(at, a, b, y, m, data) if outer_in else [(a, b)]
++
++        width = b - a
++        n, centres = window_columns(a, b)
++        for f in range(1, floors + 1):
++            y = y0 + f * STOREY
++            for j, (sa, sb) in enumerate(spans(y)):
++                parts.append(slab(f"{face}-lip{f}-{j}", at, out, axis, sa, sb, y - 0.11, y + 0.11, 0.12,
++                                  "bldg_concrete"))
++        for f in range(1, floors):
++            yb = y0 + f * STOREY + 0.8
++            free = spans(yb - 0.65)                 # free down to the air-conditioner under the window
++            for k, c in enumerate(centres):
++                if not any(sa <= c - 0.75 and c + 0.75 <= sb for sa, sb in free):
++                    continue
++                parts.append(slab(f"{face}-frame{f}-{k}", at, out, axis, c - 0.71, c + 0.71, yb - 0.06, yb + 1.56,
++                                  0.04, "bldg_metal"))
++                parts.append(slab(f"{face}-glass{f}-{k}", at + out * 0.03, out, axis, c - 0.65, c + 0.65, yb, yb + 1.5,
++                                  0.04, "bldg_glass"))
++                if rng.random() < 0.3:
++                    parts.append(slab(f"{face}-ac{f}-{k}", at, out, axis, c - 0.38, c + 0.38, yb - 0.6, yb - 0.05, 0.3,
++                                      "bldg_metal"))
++        if face == "in":
++            free = spans(2.7)
++            for k, c in enumerate(centres):                 # ground floor: shop fronts, shutters or back doors
++                if not any(sa <= c - 1.35 and c + 1.35 <= sb for sa, sb in free):
++                    continue
++                if m["id"].startswith("back-"):
++                    if rng.random() < 0.5:
++                        parts.append(slab(f"door{k}", at, out, axis, c - 0.45, c + 0.45, y0, y0 + 2.1, 0.06, "wa_dark"))
++                elif rng.random() < 0.5:
++                    parts.append(slab(f"front-shutter{k}", at, out, axis, c - 1.3, c + 1.3, y0, y0 + 2.6, 0.08,
++                                      "bldg_shutter"))
++                else:
++                    parts.append(slab(f"front-glass{k}", at, out, axis, c - 1.3, c + 1.3, y0 + 0.1, y0 + 2.6, 0.05,
++                                      "bldg_glass"))
++            # A downspout runs between two window columns (clear of every window, air-conditioner and shop front
++            # on all floors) inside a stretch free at the ground; the draws are as before, so the roof keeps its stream.
++            full = [(sa, sb) for sa, sb in spans(y0 + 0.1) if sb - sa > 0.8]
++            seams: list[float] = []
++            if full:
++                sa, sb = full[0] if rng.random() < 0.5 else full[-1]
++                pick_end = rng.random()
++                seams = [a + width * k / n for k in range(1, n) if sa + 0.3 <= a + width * k / n <= sb - 0.3]
++            if seams:
++                pz = seams[0] if pick_end < 0.5 else seams[-1]
++                px = at + out * 0.12
++                pipe_at = (px, (y0 + y1) / 2, pz) if axis == 0 else (pz, (y0 + y1) / 2, px)
++                parts.append(g.cylinder("downspout", pipe_at, 0.07, y1 - y0, 8, "bldg_metal"))
++    parts += _rooftop(x0, x1, z0, z1, y1, finish, rng)
++    return parts, finish
++
++
++def _rooftop(x0: float, x1: float, z0: float, z1: float, top: float, finish: str,
++             rng: random.Random) -> list[g.MeshData]:
++    """A parapet, and some of: a water tank on legs, an antenna mast, air-conditioner condensers."""
++    t, h = 0.2, 0.9
++    parts = [_box("parapet-s", (x0, top, z0), (x1, top + h, z0 + t), finish),
++             _box("parapet-n", (x0, top, z1 - t), (x1, top + h, z1), finish),
++             _box("parapet-w", (x0, top, z0 + t), (x0 + t, top + h, z1 - t), finish),
++             _box("parapet-e", (x1 - t, top, z0 + t), (x1, top + h, z1 - t), finish)]
++    cx, cz = (x0 + x1) / 2 + rng.uniform(-2.0, 2.0), (z0 + z1) / 2 + rng.uniform(-3.0, 3.0)
++    if rng.random() < 0.6:
++        parts.append(_box("tank-stand", (cx - 0.9, top, cz - 0.9), (cx + 0.9, top + 1.2, cz + 0.9), "bldg_metal"))
++        parts.append(g.cylinder("tank", (cx, top + 2.1, cz), 0.85, 1.8, 12, "bldg_metal"))
++    if rng.random() < 0.5:
++        ax, az = x0 + 1.2, z1 - 1.2
++        parts.append(g.cylinder("antenna", (ax, top + 2.0, az), 0.05, 4.0, 6, "bldg_metal"))
++        parts.append(_box("antenna-arm", (ax - 0.6, top + 3.6, az - 0.03), (ax + 0.6, top + 3.66, az + 0.03),
++                          "bldg_metal"))
++    for k in range(rng.randint(1, 3)):
++        ux, uz = x1 - 1.5 - 1.2 * k, z0 + 1.5
++        parts.append(_box(f"condenser{k}", (ux - 0.45, top, uz - 0.35), (ux + 0.45, top + 0.75, uz + 0.35),
++                          "bldg_metal"))
++    return parts
++
++
++@register("nakamise")
++def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
++    out = []
++    origin = (0.0, 0.0, 0.0)
++    for m in data["masses"]:
++        if m["sector"] != "nakamise":
++            continue
++        if m["kind"] == "shop-row":
++            name = m["id"].replace("shops-", "nakamise-")
++            parts = shop_row(m)
++            out.append(g.Assembly("shop-row", name, "nakamise", origin, parts,
++                                  {"masses": [m["id"]], "occludes": [m["id"]]}))
++            # Stage 4a: an LED line under the pent roof's street edge (庇の LED), magenta and cyan in turn.
++            led = "led_magenta" if int(m["id"][-1]) % 2 else "led"
++            out.append(g.Assembly("leds", f"{name}-leds", "nakamise", origin,
++                                  fittings.eave_leds(parts, led, prefixes=("pent",)), {"masses": [], "parent": name}))
++        else:
++            parts, finish = building(m, data)
++            tint = _rng(m["id"] + ":tint").choice(TINTS[finish])
++            # Storey-high cells are enough for dirt and AO on these big walls (1.5 m would triple the triangles).
++            out.append(g.Assembly("building", f"bldg-{m['id']}", "nakamise", origin, parts,
++                                  {"masses": [m["id"]], "occludes": [m["id"]], "tint": {finish: tint},
++                                   "refine": STOREY}))
++    return out
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/pipeline.py work/modeling/asakusa01/pipeline.py
+--- a/modeling/asakusa01/pipeline.py	2026-10-11 04:03:10.888969007 +0900
++++ b/modeling/asakusa01/pipeline.py	2026-10-11 04:11:56.842987795 +0900
+@@ -46,6 +46,7 @@
+ MATERIAL_KEY = re.compile(r"mat_material_Asakusa01_(.+)_[0-9a-f]{8}$")
+ PBS_METALLIC = "FrooxEngine.PBS_Metallic"
+ VC_METALLIC = "FrooxEngine.PBS_VertexColorMetallic"
++UNLIT = "FrooxEngine.UnlitMaterial"
+ RANGE_EYE_HEIGHT = 300.0           # above the site and the ring buildings, so all four markers are in view
+ RANGE_LOOK_DOWN_DEG = 8.0
+ 
+@@ -168,6 +169,49 @@
+     return doc
+ 
+ 
++def unlit_materials(doc: dict[str, Any]) -> None:
++    """Stage 4b signs: exported PBS materials whose spec has ``unlit`` become UnlitMaterial (bright in daylight)
++    under a new ``ul_`` key (a type change needs a new key, stage 2b), keeping the sign texture. A ``sprite``
++    material gets an atlas, an animator and a clock on its provider slot; a ``scroll`` material a Panner2D.
++    The animated members (TextureScale, TextureOffset) are left undeclared, so apply never fights the drivers."""
++    renames: dict[str, str] = {}
++    for node in _walk(doc):
++        extra: list[dict[str, Any]] = []
++        for component in node.get("components", []):
++            match = MATERIAL_KEY.search(str(component.get("key", "")))
++            if component.get("type") != PBS_METALLIC or not match:
++                continue
++            spec = MATERIALS.get(match.group(1))
++            if spec is None or spec.unlit is None:
++                continue
++            new = renames[component["key"]] = f"ul_{component['key']}"
++            fields: dict[str, Any] = {"Texture": component.get("fields", {}).get("AlbedoTexture"),
++                                      "TintColor": [1.0, 1.0, 1.0, 1.0], "BlendMode": spec.unlit, "Sidedness": "Front"}
++            if spec.unlit != "Opaque":
++                fields["ZWrite"] = "Off"
++            component.update(key=new, type=UNLIT, fields=fields)
++            if spec.sprite:
++                cols, rows, frames, seconds = spec.sprite
++                extra += [
++                    {"key": f"{new}-atlas", "type": "FrooxEngine.AtlasInfo",
++                     "fields": {"GridSize": [cols, rows], "GridFrames": frames}},
++                    {"key": f"{new}-animator", "type": "FrooxEngine.UVAtlasAnimator",
++                     "fields": {"AtlasInfo": f"$component:{new}-atlas", "ScaleField": f"$member:{new}.TextureScale",
++                                "OffsetField": f"$member:{new}.TextureOffset"}},
++                    {"key": f"{new}-clock", "type": "FrooxEngine.TimeIntDriver",
++                     "fields": {"Scale": 1.0 / seconds, "Repeat": frames, "PingPong": False,
++                                "Target": f"$member:{new}-animator.Frame"}}]
++            if spec.scroll:
++                extra.append({"key": f"{new}-panner", "type": "FrooxEngine.Panner2D",
++                              "fields": {"_target": f"$member:{new}.TextureOffset", "_speed": list(spec.scroll),
++                                         "_repeat": [1.0, 1.0]}})
++        node.setdefault("components", []).extend(extra)
++    if renames:
++        for node in _walk(doc):
++            for component in node.get("components", []):
++                component["fields"] = _rewrite_references(component.get("fields", {}), {}, renames)
++
++
+ def attach_lights(children: list[dict[str, Any]], specs: list[dict[str, Any]]) -> None:
+     """Put one ``FrooxEngine.Light`` slot per spec under the slot named by its owner (Spec 6.2)."""
+     owners: dict[str, dict[str, Any]] = {}
+@@ -200,6 +244,7 @@
+         "assets": assets, "components": [], "children": children, "cameras": _cameras(layout["cameras"]),
+     }
+     vertex_colour_materials(doc)
++    unlit_materials(doc)
+     tests = [{"name": "root-exists", "assertions": [{"target": "$slot:root", "exists": True}]},
+              {"name": "colliders-exist", "assertions": [{"target": "$slot:colliders", "exists": True}]}]
+     tests += [{"name": f"sector-{s}-exists", "assertions": [{"target": f"$slot:sector-{s}", "exists": True}]}
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/signage.py work/modeling/asakusa01/signage.py
+--- a/modeling/asakusa01/signage.py	1970-01-01 09:00:00.000000000 +0900
++++ b/modeling/asakusa01/signage.py	2026-10-11 04:19:21.386274649 +0900
+@@ -0,0 +1,271 @@
++"""Signs, screens and holograms (Spec 5.1-4, 5.2, 6.4, 6.5; stage 4b) — the pure-Python half.
++
++The sign textures are atlases of fixed cells (``ATLASES``); ``signs.py`` renders the text into them with
++Pillow, and the geometry here maps each sign's front face onto its cell with explicit UVs (U to the viewer's
++right, V up). Every sign is a child of the object it hangs on (Spec 6.2), built in that object's sector:
++
++* ``<row>-signs``: a shop-name board on the outer edge of each shop's pent roof (lit, like painted wood);
++* ``<row>-screens``: an LED screen over each closed shutter (a sprite-sheet advert, unlit);
++* ``<row>-ticker``: a scrolling LED strip under the eave beam;
++* ``bldg-back-*-blades``: vertical blade signs between the window columns of the buildings behind the shops;
++* ``bldg-back-*-billboard``: a rooftop advert screen on a frame;
++* ``kaminarimon-lantern-band`` / ``hondo-lantern-band``: an e-paper band scrolling round the great lanterns;
++* ``hozomon-sponsors``: sponsors' holograms in front of the Hozomon; ``plaza-guide``: a multilingual guide.
++
++Sign choices use their own random streams (``{SEED}:signs:{owner}``), so the buildings keep theirs.
++"""
++from __future__ import annotations
++
++import math
++import random
++from collections.abc import Sequence
++from dataclasses import dataclass
++
++from modeling.asakusa01 import SEED
++from modeling.asakusa01 import geometry as g
++
++UV = tuple[float, float, float, float]          # u0, v0, u1, v1
++
++
++@dataclass(frozen=True)
++class Atlas:
++    """A sign texture of ``size`` pixels split into a ``grid`` of equal cells (row 0 at the top of the image)."""
++    name: str
++    size: tuple[int, int]
++    grid: tuple[int, int]
++
++    @property
++    def cells(self) -> int:
++        return self.grid[0] * self.grid[1]
++
++    def cell_px(self, index: int) -> tuple[int, int, int, int]:
++        """Pixel box (left, top, right, bottom) of a cell."""
++        cols, rows = self.grid
++        if not 0 <= index < self.cells:
++            raise IndexError(f"{self.name} has no cell {index}")
++        w, h = self.size[0] // cols, self.size[1] // rows
++        c, r = index % cols, index // cols
++        return (c * w, r * h, (c + 1) * w, (r + 1) * h)
++
++    def cell_uv(self, index: int, inset: float = 0.0) -> UV:
++        """UV rectangle of a cell (V up, so image row 0 is at the top), shrunk by ``inset`` of a cell."""
++        cols, rows = self.grid
++        left, top, right, bottom = self.cell_px(index)
++        u0, u1 = left / self.size[0], right / self.size[0]
++        v0, v1 = 1.0 - bottom / self.size[1], 1.0 - top / self.size[1]
++        du, dv = (u1 - u0) * inset, (v1 - v0) * inset
++        return (u0 + du, v0 + dv, u1 - du, v1 - dv)
++
++
++ATLASES: dict[str, Atlas] = {
++    "sign-boards": Atlas("sign-boards", (2048, 2048), (4, 16)),      # 512 x 128 cells, 4:1 boards
++    "sign-blades": Atlas("sign-blades", (2048, 2048), (8, 2)),       # 256 x 1024 cells, 1:4 blades
++    "holo": Atlas("holo", (2048, 1024), (2, 4)),                     # 1024 x 256 cells, 4:1 panels
++}
++SPRITES = {f"ad-square-{k}": (2048, 1024) for k in (1, 2, 3)} | {f"ad-wide-{k}": (2048, 1024) for k in (1, 2)}
++STRIPS = {"ticker": (4096, 128), "band-kaminarimon": (2048, 128), "band-hondo": (2048, 128)}
++
++# Shop names on the pent-roof boards (cell k of ``sign-boards``): souvenirs and N◎VA's cyber goods (Spec F-6, 5.2).
++SHOP_NAMES: tuple[tuple[str, str], ...] = (
++    ("雷おこし", "kawara"), ("人形焼", "red"), ("電脳木刀", "neon"), ("扇子・和傘", "kawara"), ("手拭い", "indigo"),
++    ("義体面", "neon"), ("招き猫", "red"), ("せんべい", "kawara"), ("甘酒・団子", "indigo"), ("門松", "kawara"),
++    ("SOUVENIR", "neon"), ("揚げまんじゅう", "red"), ("簪・櫛", "indigo"), ("電脳おみくじ", "neon"),
++    ("きびだんご", "kawara"), ("木刀", "red"), ("ネオ人形焼", "neon"), ("和紙", "indigo"), ("CYBER KATANA", "neon"),
++    ("江戸切子", "kawara"), ("欢迎光临", "red"), ("기념품", "indigo"), ("提灯", "red"), ("お面", "kawara"),
++    ("光る招き猫", "neon"), ("佃煮", "indigo"), ("草履", "kawara"), ("義眼レンズ", "neon"), ("雷おこし本舗", "red"),
++    ("あんみつ", "indigo"), ("PACHI-SOUVENIR", "neon"), ("刃物", "kawara"), ("浮世絵", "indigo"),
++    ("人形焼本舗", "red"), ("電脳根付", "neon"), ("七味", "kawara"), ("두부과자", "indigo"), ("扇子", "red"),
++    ("ホロ写真", "neon"), ("こけし", "kawara"),
++)
++# Vertical blade signs (cell k of ``sign-blades``): the mixed-use buildings' tenants, in four scripts.
++BLADE_TEXTS: tuple[tuple[str, str], ...] = (
++    ("義体クリニック", "cyan"), ("雀荘", "red"), ("居酒屋", "amber"), ("按摩", "magenta"), ("質屋", "amber"),
++    ("ネットカフェ", "cyan"), ("中華料理", "red"), ("한식당", "magenta"), ("カラオケ", "magenta"),
++    ("ホテル", "cyan"), ("両替", "amber"), ("占い", "magenta"), ("BAR", "red"), ("電脳診療所", "cyan"),
++    ("麻雀", "amber"), ("拉面", "red"),
++)
++# Holo panels (cell k of ``holo``): sponsors from TNX (Spec 5.2: a cultural asset as a corporate billboard).
++HOLO_TEXTS: tuple[tuple[str, str], ...] = (
++    ("IWASAKI GROUP", "イワサキ・グループ"), ("YAOYOROZU", "ヤオヨロズ・グループ"),
++    ("TERRAWARE", "テラウェア・コーポレーション"), ("SENSO-JI ↑", "浅草寺 / 浅草寺 / 센소지"),
++    ("KAMINARIMON", "雷門 / 雷门 / 가미나리몬"), ("NAKAMISE", "仲見世 / 仲见世 / 나카미세"),
++)
++TICKER_TEXT = ("★ ようこそ浅草へ ★ WELCOME TO ASAKUSA ★ 欢迎来到浅草 ★ 아사쿠사에 오신 것을 환영합니다 ★ "
++               "本日の降水確率 12% ★ N◎VA SKYTREE 展望台 営業中 ★ ")
++BAND_TEXTS = {"band-kaminarimon": "雷門 ◆ KAMINARIMON ◆ 欢迎 ◆ 환영 ◆ ", "band-hondo": "浅草寺 ◆ SENSO-JI ◆ 南無観世音菩薩 ◆ "}
++TICKER_ASPECT = STRIPS["ticker"][0] / STRIPS["ticker"][1]
++
++
++def rng(owner: str) -> random.Random:
++    return random.Random(f"{SEED}:signs:{owner}")
++
++
++def board(name: str, centre: Sequence[float], width: float, height: float, yaw_deg: float, uv: UV, material: str,
++          depth: float = 0.03) -> g.MeshData:
++    """A thin board whose front faces ``yaw_deg`` (clockwise from north), its UVs on the front reading left to
++    right as seen from the front. The back carries the same UVs (mirrored, seen only from behind)."""
++    u0, v0, u1, v1 = uv
++    # Local frame: the front faces +Z, so a viewer looks along -Z and has -X on the right.
++    grid = [[(width / 2, -height / 2, 0.0), (-width / 2, -height / 2, 0.0)],
++            [(width / 2, height / 2, 0.0), (-width / 2, height / 2, 0.0)]]
++    uvs = [[(u0, v0), (u1, v0)], [(u0, v1), (u1, v1)]]
++    local = g.thick_sheet(name, grid, (0.0, 0.0, -depth), material, uvs)
++    placed = g.transformed_xyz(local, 0.0, math.radians(yaw_deg), 0.0, centre)
++    return g.MeshData(placed.name, placed.vertices, placed.faces, placed.material, local.uv)
++
++
++def arc_band(name: str, cx: float, cz: float, radius: float, y0: float, y1: float, a0: float, a1: float,
++             u0: float, u1: float, material: str, depth: float = 0.03, segments: int = 24) -> g.MeshData:
++    """A closed curved band (an arc of a ring between angles ``a0``..``a1``, radians from south towards east),
++    its outer face mapped U ``u0``..``u1`` around the arc (to the right as seen from outside) and V 0..1 up."""
++    outer: list[g.Vec3] = []
++    inner: list[g.Vec3] = []
++    uv: list[tuple[float, float]] = []
++    for k in range(segments + 1):
++        t = k / segments
++        a = a0 + (a1 - a0) * t
++        sx, sz = math.sin(a), -math.cos(a)
++        for y, v in ((y0, 0.0), (y1, 1.0)):
++            outer.append((cx + radius * sx, y, cz + radius * sz))
++            inner.append((cx + (radius - depth) * sx, y, cz + (radius - depth) * sz))
++            uv.append((u0 + (u1 - u0) * t, v))
++    n = len(outer)
++    verts = outer + inner
++    faces: list[tuple[int, ...]] = []
++    for k in range(segments):
++        a, b = 2 * k, 2 * (k + 1)                      # bottom vertices of this column and the next
++        faces.append((a, b, b + 1, a + 1))              # outer
++        faces.append((n + a, n + a + 1, n + b + 1, n + b))     # inner
++        faces.append((a, n + a, n + b, b))              # bottom
++        faces.append((a + 1, b + 1, n + b + 1, n + a + 1))     # top
++    last = 2 * segments
++    faces.append((0, 1, n + 1, n))                      # end caps
++    faces.append((last, n + last, n + last + 1, last + 1))
++    m = g.mesh(name, verts, faces, material)
++    return g.outward(g.MeshData(m.name, m.vertices, m.faces, m.material, tuple(uv + uv)))
++
++
++def strip_uv(length: float, height: float, aspect: float) -> tuple[float, float]:
++    """U range of a scrolling strip: the texture keeps its aspect, so one repeat covers ``height * aspect``."""
++    return (0.0, length / (height * aspect))
++
++
++# --------------------------------------------------------------------------- Nakamise shop rows
++
++PENT = 0.9                # the pent roof's reach over the street (nakamise.PENT)
++BOARD_H = 0.42
++
++
++def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], first: int) -> list[g.Assembly]:
++    """A row's name boards (one per shop, cells ``first``.. of ``sign-boards``), LED screens over its closed
++    shutters and a ticker under its eave beam; ``bays`` are the shops' (z from, z to, closed) along the row."""
++    from modeling.asakusa01.nakamise import GROUND, POST_R, UPPER    # the row's storey heights
++
++    (x0, y0, z0), (x1, _, z1) = m["min"], m["max"]
++    s = 1.0 if x0 > 0 else -1.0
++    street = x0 if s > 0 else x1
++    facing = 270.0 if s > 0 else 90.0               # towards the street's centre line
++    pent_lo = y0 + GROUND + 0.4
++    meta = {"masses": [], "parent": name, "inside": [m["id"]]}
++    boards, screens = [], []
++    pick = rng(name)
++    atlas = ATLASES["sign-boards"]
++    for k, (za, zb, closed) in enumerate(bays):
++        cell = (first + k) % len(SHOP_NAMES)
++        style = SHOP_NAMES[cell][1]
++        boards.append(board(f"board-{k}", (street - s * (PENT - 0.06), pent_lo + 0.03 + BOARD_H / 2, (za + zb) / 2),
++                            (zb - za) - 0.3, BOARD_H, facing, atlas.cell_uv(cell, 0.01),
++                            "sign_board_neon" if style == "neon" else "sign_board"))
++        if closed:                                   # the screen's face is the street face; the shutter is behind
++            za_s, zb_s = za + POST_R + 0.07, zb - POST_R - 0.07
++            top = y0 + GROUND - 0.47
++            screens.append(board(f"screen-{k}", (street, (y0 + 0.02 + top) / 2, (za_s + zb_s) / 2), zb_s - za_s,
++                                 top - y0 - 0.02, facing, (0.0, 0.0, 1.0, 1.0), f"ad_square_{pick.randint(1, 3)}",
++                                 depth=0.025))
++    out = [g.Assembly("signs", f"{name}-signs", "nakamise", (0.0, 0.0, 0.0), boards, dict(meta))]
++    if screens:
++        out.append(g.Assembly("screens", f"{name}-screens", "nakamise", (0.0, 0.0, 0.0), screens, dict(meta)))
++    h, length = 0.24, (z1 - z0) - 0.6
++    u0, u1 = strip_uv(length, h, TICKER_ASPECT)
++    ticker = board("ticker", (street - s * 0.03, y0 + UPPER - 0.34 - h / 2, (z0 + z1) / 2), length, h, facing,
++                   (u0, 0.0, u1, 1.0), "ticker", depth=0.02)
++    out.append(g.Assembly("ticker", f"{name}-ticker", "nakamise", (0.0, 0.0, 0.0), [ticker], dict(meta)))
++    return out
++
++
++# --------------------------------------------------------------------------- mixed-use buildings
++
++BLADE = (0.9, 3.6)        # width out from the wall, height
++BILLBOARDS = {"back-w2": "ad_wide_1", "back-w3": "ad_wide_2", "back-e3": "ad_wide_1"}   # rooftop adverts
++BLADE_GAP = 0.15          # clear of the slab lips (0.12 deep)
++
++
++def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> list[g.Assembly]:
++    """One or two blade signs on the street face of a building behind the shops, standing on the seams between
++    window columns (where nothing else is fitted) above the shop roofs."""
++    from modeling.asakusa01 import STOREY
++
++    (x0, y0, z0), (x1, y1, z1) = m["min"], m["max"]
++    inward = 1.0 if x0 < 0 else -1.0
++    face = x1 if inward > 0 else x0
++    width = z1 - z0
++    n = max(1, int(width // 3.0))
++    pipes = [g.bounds([p]) for p in parts if p.name == "downspout"]
++    seams = [z0 + width * k / n for k in range(1, n)
++             if all(not (lo[2] - 0.6 < z0 + width * k / n < hi[2] + 0.6) for lo, hi in pipes)]
++    floor = math.ceil((7.0 - y0 - 0.6) / STOREY)               # blades reach above the shop roofs (7.3 m)
++    yb = y0 + floor * STOREY + 0.6                               # brackets between the slab lips
++    if not seams or yb + BLADE[1] > y1 - 0.5:
++        return []
++    pick = rng(name)
++    chosen = sorted(pick.sample(seams, min(len(seams), pick.choice((1, 2)))))
++    atlas = ATLASES["sign-blades"]
++    out = []
++    parts_out: list[g.MeshData] = []
++    for j, z in enumerate(chosen):
++        cell = (first + j) % len(BLADE_TEXTS)
++        xc = face + inward * (BLADE_GAP + BLADE[0] / 2)
++        yc = yb + BLADE[1] / 2
++        parts_out.append(g.box(f"blade-{j}-frame", (xc, yc, z), (BLADE[0] + 0.06, BLADE[1] + 0.06, 0.06), "bldg_metal"))
++        for side, yaw in (("s", 180.0), ("n", 0.0)):
++            dz = -0.032 if side == "s" else 0.032
++            parts_out.append(board(f"blade-{j}-{side}", (xc, yc, z + dz), BLADE[0], BLADE[1], yaw,
++                                   atlas.cell_uv(cell, 0.01), "sign_blade", depth=0.01))
++        for k, y in enumerate((yb + 0.4, yb + BLADE[1] - 0.4)):
++            parts_out.append(g.box(f"blade-{j}-arm{k}", (face + inward * BLADE_GAP / 2, y, z), (BLADE_GAP, 0.08, 0.08),
++                                   "bldg_metal"))
++    out.append(g.Assembly("blades", f"{name}-blades", "nakamise", (0.0, 0.0, 0.0), parts_out,
++                          {"masses": [], "parent": name}))
++    return out
++
++
++def billboard(name: str, m: dict, material: str) -> g.Assembly:
++    """A rooftop advert screen (4:1) on two posts by the roof's south edge, facing south down the street."""
++    (x0, _, z0), (x1, y1, _) = m["min"], m["max"]
++    w, h = 8.0, 2.0
++    xc, z = (x0 + x1) / 2, z0 + 0.7
++    bottom = y1 + 1.8                               # above the parapet and the condensers
++    parts = [board("screen", (xc, bottom + h / 2, z - 0.06), w, h, 180.0, (0.0, 0.0, 1.0, 1.0), material, depth=0.03),
++             g.box("frame", (xc, bottom + h / 2, z), (w + 0.2, h + 0.2, 0.08), "bldg_metal")]
++    for k, x in enumerate((xc - w / 2 + 0.4, xc + w / 2 - 0.4)):
++        parts.append(g.box(f"post-{k}", (x, (y1 + bottom) / 2, z), (0.2, bottom - y1, 0.2), "bldg_metal"))
++    return g.Assembly("billboard", f"{name}-billboard", "nakamise", (0.0, 0.0, 0.0), parts,
++                      {"masses": [], "parent": name})
++
++
++# --------------------------------------------------------------------------- lanterns and holograms
++
++
++def lantern_band(name: str, owner: str, sector: str, x: float, y_mid: float, z: float, radius: float,
++                 material: str, height: float = 0.8) -> g.Assembly:
++    """An e-paper band round a great lantern's waist, its text scrolling (two closed half rings)."""
++    aspect = 16.0                                   # the band textures are 2048 x 128
++    r = radius + 0.03
++    repeats = max(1, round(math.tau * r / (height * aspect)))
++    halves = [arc_band(f"band-{k}", x, z, r, y_mid - height / 2, y_mid + height / 2, math.pi * k, math.pi * (k + 1),
++                       repeats * k / 2, repeats * (k + 1) / 2, material) for k in (0, 1)]
++    return g.Assembly("band", name, sector, (0.0, 0.0, 0.0), halves, {"masses": [], "parent": owner})
++
++
++def holo_panel(name: str, centre: Sequence[float], width: float, cell: int, yaw: float) -> g.MeshData:
++    return board(name, centre, width, width / 4, yaw, ATLASES["holo"].cell_uv(cell, 0.005), "holo_text", depth=0.02)
+diff --color -ruN '--exclude=__pycache__' base/modeling/asakusa01/signs.py work/modeling/asakusa01/signs.py
+--- a/modeling/asakusa01/signs.py	1970-01-01 09:00:00.000000000 +0900
++++ b/modeling/asakusa01/signs.py	2026-10-11 04:02:51.935978551 +0900
+@@ -0,0 +1,265 @@
++"""Render the sign textures with Pillow (Spec 6.4; stage 4b): ``uv run python -m modeling.asakusa01.signs``.
++
++Text is drawn with the OFL fonts in ``assets/fonts`` (Dela Gothic One for bold signs, Yuji Syuku for brushed
++shop names, Noto Sans SC / KR for Chinese and Korean runs). Each texture is drawn deterministically from
++``signage``'s catalogue, so the same build always writes the same pixels. Adverts are drawn from text and
++shapes only (no outside images).
++"""
++from __future__ import annotations
++
++import math
++from collections.abc import Callable
++from pathlib import Path
++
++from PIL import Image, ImageDraw, ImageFilter, ImageFont
++
++from modeling.asakusa01 import PROJECT_ROOT
++from modeling.asakusa01.materials import SIGN_DIR
++from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, HOLO_TEXTS, SHOP_NAMES, SPRITES, STRIPS,
++                                        TICKER_TEXT)
++
++FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
++FONTS = {"dela": "DelaGothicOne-Regular.ttf", "yuji": "YujiSyuku-Regular.ttf", "sc": "NotoSansSC-Variable.ttf",
++         "kr": "NotoSansKR-Variable.ttf"}
++SIMPLIFIED = set("欢迎临门见华这们")           # characters that mark a Chinese run (drawn with Noto Sans SC)
++RGB = tuple[int, int, int]
++
++BOARD_STYLES: dict[str, tuple[RGB, RGB, str]] = {    # background, text, font
++    "kawara": ((48, 30, 18), (236, 206, 140), "yuji"),
++    "red": ((168, 28, 18), (252, 246, 232), "dela"),
++    "indigo": ((22, 34, 72), (240, 240, 236), "yuji"),
++    "neon": ((8, 8, 14), (60, 240, 255), "dela"),
++}
++GLOW: dict[str, RGB] = {"cyan": (60, 236, 255), "red": (255, 60, 50), "amber": (255, 176, 40),
++                        "magenta": (255, 60, 200)}
++
++
++def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
++    f = ImageFont.truetype(str(FONT_DIR / FONTS[kind]), size)
++    if kind in ("sc", "kr"):
++        f.set_variation_by_axes([700])                 # bold weight of the variable fonts
++    return f
++
++
++def script(text: str, base: str) -> str:
++    if any("가" <= ch <= "힯" for ch in text):
++        return "kr"
++    if any(ch in SIMPLIFIED for ch in text):
++        return "sc"
++    return base
++
++
++def fit(text: str, kind: str, box: tuple[int, int], start: int) -> ImageFont.FreeTypeFont:
++    """The largest font (from ``start`` down) whose rendering of ``text`` fits ``box`` (width, height)."""
++    size = start
++    while size > 8:
++        f = font(kind, size)
++        left, top, right, bottom = f.getbbox(text)
++        if right - left <= box[0] and bottom - top <= box[1]:
++            return f
++        size = int(size * 0.92)
++    return font(kind, 8)
++
++
++def centred(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int], text: str, f: ImageFont.FreeTypeFont,
++            fill: RGB) -> tuple[int, int, int, int]:
++    """Draw ``text`` centred in ``box``; returns the drawn bounding box."""
++    left, top, right, bottom = f.getbbox(text)
++    x = (box[0] + box[2]) / 2 - (left + right) / 2
++    y = (box[1] + box[3]) / 2 - (top + bottom) / 2
++    draw.text((x, y), text, font=f, fill=fill)
++    return (int(x + left), int(y + top), int(x + right), int(y + bottom))
++
++
++def glow(img: Image.Image, layer: Image.Image, radius: int = 6) -> Image.Image:
++    """Neon: the text layer blurred under itself (added light on a dark sign)."""
++    halo = layer.filter(ImageFilter.GaussianBlur(radius))
++    out = Image.composite(halo, img, halo.convert("L"))
++    return Image.composite(layer, out, layer.convert("L"))
++
++
++# --------------------------------------------------------------------------- atlases
++
++
++def sign_boards() -> Image.Image:
++    atlas = ATLASES["sign-boards"]
++    img = Image.new("RGB", atlas.size, (0, 0, 0))
++    for k, (name, style) in enumerate(SHOP_NAMES):
++        left, top, right, bottom = atlas.cell_px(k)
++        bg, fg, kind = BOARD_STYLES[style]
++        cell = Image.new("RGB", (right - left, bottom - top), bg)
++        d = ImageDraw.Draw(cell)
++        w, h = cell.size
++        d.rectangle((4, 4, w - 5, h - 5), outline=tuple(min(255, c + 50) for c in bg), width=4)
++        kind = script(name, kind)
++        f = fit(name, kind, (int(w * 0.86), int(h * 0.62)), 96)
++        if style == "neon":
++            layer = Image.new("RGB", cell.size, (0, 0, 0))
++            centred(ImageDraw.Draw(layer), (0, 0, w, h), name, f, fg)
++            cell = glow(cell, layer)
++        else:
++            centred(d, (0, 0, w, h), name, f, fg)
++        img.paste(cell, (left, top))
++    return img
++
++
++def sign_blades() -> Image.Image:
++    atlas = ATLASES["sign-blades"]
++    img = Image.new("RGB", atlas.size, (0, 0, 0))
++    for k, (text, colour) in enumerate(BLADE_TEXTS):
++        left, top, right, bottom = atlas.cell_px(k)
++        w, h = right - left, bottom - top
++        cell = Image.new("RGB", (w, h), (10, 10, 16))
++        ImageDraw.Draw(cell).rectangle((6, 6, w - 7, h - 7), outline=GLOW[colour], width=6)
++        layer = Image.new("RGB", (w, h), (0, 0, 0))
++        d = ImageDraw.Draw(layer)
++        chars = list(text)
++        step = min(int((h - 60) / len(chars)), int(w * 0.8))
++        kind = script(text, "dela")
++        f = font(kind, int(step * 0.86))
++        y0 = (h - step * len(chars)) / 2
++        for i, ch in enumerate(chars):                 # one character per line, top to bottom (縦書き)
++            centred(d, (0, int(y0 + i * step), w, int(y0 + (i + 1) * step)), ch, f, GLOW[colour])
++        img.paste(glow(cell, layer, 8), (left, top))
++    return img
++
++
++def holo() -> Image.Image:
++    """Holograms on black: the UnlitMaterial adds them (Additive), so black is clear."""
++    atlas = ATLASES["holo"]
++    img = Image.new("RGB", atlas.size, (0, 0, 0))
++    cyan = (90, 230, 255)
++    for k, (big, small) in enumerate(HOLO_TEXTS):
++        left, top, right, bottom = atlas.cell_px(k)
++        w, h = right - left, bottom - top
++        layer = Image.new("RGB", (w, h), (0, 0, 0))
++        d = ImageDraw.Draw(layer)
++        d.rectangle((8, 8, w - 9, h - 9), outline=(40, 120, 150), width=3)
++        for y in range(16, h - 16, 6):                 # scan lines
++            d.line((12, y, w - 12, y), fill=(10, 34, 44))
++        centred(d, (0, 10, w, int(h * 0.62)), big, fit(big, script(big, "dela"), (int(w * 0.9), int(h * 0.42)), 120),
++                cyan)
++        y = int(h * 0.62)
++        parts = small.split(" / ")
++        f_h = int(h * 0.2)
++        x = 0
++        widths = []
++        for part in parts:
++            f = fit(part, script(part, "dela"), (int(w * 0.9 / len(parts)), f_h), f_h)
++            widths.append((part, f, f.getbbox(part)))
++        total = sum(b[2] - b[0] for _, _, b in widths) + 30 * (len(parts) - 1)
++        x = (w - total) / 2
++        for part, f, b in widths:
++            d.text((x - b[0], y), part, font=f, fill=(170, 245, 255))
++            x += b[2] - b[0] + 30
++        img.paste(glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 5), (left, top))
++    return img
++
++
++def _frames(size: tuple[int, int], grid: tuple[int, int], draw_frame: Callable[[Image.Image, int], None]) -> Image.Image:
++    cols, rows = grid
++    img = Image.new("RGB", size, (0, 0, 0))
++    w, h = size[0] // cols, size[1] // rows
++    for k in range(cols * rows):
++        frame = Image.new("RGB", (w, h), (0, 0, 0))
++        draw_frame(frame, k)
++        img.paste(frame, ((k % cols) * w, (k // cols) * h))
++    return img
++
++
++SQUARE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
++    "ad-square-1": ((20, 0, 40), (255, 60, 200), [("電脳木刀", "CYBER KATANA"), ("刀身が光る", "LIGHT BLADE"),
++                                                   ("限定入荷", "LIMITED"), ("¥9,800", "TAX FREE"),
++                                                   ("仲見世", "NAKAMISE"), ("NEW", "新型"), ("体験", "TRY IT"),
++                                                   ("雷", "KAMINARI")]),
++    "ad-square-2": ((40, 8, 0), (255, 170, 40), [("人形焼", "NINGYO-YAKI"), ("焼きたて", "FRESH"),
++                                                 ("8個入", "8 PCS"), ("¥500", "ONLY"), ("雷おこし", "OKOSHI"),
++                                                 ("老舗", "SINCE 1890"), ("ホロ包装", "HOLO WRAP"), ("浅草", "ASAKUSA")]),
++    "ad-square-3": ((0, 24, 40), (60, 236, 255), [("人力車", "RICKSHAW"), ("ドロイド", "DROID"),
++                                                  ("1区間", "1 RIDE"), ("¥2,000", "PER RIDE"), ("予約", "BOOK NOW"),
++                                                  ("欢迎", "WELCOME"), ("환영", "WELCOME"), ("N◎VA", "TOKYO")]),
++}
++WIDE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
++    "ad-wide-1": ((0, 10, 30), (90, 200, 255), [("イワサキ・グループ", "IWASAKI GROUP"), ("未来を、あなたの手に", "YOUR FUTURE"),
++                                                 ("N◎VA を支える", "SINCE 2XXX"), ("IWASAKI", "イワサキ"),
++                                                 ("義体・電脳・金融", "CYBER / FINANCE"), ("信頼の重工", "HEAVY INDUSTRY"),
++                                                 ("イワサキ", "IWASAKI"), ("ASAKUSA", "浅草")]),
++    "ad-wide-2": ((30, 0, 10), (255, 80, 120), [("テラウェア", "TERRAWARE"), ("義体のことなら", "CYBERWARE"),
++                                                ("新型義手", "NEW ARM"), ("TERRAWARE", "テラウェア"),
++                                                ("ヤオヨロズ", "YAOYOROZU"), ("八百万の神に", "ALL GODS"),
++                                                ("電脳参拝", "E-PRAYER"), ("浅草寺 協賛", "SPONSOR")]),
++}
++
++
++def _ad_frame(bg: RGB, fg: RGB, texts: list[tuple[str, str]]) -> Callable[[Image.Image, int], None]:
++    def draw_frame(frame: Image.Image, k: int) -> None:
++        w, h = frame.size
++        d = ImageDraw.Draw(frame)
++        for y in range(h):                             # a soft vertical wave that moves on each frame
++            t = y / h
++            light = 0.55 + 0.45 * math.sin(math.tau * (t + k / 8))
++            d.line((0, y, w, y), fill=tuple(int(c * light) for c in bg))
++        r = min(w, h)
++        cx, cy = (k % 4 + 0.5) * w / 4, h * (0.3 + 0.1 * (k % 3))
++        d.ellipse((cx - r * 0.18, cy - r * 0.18, cx + r * 0.18, cy + r * 0.18), outline=fg, width=max(2, r // 60))
++        big, small = texts[k % len(texts)]
++        layer = Image.new("RGB", (w, h), (0, 0, 0))
++        ld = ImageDraw.Draw(layer)
++        centred(ld, (0, 0, w, int(h * 0.7)), big, fit(big, script(big, "dela"), (int(w * 0.88), int(h * 0.42)), 200), fg)
++        centred(ld, (0, int(h * 0.68), w, h), small, fit(small, script(small, "dela"), (int(w * 0.8), int(h * 0.18)), 90),
++                (240, 240, 240))
++        frame.paste(glow(frame, layer, 4))
++    return draw_frame
++
++
++def strip(size: tuple[int, int], text: str, bg: RGB, fg: RGB, kind: str, dots: bool) -> Image.Image:
++    """One line of ``text`` repeated along the strip; LED dot matrix when ``dots``. The strip tiles in U."""
++    w, h = size
++    img = Image.new("RGB", size, bg)
++    d = ImageDraw.Draw(img)
++    runs = [r for r in text.replace("★", "★|").replace("◆", "◆|").split("|") if r]
++    x = 0.0
++    while x < w:
++        for run in runs:
++            f = font(script(run, kind), int(h * 0.66))
++            left, top, right, bottom = f.getbbox(run)
++            d.text((x - left, (h - (top + bottom)) / 2), run, font=f, fill=fg)
++            x += right - left + h * 0.3
++            if x >= w:
++                break
++    if dots:                                           # LED pixels: darken the gaps between the dots
++        mask = Image.new("L", size, 0)
++        md = ImageDraw.Draw(mask)
++        pitch = max(4, h // 24)
++        for yy in range(0, h, pitch):
++            for xx in range(0, w, pitch):
++                md.rectangle((xx, yy, xx + pitch - 2, yy + pitch - 2), fill=255)
++        img = Image.composite(img, Image.new("RGB", size, bg), mask)
++    return img
++
++
++def textures() -> dict[str, Image.Image]:
++    out = {"sign-boards": sign_boards(), "sign-blades": sign_blades(), "holo": holo()}
++    for name, (bg, fg, texts) in SQUARE_ADS.items():
++        out[name] = _frames(SPRITES[name], (4, 2), _ad_frame(bg, fg, texts))
++    for name, (bg, fg, texts) in WIDE_ADS.items():
++        out[name] = _frames(SPRITES[name], (2, 4), _ad_frame(bg, fg, texts))
++    out["ticker"] = strip(STRIPS["ticker"], TICKER_TEXT, (6, 4, 0), (255, 170, 30), "dela", dots=True)
++    for name, text in BAND_TEXTS.items():
++        out[name] = strip(STRIPS[name], text, (214, 210, 200), (30, 28, 26), "dela", dots=False)
++    return out
++
++
++def write_signs(out_dir: Path = SIGN_DIR) -> list[Path]:
++    out_dir.mkdir(parents=True, exist_ok=True)
++    paths = []
++    for name, img in textures().items():
++        path = out_dir / f"{name}.png"
++        img.save(path, optimize=False)
++        paths.append(path)
++    return paths
++
++
++if __name__ == "__main__":
++    for p in write_signs():
++        print(p)
+diff --color -ruN '--exclude=__pycache__' base/tests/test_nakamise.py work/tests/test_nakamise.py
+--- a/tests/test_nakamise.py	2026-10-11 04:03:11.088138726 +0900
++++ b/tests/test_nakamise.py	2026-10-11 04:02:51.936202456 +0900
+@@ -20,7 +20,8 @@
+     # the buildings behind the shops or the walls by the Hondo.
+     data = build_layout()
+     for a in sector_assemblies(data, "nakamise"):
+-        others = [m for m in data["masses"] if m["id"] not in a.meta["masses"]]
++        # a fitting set into its owner (an LED screen in a shop front) names the owner's mass as ``inside``
++        others = [m for m in data["masses"] if m["id"] not in a.meta["masses"] + a.meta.get("inside", [])]
+         for p in a.parts:
+             lo, hi = g.bounds([p])
+             for m in others:
+diff --color -ruN '--exclude=__pycache__' base/tests/test_pipeline.py work/tests/test_pipeline.py
+--- a/tests/test_pipeline.py	2026-10-11 04:03:11.087726072 +0900
++++ b/tests/test_pipeline.py	2026-10-11 04:19:13.779417228 +0900
+@@ -189,3 +189,43 @@
+     doc = pipeline.build_world_manifest(bundles, build_layout())
+     with pytest.raises(ValueError, match="no slot named"):
+         pipeline.attach_lights(doc["children"], [{**LIGHT, "owner": "missing"}])
++
++
++TICKER = "mat_material_Asakusa01_ticker_0a1b2c3d"
++AD = "mat_material_Asakusa01_ad_square_1_4e5f6a7b"
++
++
++def _add_signs(bundles):
++    """The first bundle gets a ticker and a sprite advert material, as the exporter writes sign materials."""
++    path = bundles / f"{SECTORS[0]}-v1" / "model.apply.json"
++    bundle = json.loads(path.read_text(encoding="utf-8"))
++    renderer = bundle["children"][0]["components"][1]
++    renderer["fields"]["Materials"] += [f"$component:{TICKER}", f"$component:{AD}"]
++    providers = bundle["children"][1]["children"]
++    for key in (TICKER, AD):
++        providers.append({"slot": {"key": f"provider_{key}", "name": key},
++                          "components": [{"key": key, "type": "FrooxEngine.PBS_Metallic",
++                                          "fields": {**MAT, "AlbedoTexture": "$component:tex_stone"}}]})
++    path.write_text(json.dumps(bundle), encoding="utf-8")
++
++
++def test_sign_materials_become_unlit_and_get_their_drivers(bundles):
++    # Unlit signs keep their texture under a new key; a scrolling one gets a Panner2D on its TextureOffset and a
++    # sprite advert an atlas, an animator and a clock. The driven members are not declared on the material.
++    _add_signs(bundles)
++    doc = pipeline.build_world_manifest(bundles, build_layout())
++    comps = {c["key"]: c for c in _components(doc)}
++    for key in (TICKER, AD):
++        mat = comps[f"ul_{key}"]
++        assert mat["type"] == "FrooxEngine.UnlitMaterial" and mat["fields"]["Texture"] == "$component:tex_stone"
++        assert "TextureOffset" not in mat["fields"] and "TextureScale" not in mat["fields"]
++        assert key not in comps
++    panner = comps[f"ul_{TICKER}-panner"]
++    assert panner["type"] == "FrooxEngine.Panner2D" and panner["fields"]["_target"] == f"$member:ul_{TICKER}.TextureOffset"
++    atlas, animator, clock = (comps[f"ul_{AD}-{s}"] for s in ("atlas", "animator", "clock"))
++    assert atlas["fields"] == {"GridSize": [4, 2], "GridFrames": 8}
++    assert animator["fields"]["OffsetField"] == f"$member:ul_{AD}.TextureOffset"
++    assert animator["fields"]["AtlasInfo"] == f"$component:ul_{AD}-atlas"
++    assert clock["fields"]["Target"] == f"$member:ul_{AD}-animator.Frame" and clock["fields"]["Repeat"] == 8
++    renderers = [c for c in _components(doc) if c["type"] == "FrooxEngine.MeshRenderer"]
++    assert all(f"$component:ul_{TICKER}" in r["fields"]["Materials"] for r in renderers[:1])
+diff --color -ruN '--exclude=__pycache__' base/tests/test_signage.py work/tests/test_signage.py
+--- a/tests/test_signage.py	1970-01-01 09:00:00.000000000 +0900
++++ b/tests/test_signage.py	2026-10-11 04:20:11.637536083 +0900
+@@ -0,0 +1,77 @@
++import math
++
++from modeling.asakusa01 import geometry as g
++from modeling.asakusa01 import signage
++from modeling.asakusa01.layout import build_layout
++from modeling.asakusa01.sectors import SECTORS, sector_assemblies
++from tests.test_wa import _paired_edges
++
++
++def test_every_sign_has_its_own_cell_in_its_atlas():
++    # Each catalogue entry gets a cell; cells stay inside the texture and never overlap.
++    for name, count in (("sign-boards", len(signage.SHOP_NAMES)), ("sign-blades", len(signage.BLADE_TEXTS)),
++                        ("holo", len(signage.HOLO_TEXTS))):
++        atlas = signage.ATLASES[name]
++        assert count <= atlas.cells, name
++        rects = [atlas.cell_uv(k) for k in range(atlas.cells)]
++        for k, (u0, v0, u1, v1) in enumerate(rects):
++            assert 0.0 <= u0 < u1 <= 1.0 and 0.0 <= v0 < v1 <= 1.0
++            for a0, b0, a1, b1 in rects[k + 1:]:
++                assert not (u0 < a1 and a0 < u1 and v0 < b1 and b0 < v1), name
++
++
++def test_a_board_reads_left_to_right_from_the_front():
++    # Seen from in front (looking against its facing), U runs to the viewer's right and V up, at any heading.
++    for yaw in (0.0, 90.0, 180.0, 270.0, 33.0):
++        n = (math.sin(math.radians(yaw)), 0.0, math.cos(math.radians(yaw)))
++        right = (-n[2], 0.0, n[0])                       # facing n, the viewer looks along -n
++        b = signage.board("b", (4.0, 2.0, -3.0), 2.0, 0.5, yaw, (0.0, 0.0, 1.0, 1.0), "sign_board")
++        front = [(v, uv) for v, uv in zip(b.vertices, b.uv)
++                 if abs(sum((v[k] - (4.0, 2.0, -3.0)[k]) * n[k] for k in range(3))) < 1e-6]
++        assert len(front) == 4
++        for v, (u, w) in front:
++            side = sum((v[k] - (4.0, 2.0, -3.0)[k]) * right[k] for k in range(3))
++            assert (u > 0.5) == (side > 0) and (w > 0.5) == (v[1] > 2.0), yaw
++
++
++def test_band_halves_are_closed_and_read_left_to_right():
++    # A lantern band is two closed half rings; on the outer face U grows to the right of a viewer outside.
++    halves = [signage.arc_band(f"band-{k}", 1.0, 10.0, 2.0, 4.6, 5.4, math.pi * k, math.pi * (k + 1), k / 2,
++                               (k + 1) / 2, "band_kaminarimon") for k in (0, 1)]
++    for p in halves:
++        assert g.signed_volume(p) > 0 and _paired_edges(p), p.name
++    south = halves[0]                                    # the half from the south face towards the east
++    outer = [(v, uv) for v, uv in zip(south.vertices, south.uv) if math.hypot(v[0] - 1.0, v[2] - 10.0) > 1.99]
++    lowest = sorted((uv[0], v[0]) for v, uv in outer if uv[1] == 0.0)
++    assert lowest[0][1] < lowest[3][1]                   # from the south face, U grows towards +X (the right)
++
++
++def test_blades_and_billboards_miss_their_buildings_fittings():
++    # Blade signs stand between window columns and away from the downspout; rooftop adverts stand clear of
++    # the parapet, tank, antenna and condensers.
++    data = build_layout()
++    asm = {a.name: a for a in sector_assemblies(data, "nakamise")}
++    fitted = ("-glass", "-frame", "-ac", "door", "downspout", "parapet", "tank", "antenna", "condenser")
++    signs = [a for n, a in asm.items() if n.endswith(("-blades", "-billboard"))]
++    assert signs
++    for a in signs:
++        owner = asm[a.meta["parent"]]
++        boxes = [g.bounds([p]) for p in owner.parts if any(f in p.name for f in fitted)]
++        for p in a.parts:
++            lo, hi = g.bounds([p])
++            for blo, bhi in boxes:
++                assert not all(lo[k] < bhi[k] and blo[k] < hi[k] for k in range(3)), (a.name, p.name)
++
++
++def test_holograms_float_clear_of_everything():
++    # The free-floating holograms (sponsors at the Hozomon, the guides by the Kaminarimon) touch nothing built.
++    data = build_layout()
++    every = [(a.name, g.bounds([p])) for s in SECTORS for a in sector_assemblies(data, s) for p in a.parts]
++    holos = [(a.name, g.bounds([p])) for s in SECTORS for a in sector_assemblies(data, s) for p in a.parts
++             if p.material == "holo_text"]
++    assert holos
++    for name, (lo, hi) in holos:
++        for other, (olo, ohi) in every:
++            if other == name:
++                continue
++            assert not all(lo[k] < ohi[k] and olo[k] < hi[k] for k in range(3)), (name, other)
+diff --color -ruN '--exclude=__pycache__' base/tests/test_signs.py work/tests/test_signs.py
+--- a/tests/test_signs.py	1970-01-01 09:00:00.000000000 +0900
++++ b/tests/test_signs.py	2026-10-11 04:18:24.591419308 +0900
+@@ -0,0 +1,20 @@
++from modeling.asakusa01 import signs
++
++
++def test_sign_textures_are_drawn_the_same_every_time():
++    first, second = signs.textures(), signs.textures()
++    assert first.keys() == second.keys()
++    for name in first:
++        assert first[name].tobytes() == second[name].tobytes(), name
++
++
++def test_fit_shrinks_a_long_text_into_its_box():
++    f = signs.fit("PACHI-SOUVENIR", "dela", (460, 80), 96)
++    left, top, right, bottom = f.getbbox("PACHI-SOUVENIR")
++    assert right - left <= 460 and bottom - top <= 80
++
++
++def test_runs_pick_a_font_that_has_their_script():
++    assert signs.script("환영합니다", "dela") == "kr"
++    assert signs.script("欢迎光临", "dela") == "sc"
++    assert signs.script("雷おこし", "yuji") == "yuji"
+--- a/pyproject.toml	2026-10-11 04:03:11.089503521 +0900
++++ b/pyproject.toml	2026-10-11 04:02:51.936558193 +0900
+@@ -5,6 +5,7 @@
+ requires-python = ">=3.12"
+ dependencies = [
+     "numpy>=2.5.3",
++    "pillow>=12.3.0",
+ ]
+ 
+ [dependency-groups]

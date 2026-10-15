@@ -1,0 +1,46 @@
+--- a/tests/test_pipeline.py
++++ b/tests/test_pipeline.py
+@@ -189,3 +189,43 @@
+     doc = pipeline.build_world_manifest(bundles, build_layout())
+     with pytest.raises(ValueError, match="no slot named"):
+         pipeline.attach_lights(doc["children"], [{**LIGHT, "owner": "missing"}])
++
++
++TICKER = "mat_material_Asakusa01_ticker_0a1b2c3d"
++AD = "mat_material_Asakusa01_ad_square_1_4e5f6a7b"
++
++
++def _add_signs(bundles):
++    """The first bundle gets a ticker and a sprite advert material, as the exporter writes sign materials."""
++    path = bundles / f"{SECTORS[0]}-v1" / "model.apply.json"
++    bundle = json.loads(path.read_text(encoding="utf-8"))
++    renderer = bundle["children"][0]["components"][1]
++    renderer["fields"]["Materials"] += [f"$component:{TICKER}", f"$component:{AD}"]
++    providers = bundle["children"][1]["children"]
++    for key in (TICKER, AD):
++        providers.append({"slot": {"key": f"provider_{key}", "name": key},
++                          "components": [{"key": key, "type": "FrooxEngine.PBS_Metallic",
++                                          "fields": {**MAT, "AlbedoTexture": "$component:tex_stone"}}]})
++    path.write_text(json.dumps(bundle), encoding="utf-8")
++
++
++def test_sign_materials_become_unlit_and_get_their_drivers(bundles):
++    # Unlit signs keep their texture under a new key; a scrolling one gets a Panner2D on its TextureOffset and a
++    # sprite advert an atlas, an animator and a clock. The driven members are not declared on the material.
++    _add_signs(bundles)
++    doc = pipeline.build_world_manifest(bundles, build_layout())
++    comps = {c["key"]: c for c in _components(doc)}
++    for key in (TICKER, AD):
++        mat = comps[f"ul_{key}"]
++        assert mat["type"] == "FrooxEngine.UnlitMaterial" and mat["fields"]["Texture"] == "$component:tex_stone"
++        assert "TextureOffset" not in mat["fields"] and "TextureScale" not in mat["fields"]
++        assert key not in comps
++    panner = comps[f"ul_{TICKER}-panner"]
++    assert panner["type"] == "FrooxEngine.Panner2D" and panner["fields"]["_target"] == f"$member:ul_{TICKER}.TextureOffset"
++    atlas, animator, clock = (comps[f"ul_{AD}-{s}"] for s in ("atlas", "animator", "clock"))
++    assert atlas["fields"] == {"GridSize": [4, 2], "GridFrames": 8}
++    assert animator["fields"]["OffsetField"] == f"$member:ul_{AD}.TextureOffset"
++    assert animator["fields"]["AtlasInfo"] == f"$component:ul_{AD}-atlas"
++    assert clock["fields"]["Target"] == f"$member:ul_{AD}-animator.Frame" and clock["fields"]["Repeat"] == 8
++    renderers = [c for c in _components(doc) if c["type"] == "FrooxEngine.MeshRenderer"]
++    assert all(f"$component:ul_{TICKER}" in r["fields"]["Materials"] for r in renderers[:1])

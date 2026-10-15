@@ -1,0 +1,140 @@
+{
+  "name": "ningyoyaki-display",
+  "blend": "ningyoyaki-display.blend",
+  "object": "ningyoyaki-display",
+  "collection": "Asakusa01MeshyNingyoyakiDisplayExport",
+  "materials": [
+    "Asakusa01_meshy_ningyoyaki-display"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "eb16a7f9a8eb1804462b9c3d5de5e97c4fbb7c64426ac42ff52c28d4ddc69b63",
+    "bytes": 46279648
+  },
+  "triangles_source": 1244538,
+  "triangles": 4900,
+  "triangle_target": 5000,
+  "welded_vertices": 70351,
+  "decimate": [
+    {
+      "before": 635772,
+      "ratio": 0.007707,
+      "after": 4900
+    }
+  ],
+  "voxel_remesh": {
+    "voxel_size_m": 0.008,
+    "before": 1244538,
+    "after": 635772
+  },
+  "height_m": 1.0,
+  "yaw_deg": 0.0,
+  "scale_from_source": 0.896639,
+  "dimensions_m": [
+    1.7011,
+    1.7028,
+    0.9772
+  ],
+  "bounds_m": {
+    "min": [
+      -0.8499,
+      -0.8517,
+      0.0003
+    ],
+    "max": [
+      0.8512,
+      0.8511,
+      0.9775
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/ningyoyaki-display-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/ningyoyaki-display-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/ningyoyaki-display-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/ningyoyaki-display-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "emission": {
+      "file": "textures/ningyoyaki-display-emission.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    }
+  },
+  "emission": {
+    "kept": true,
+    "max_255": 182
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.0341,
+    "max_ray_distance_m": 0.1022,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 340,
+      "cover": 0.5871,
+      "stretch": 0.1641,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "prop",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A wooden shop counter display with trays of ningyo-yaki, small golden-brown Japanese sponge cakes shaped like pagodas, lanterns and doves, with stacked gift boxes wrapped in paper. Traditional Japanese street confectionery shop goods.",
+    "preview": {
+      "operation": "ningyoyaki-display-preview",
+      "task_id": "01a12778-88ba-70ec-9fd3-fb362268d193",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "ningyoyaki-display-refine",
+      "task_id": "01a128f3-d0c6-71b2-8c84-0a94d9f30e35",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

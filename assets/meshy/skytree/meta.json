@@ -1,0 +1,439 @@
+{
+  "name": "skytree",
+  "blend": "skytree.blend",
+  "object": "skytree",
+  "collection": "Asakusa01MeshySkytreeExport",
+  "materials": [
+    "Asakusa01_meshy_skytree"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "610e8cc89b8b2582a3bc37a238719e0bc7ac1162e0ab2a4f8973bc754cdbf69f",
+    "bytes": 23731496
+  },
+  "triangles_source": 321848,
+  "triangles": 14406,
+  "triangle_target": 14700,
+  "welded_vertices": 31511,
+  "decimate": [
+    {
+      "before": 321848,
+      "ratio": 0.04476,
+      "after": 14406
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 1268.0,
+  "yaw_deg": 0.0,
+  "scale_from_source": 667.645673,
+  "plan_scale": 0.716,
+  "dimensions_m": [
+    197.0244,
+    186.3321,
+    1268.4551
+  ],
+  "bounds_m": {
+    "min": [
+      -91.958,
+      -115.2095,
+      0.3012
+    ],
+    "max": [
+      105.0664,
+      71.1226,
+      1268.7563
+    ]
+  },
+  "origin": "bottom, under the centre of the top 3 %",
+  "outline": {
+    "bands": 50,
+    "xy_m": [
+      [
+        -60.355,
+        65.9,
+        -73.641,
+        59.557
+      ],
+      [
+        -52.298,
+        57.795,
+        -65.959,
+        51.917
+      ],
+      [
+        -48.054,
+        54.861,
+        -61.447,
+        46.968
+      ],
+      [
+        -43.578,
+        50.945,
+        -58.373,
+        38.643
+      ],
+      [
+        -39.874,
+        42.512,
+        -54.53,
+        42.062
+      ],
+      [
+        -35.143,
+        42.481,
+        -50.478,
+        38.489
+      ],
+      [
+        -36.378,
+        38.368,
+        -53.758,
+        38.387
+      ],
+      [
+        -30.522,
+        35.103,
+        -44.417,
+        31.724
+      ],
+      [
+        -37.27,
+        36.265,
+        -39.378,
+        26.505
+      ],
+      [
+        -34.591,
+        35.719,
+        -41.951,
+        27.528
+      ],
+      [
+        -31.629,
+        32.258,
+        -38.7,
+        34.796
+      ],
+      [
+        -34.323,
+        28.134,
+        -41.935,
+        33.978
+      ],
+      [
+        -31.835,
+        35.558,
+        -35.187,
+        25.071
+      ],
+      [
+        -29.441,
+        32.741,
+        -35.487,
+        22.812
+      ],
+      [
+        -31.206,
+        30.474,
+        -41.104,
+        23.445
+      ],
+      [
+        -33.566,
+        36.736,
+        -41.209,
+        21.806
+      ],
+      [
+        -43.238,
+        43.128,
+        -40.745,
+        27.755
+      ],
+      [
+        -29.565,
+        25.464,
+        -35.081,
+        31.207
+      ],
+      [
+        -27.356,
+        31.138,
+        -30.672,
+        21.737
+      ],
+      [
+        -20.402,
+        33.163,
+        -30.547,
+        20.557
+      ],
+      [
+        -40.827,
+        44.552,
+        -54.961,
+        43.067
+      ],
+      [
+        -51.549,
+        55.948,
+        -68.477,
+        56.514
+      ],
+      [
+        -53.943,
+        85.032,
+        -77.108,
+        58.274
+      ],
+      [
+        -76.039,
+        105.066,
+        -115.21,
+        65.939
+      ],
+      [
+        -63.28,
+        89.344,
+        -98.304,
+        68.557
+      ],
+      [
+        -89.641,
+        65.849,
+        -81.154,
+        68.739
+      ],
+      [
+        -91.958,
+        54.128,
+        -57.283,
+        71.123
+      ],
+      [
+        -19.487,
+        54.548,
+        -52.951,
+        28.201
+      ],
+      [
+        -18.175,
+        26.839,
+        -27.913,
+        20.874
+      ],
+      [
+        -35.2,
+        36.067,
+        -42.721,
+        33.592
+      ],
+      [
+        -17.906,
+        20.788,
+        -29.606,
+        19.748
+      ],
+      [
+        -18.341,
+        19.394,
+        -33.687,
+        20.156
+      ],
+      [
+        -36.052,
+        36.653,
+        -43.208,
+        34.42
+      ],
+      [
+        -27.254,
+        18.688,
+        -28.293,
+        17.815
+      ],
+      [
+        -24.984,
+        18.167,
+        -26.231,
+        25.499
+      ],
+      [
+        -16.05,
+        20.227,
+        -26.11,
+        25.367
+      ],
+      [
+        -16.686,
+        22.726,
+        -21.179,
+        17.894
+      ],
+      [
+        -30.328,
+        31.269,
+        -39.339,
+        31.229
+      ],
+      [
+        -34.967,
+        35.76,
+        -44.609,
+        37.01
+      ],
+      [
+        -35.916,
+        37.943,
+        -45.764,
+        38.728
+      ],
+      [
+        -34.696,
+        36.29,
+        -44.159,
+        37.271
+      ],
+      [
+        -20.582,
+        30.932,
+        -30.711,
+        23.153
+      ],
+      [
+        -8.107,
+        29.546,
+        -29.445,
+        8.574
+      ],
+      [
+        -18.45,
+        22.169,
+        -22.672,
+        19.11
+      ],
+      [
+        -13.945,
+        21.286,
+        -18.117,
+        15.347
+      ],
+      [
+        -12.071,
+        19.807,
+        -13.255,
+        13.109
+      ],
+      [
+        -7.691,
+        6.446,
+        -8.383,
+        8.724
+      ],
+      [
+        -8.192,
+        7.802,
+        -8.601,
+        8.627
+      ],
+      [
+        -4.534,
+        -0.429,
+        0.022,
+        5.235
+      ],
+      [
+        -4.205,
+        4.528,
+        -5.447,
+        5.503
+      ]
+    ]
+  },
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/skytree-albedo.jpg",
+      "size": [
+        1024,
+        1024
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/skytree-metallic.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/skytree-roughness.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/skytree-normal.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "color_space": "Non-Color"
+    },
+    "emission": {
+      "file": "textures/skytree-emission.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "color_space": "sRGB"
+    }
+  },
+  "emission": {
+    "kept": true,
+    "max_255": 150
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 25.3691,
+    "max_ray_distance_m": 76.1073,
+    "margin_px": 8,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 904,
+      "cover": 0.4885,
+      "stretch": 0.1666,
+      "gutter_px": 2
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "landmark",
+  "meshy": {
+    "route": "Meshy web app (agent): text-to-image, then image-to-3d (2026-10-12). Not through the meshy-resoloop wrapper",
+    "image_to_3d": {
+      "task_id": "52c5190d-d94b-42e4-a154-1198811eab5c",
+      "name": "cyberpunk_tokyo_skytree_3d"
+    },
+    "text_to_image": {
+      "task_id": "d2e1e3eb-feb7-427d-acdb-1c86882cbcf3"
+    },
+    "credits": "web app task; the API lists consumed_credits 0",
+    "source": "worlds/asakusa01-meshy/webapp/skytree/model.glb (with task.json)"
+  },
+  "issue": "create-reso-world #93: the far Sky Tree, squeezed across so its base is 130 m like the procedural trunk"
+}

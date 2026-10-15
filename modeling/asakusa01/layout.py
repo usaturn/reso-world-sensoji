@@ -1,0 +1,718 @@
+"""Deterministic layout for asakusa01 (Spec 4). Resonite XYZ: +X east, +Y up, +Z north, metres.
+
+Stage 1 lays out the walkable site as blockout masses, the levee and the river, and placeholder
+backdrop volumes. Later stages replace the blockout geometry but keep these footprints, so the
+layout is the single place where positions and sizes are decided.
+
+Bearings are measured clockwise from north (+Z) towards east (+X): ``x = d sin(b)``, ``z = d cos(b)``.
+"""
+from __future__ import annotations
+
+import json
+import math
+import random
+from pathlib import Path
+from typing import Any
+
+from modeling.asakusa01 import PROJECT_ROOT, SEED
+
+EYE = 1.6
+SITE_HALF_X = 25.0
+SITE_Z0, SITE_Z1 = -15.0, 145.0
+MASS_Z1 = 160.0                     # the Hondo runs on past the walkable range (stage 2); nothing else does
+GROUND_TOP = 0.10
+
+# Levee (Spec 4.1, -15 <= Z <= -8): promenade, five treads up from the street, parapet on the river side.
+PROMENADE_TOP = 1.30
+LEVEE_X = (-430.0, 335.0)          # the levee runs between the two bridges
+PROMENADE_Z = (-15.0, -9.5)
+STEPS_X = (-12.0, 12.0)
+STEP_RISE, STEP_RUN, STEP_TREADS = 0.20, 0.30, 5
+STREET_EDGE_Z = -8.0
+PARAPET_THICK, PARAPET_HEIGHT = 0.3, 1.1
+PROMENADE_END_X = 40.0             # barriers close the walkable promenade at |X| = 40
+BARRIER_HEIGHT = 1.1               # waist high so the view west stays open (Tokyo Tower corridor)
+BARRIER_COLLIDER_HEIGHT = 2.5      # the collider is taller than the visible barrier so it cannot be climbed
+
+# River and ground ring (Spec 4.3). The ring rises far out so it does not z-fight the default floor.
+RIVER_Z = (-150.0, -15.0)
+RIVER_HALF_X = 2400.0
+GROUND_RADIUS = 2500.0
+RING_BASE, RING_FLAT, RING_SLOPE = 0.05, 150.0, 0.0006
+WATER_LIFT = 0.10
+SITE_GROUND = {"min": [-40.0, 0.0, -9.5], "max": [40.0, GROUND_TOP, 150.0]}
+
+# Site plan (Spec 4.1).
+STREET_HALF = 3.5                   # Nakamise street is 7 m wide
+ROW_X = (3.5, 8.5)                  # |X| of the shop rows
+BACK_X = (11.0, 25.0)               # |X| of the buildings behind the back alleys
+OUTER_X = (25.0, 40.0)              # |X| of the buildings that close the site
+ROW_SPANS = ((14.0, 31.5), (35.5, 53.0), (55.0, 72.5), (76.5, 94.0))
+ROW_GAPS = (4.0, 2.0, 4.0)          # cross street, narrow alley, cross street
+BACK_SPANS = ((9.0, 31.5), (35.5, 53.0), (55.0, 72.5), (76.5, 91.5))   # the last stops short of the Hozomon eaves
+BACK_ALLEY_MIN = 2.5
+KAWATO_POST = ((-23.9, -15.9), (0.6, 6.6), 7.0)      # Kawato Rengo's post (x, z, height), front to the street
+KAWATO_PARKING = ((-22.9, -16.9), (-5.4, -3.0), 90.0)  # kerb kept for its black car (x, z, heading: east)
+PLAZA_GUIDE = ((-9.28, -8.72), (2.72, 3.28), 1.2)    # stand of the multilingual guide hologram (x, z, height)
+
+# Far landmarks (Spec 4.2, F-2/F-3/F-8).
+SKYTREE = {"bearing": 8.0, "distance": 1400.0, "height": 1268.0}
+TOKYO_TOWER = {"bearing": 303.7, "distance": 1947.0, "height": 333.0}
+CENTRAL = {"distance": 1900.0, "assumed_distance": 8000.0,
+           "towers": (("iwayato", 250.0, 3000.0, 160.0), ("arco-1", 241.0, 1700.0, 260.0),
+                      ("arco-2", 246.0, 1500.0, 220.0), ("arco-3", 255.0, 1900.0, 280.0),
+                      ("arco-4", 259.0, 1600.0, 240.0))}
+FAR_CLIP: float | None = None      # set after the stage-1 range check (Spec 7.3)
+FAR_FRACTION = 0.8
+
+# View corridor to Tokyo Tower from the west end of the promenade (Spec 4.2): low buildings only,
+# no far towers inside it, and a far skyline behind the tower so the corridor stays closed.
+TOWER_VIEW = (-38.0, -12.0)
+CORRIDOR_HALF_DEG = 3.0
+CORRIDOR_CLEAR_DEG = 4.0           # buildings in the corridor stay below this elevation from the viewpoint
+CORRIDOR_MIN_H = 4.0
+CORRIDOR_FAR = 2300.0
+
+# Stage 6: the Sky Tree over the Hozomon from V2 (Spec 8.2). Far buildings inside the wedge towards its trunk
+# stay below the Hozomon's ridge seen from V2; the wedge is the trunk's base plus a margin on each side.
+SKYTREE_VIEW_CAMERA = "v2"
+SKYTREE_BASE = 130.0
+SKYTREE_VIEW_MARGIN_DEG = 0.5
+# Stage 6: no two far boxes overlap in plan (stage-1 hand-over). A box that runs into one placed before it is
+# cut back to that box's face, or left out when less than FAR_KEEP of it (or FAR_MIN_SIDE metres) would remain.
+FAR_KEEP = 0.5
+FAR_MIN_SIDE = 8.0
+FAR_PRIORITY = ("named", "bridges", "corridor-far", "ring-a", "ring-b", "northbank", "slum")
+PARK_CLEAR = 6.0                   # far boxes keep this far off the park's trees
+
+RANGE_MARKERS = ((500.0, 40.0), (1000.0, 50.0), (1400.0, 60.0), (2000.0, 70.0))   # (distance, bearing)
+
+# Fair stalls in the precinct (Spec 4.1, 5.2; stage 5). Each row runs north along Z with its fronts on one line,
+# facing east (90) or west (270) onto the walk it serves. A stall's mass is its body (posts, counter, back walls),
+# which is also its collider; the awning overhangs the body above head height. The rows start clear of the
+# Hozomon's eaves and leave the approach to the Hondo steps and the spots of the Meshy props (stage 5) open.
+STALL_HEIGHT = 3.1                 # top of the awning's ridge above the ground
+STALL_GAP = 0.5                    # between neighbouring stalls of a row
+STALL_ROWS = (   # (row, x of the fronts, facing, z of the first stall, ((trade, width, depth), ...))
+    ("west", -6.2, 90.0, 107.2, (("shooting", 3.6, 2.8), ("goldfish", 3.4, 2.4), ("lottery", 3.0, 2.2))),
+    ("east", 6.2, 270.0, 107.2, (("takoyaki", 3.2, 2.2), ("cotton-candy", 3.0, 2.2), ("yakisoba", 3.2, 2.2),
+                                 ("choco-banana", 3.0, 2.2))),
+    ("side", 21.4, 270.0, 107.2, (("masks", 3.2, 2.2), ("drinks", 3.0, 2.2), ("ikayaki", 3.2, 2.2))),
+)
+APPROACH = {"min": [-5.5, GROUND_TOP, 103.7], "max": [5.5, GROUND_TOP, 125.5]}   # Hozomon's north face to the Hondo steps
+SPOTS = (("incense-burner", 0.0, 114.0, 2.5), ("fortune-machine", 12.5, 126.5, 0.8))   # (id, x, z, radius)
+
+# Stage 5 (B4): the Meshy props that stand on the ground where visitors walk get a collider (sector ``props``).
+# Each is a room: centre (x, z), facing (bearing of the prop's front) and (width across its front, depth, height);
+# ``props`` scales its Meshy model to fit the room, and the mass is the room turned to the facing. The black car
+# takes the kerb kept for it, the rickshaws and a tout wait on the east of the plaza (clear of the way from the
+# levee steps to the gate), the incense burner and the fortune machine stand on the precinct's spots, and two
+# kadomatsu flank the post's door under its lanterns (``plaza.LANTERN_X``).
+KERB_CAR = "prop-black-car"
+_KX, _KZ = (KAWATO_POST[0][0] + KAWATO_POST[0][1]) / 2, KAWATO_POST[1][0] - 0.4
+# #87: the hondo's offering box (Spec 4.1, 5.2; sector ``props``) on the porch between the central pillars (x +-2.5,
+# radius 0.5) and in front of them (z 131.5), behind the porch viewpoint (z 130.5): x, z, height with its screen.
+OFFERING_BOX = ((-1.8, 1.8), (130.6, 131.4), 1.55)
+# #94: the remade black car is held by its width (mirrors and hover pods; 0.95 x makes it 2.34 x 4.96 x 1.43 m), so its
+# room is 5.0 m deep: at 5.6 m the collider would stand 0.3 m out past each bumper.
+PROP_ROOMS = (   # (id, Meshy asset, (x, z), facing, (width, depth, height))
+    (KERB_CAR, "black-car", ((KAWATO_PARKING[0][0] + KAWATO_PARKING[0][1]) / 2,
+                             (KAWATO_PARKING[1][0] + KAWATO_PARKING[1][1]) / 2), KAWATO_PARKING[2], (2.34, 5.0, 1.5)),
+    ("prop-rickshaw-1", "rickshaw-droid", (13.5, 3.0), 180.0, (1.56, 2.62, 1.95)),
+    ("prop-rickshaw-2", "rickshaw-droid", (16.0, 3.0), 180.0, (1.56, 2.62, 1.95)),
+    ("prop-tout", "tout-droid", (11.0, 6.0), 225.0, (0.8, 0.5, 1.85)),
+    ("prop-jokoro", "jokoro", (SPOTS[0][1], SPOTS[0][2]), 180.0, (2.4, 1.92, 2.9)),
+    ("prop-omikuji", "omikuji-kiosk", (SPOTS[1][1], SPOTS[1][2]), 270.0, (0.62, 0.67, 1.75)),
+    ("prop-kadomatsu-w", "kadomatsu", (_KX - 1.75, _KZ), 180.0, (0.74, 0.6, 1.6)),
+    ("prop-kadomatsu-e", "kadomatsu", (_KX + 1.75, _KZ), 180.0, (0.74, 0.6, 1.6)),
+)
+
+
+def stream(name: str) -> random.Random:
+    """An independent random stream per placement group, so changing one group never reshuffles another."""
+    return random.Random(f"{SEED}:{name}")
+
+
+def ring_height(r: float) -> float:
+    """Top of the ground ring at distance ``r`` from the origin; the water sits WATER_LIFT above it."""
+    return RING_BASE + max(0.0, r - RING_FLAT) * RING_SLOPE
+
+
+def polar(bearing_deg: float, distance: float) -> tuple[float, float]:
+    b = math.radians(bearing_deg)
+    return distance * math.sin(b), distance * math.cos(b)
+
+
+def place_far(bearing_deg: float, distance: float, height: float, far_clip: float | None) -> dict[str, Any]:
+    """Spec 4.2: keep the bearing; when the view distance is short, move in to 80 % of it and scale the height."""
+    d = distance if far_clip is None or distance <= FAR_FRACTION * far_clip else FAR_FRACTION * far_clip
+    x, z = polar(bearing_deg, d)
+    return {"position": [round(x, 2), round(ring_height(d) - 0.5, 3), round(z, 2)], "bearing": bearing_deg,
+            "distance": round(d, 2), "height": round(height * d / distance, 2)}
+
+
+def bearing_from(origin: tuple[float, float], x: float, z: float) -> float:
+    return math.degrees(math.atan2(x - origin[0], z - origin[1])) % 360.0
+
+
+def view_limit(eye: tuple[float, float, float], bearing: float, half_deg: float, clear_deg: float, floor: float):
+    """Height limit for a footprint (centre x, z, half size) inside the wedge of ``half_deg`` either side of
+    ``bearing`` from ``eye``: it stays below ``clear_deg`` of elevation from the eye (never below ``floor``).
+    None outside the wedge."""
+    ux, uz = polar(bearing, 1.0)
+    spread, clear = math.tan(math.radians(half_deg)), math.tan(math.radians(clear_deg))
+
+    def limit(x: float, z: float, half: float) -> float | None:
+        dx, dz = x - eye[0], z - eye[2]
+        along, perp = dx * ux + dz * uz, abs(dx * uz - dz * ux)
+        if along + half <= 0 or perp > max(along, 0.0) * spread + half * math.sqrt(2):
+            return None
+        return max(floor, eye[1] + max(along - half, 0.0) * clear)
+    return limit
+
+
+def corridor_limit(bearing: float):
+    """Height limit for a footprint (centre x, z, half size) inside the Tokyo Tower corridor, else None."""
+    return view_limit((TOWER_VIEW[0], PROMENADE_TOP + EYE, TOWER_VIEW[1]), bearing, CORRIDOR_HALF_DEG,
+                      CORRIDOR_CLEAR_DEG, CORRIDOR_MIN_H)
+
+
+def skytree_limit(sky: dict[str, Any], masses: list[dict[str, Any]]):
+    """Height limit that keeps far buildings out of the Sky Tree's trunk above the Hozomon from V2."""
+    eye = _cameras()[SKYTREE_VIEW_CAMERA]["position"]
+    sx, _, sz = sky["position"]
+    dist = math.hypot(sx - eye[0], sz - eye[2])
+    gate = next(m for m in masses if m["id"] == "gate-hozomon")
+    # The ridge runs along the middle of the mass box (16.92 deg from V2; its front edge, 17.72 deg, has no roof).
+    # Measured against the hozomon sector (final review C-1): in front of the trunk the real ridge is at 16.39-16.41
+    # deg and the far tops under this limit at 16.15-16.17 deg; east of the trunk's centre the hips drop to 14.1 deg,
+    # where ring-a-002 already stands lower (13.8 deg). test_backdrop checks the real outline.
+    roof = math.degrees(math.atan2(gate["max"][1] - eye[1], (gate["min"][2] + gate["max"][2]) / 2 - eye[2]))
+    half = math.degrees(math.atan2(SKYTREE_BASE / 2 * sky["height"] / SKYTREE["height"], dist))
+    return view_limit(tuple(eye), bearing_from((eye[0], eye[2]), sx, sz), half + SKYTREE_VIEW_MARGIN_DEG,
+                      roof - SKYTREE_VIEW_MARGIN_DEG, 0.0)
+
+
+def _box(mid: str, kind: str, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float,
+         **extra: Any) -> dict[str, Any]:
+    return {"id": mid, "kind": kind, "min": [x0, y0, z0], "max": [x1, y1, z1], **extra}
+
+
+# --------------------------------------------------------------------------- site masses
+
+
+def centre_x(m: dict[str, Any]) -> float:
+    return (m["min"][0] + m["max"][0]) / 2
+
+
+def _site_masses() -> list[dict[str, Any]]:
+    """Footprints of the walkable site. ``sector`` names the sector that builds the real mass (stage 2 on);
+    until that sector exists the mass stays in ``blockout``. A ``core`` box, when given, is the occluder:
+    it lies inside the real building, which is narrower than its footprint higher up."""
+    g0 = GROUND_TOP
+    masses = [
+        _box("gate-kaminarimon", "gate", -7.5, 7.5, 8.0, 13.0, g0, g0 + 15.0, occluder=False, sector="gate",
+             opening={"half_width": 2.5, "height": 8.4}, material="blockout_vermilion"),
+        _box("gate-hozomon", "gate", -12.5, 12.5, 95.0, 103.0, g0, g0 + 27.0, occluder=False, sector="hozomon",
+             opening={"half_width": 3.0, "height": 9.0}, material="blockout_vermilion"),
+        _box("pagoda", "pagoda", -23.5, -11.5, 109.0, 121.0, g0, g0 + 53.3, occluder=False, sector="precinct"),
+        _box("hondo", "hondo", -18.0, 18.0, 132.0, MASS_Z1, g0, g0 + 30.0, occluder=True, group="hondo",
+             sector="hondo", core={"min": [-18.0, g0, 132.0], "max": [18.0, g0 + 10.5, MASS_Z1]}),
+        _box("hondo-porch", "porch", -16.0, 16.0, 129.0, 132.0, g0, g0 + 1.5, occluder=False, group="hondo",
+             sector="hondo"),
+    ]
+    rise = 1.5 / 6
+    treads = [_box(f"hondo-step-{i}", "tread", -8.0, 8.0, 125.5 + i * (3.5 / 6), 129.0, g0, g0 + rise * (i + 1))
+              for i in range(5)]
+    masses.append(_box("hondo-steps", "flight", -8.0, 8.0, 125.5, 129.0, g0, g0 + rise * 5, occluder=False,
+                       group="hondo", sector="hondo", treads=treads))
+    porch_top = g0 + 1.5
+    for side, sign in (("w", -1), ("e", 1)):           # posts of the step canopy and the porch railings
+        masses.append(_box(f"hondo-post-{side}", "post", *sorted((sign * 8.3, sign * 8.9)), 125.3, 125.9, g0,
+                           g0 + 9.0, occluder=False, group="hondo", sector="hondo"))
+        masses.append(_box(f"hondo-rail-{side}", "rail", *sorted((sign * 8.0, sign * 16.0)), 129.0, 129.2,
+                           porch_top, porch_top + 1.0, occluder=False, group="hondo", sector="hondo"))
+        masses.append(_box(f"hondo-rail-{side}-end", "rail", *sorted((sign * 15.8, sign * 16.0)), 129.2, 132.0,
+                           porch_top, porch_top + 1.0, occluder=False, group="hondo", sector="hondo"))
+    (ox0, ox1), (oz0, oz1), oh = OFFERING_BOX       # stands on the porch, so it is in the hall's group (#87)
+    masses.append(_box("offering-box", "offering", ox0, ox1, oz0, oz1, porch_top, porch_top + oh, occluder=False,
+                       group="hondo", sector="props", facing=180.0))
+    for side, sign in (("w", -1), ("e", 1)):
+        def xs(lo: float, hi: float) -> tuple[float, float]:
+            return (-hi, -lo) if sign < 0 else (lo, hi)
+        for k, (z0, z1) in enumerate(ROW_SPANS, 1):
+            masses.append(_box(f"shops-{side}{k}", "shop-row", *xs(*ROW_X), z0, z1, g0, g0 + 7.0, occluder=True,
+                               sector="nakamise", material="blockout_vermilion"))
+        back, outer = stream(f"back-{side}"), stream(f"outer-{side}")
+        for k, (z0, z1) in enumerate(BACK_SPANS, 1):
+            masses.append(_box(f"back-{side}{k}", "building", *xs(*BACK_X), z0, z1, g0,
+                               g0 + round(back.uniform(10.0, 20.0), 1), occluder=True, sector="nakamise"))
+        z = -8.0
+        k = 1
+        while z < 150.0 - 1e-6:
+            z1 = min(150.0, z + round(outer.uniform(12.0, 22.0), 1))
+            if 150.0 - z1 < 8.0:
+                z1 = 150.0
+            masses.append(_box(f"outer-{side}{k:02d}", "building", *xs(*OUTER_X), z, z1, g0,
+                               g0 + round(outer.uniform(14.0, 30.0), 1), occluder=True, sector="nakamise"))
+            z, k = z1, k + 1
+        first_outer = next(m for m in masses if m["id"] == f"outer-{side}01")
+        first_outer["min"][2] = PROMENADE_Z[1]      # close the strip between the street edge and the levee
+        masses.append(_box(f"wall-{side}", "wall", *xs(18.0, 25.0), 145.0, 150.0, g0, g0 + 5.0, occluder=True,
+                           sector="hondo"))
+    # Stage 5: the post on the west of the plaza, clear of the levee steps, the spawn and the west back alley.
+    (px0, px1), (pz0, pz1), height = KAWATO_POST
+    masses.append(_box("kawato-post", "office", px0, px1, pz0, pz1, g0, g0 + height, occluder=False, sector="plaza"))
+    # Stage 4b: the stand of the multilingual guide hologram on the plaza, west of the way to the gate.
+    (gx0, gx1), (gz0, gz1), height = PLAZA_GUIDE
+    masses.append(_box("plaza-guide-stand", "stand", gx0, gx1, gz0, gz1, g0, g0 + height, occluder=False, sector="gate"))
+    return masses
+
+
+def _fair_stalls() -> list[dict[str, Any]]:
+    """The fair stalls of ``STALL_ROWS`` (sector ``fair``): one mass per stall, its body from the front line back."""
+    out = []
+    for row, front, facing, z, stalls in STALL_ROWS:
+        back = -math.sin(math.radians(facing))          # x direction from a stall's front to its back
+        for k, (trade, width, depth) in enumerate(stalls, 1):
+            x0, x1 = sorted((front, front + back * depth))
+            out.append(_box(f"stall-{row}-{k}", "stall", x0, x1, z, z + width, GROUND_TOP, GROUND_TOP + STALL_HEIGHT,
+                            occluder=False, sector="fair", trade=trade, facing=facing))
+            z += width + STALL_GAP
+    return out
+
+
+def _prop_rooms() -> list[dict[str, Any]]:
+    """The rooms of ``PROP_ROOMS`` (sector ``props``): one mass per prop, its room turned to the facing."""
+    out = []
+    for pid, asset, (x, z), facing, (w, d, h) in PROP_ROOMS:
+        b = math.radians(facing)
+        hx = abs(math.cos(b)) * w / 2 + abs(math.sin(b)) * d / 2
+        hz = abs(math.sin(b)) * w / 2 + abs(math.cos(b)) * d / 2
+        out.append(_box(pid, "prop", round(x - hx, 3), round(x + hx, 3), round(z - hz, 3), round(z + hz, 3), GROUND_TOP,
+                        round(GROUND_TOP + h, 3), occluder=False, sector="props", asset=asset, facing=facing, room=[w, d, h]))
+    return out
+
+
+def _precinct() -> dict[str, Any]:
+    """Places in the precinct kept open for walking and for the Meshy props of stage 5."""
+    return {"approach": {"min": list(APPROACH["min"]), "max": list(APPROACH["max"])},
+            "spots": [{"id": sid, "center": [x, GROUND_TOP, z], "radius": r} for sid, x, z, r in SPOTS]}
+
+
+def _levee() -> dict[str, Any]:
+    top, (z0, z1) = PROMENADE_TOP, PROMENADE_Z
+    back = STREET_EDGE_Z - STEP_TREADS * STEP_RUN       # where the flight meets the promenade
+    treads = [_box(f"levee-step-{i}", "tread", *STEPS_X, back, STREET_EDGE_Z - i * STEP_RUN,
+                   0.0, GROUND_TOP + (i + 1) * STEP_RISE) for i in range(STEP_TREADS)]
+    return {
+        "body": _box("levee-body", "levee", *LEVEE_X, z0, z1, 0.0, top),
+        "parapet": _box("levee-parapet", "parapet", *LEVEE_X, z0, z0 + PARAPET_THICK, top, top + PARAPET_HEIGHT),
+        "treads": treads,
+        "barriers": [_box(f"barrier-{s}", "barrier", *x, z0 + PARAPET_THICK, z1, top, top + BARRIER_HEIGHT)
+                     for s, x in (("w", (-PROMENADE_END_X - 1.0, -PROMENADE_END_X)),
+                                  ("e", (PROMENADE_END_X, PROMENADE_END_X + 1.0)))],
+    }
+
+
+# --------------------------------------------------------------------------- backdrop
+
+
+def _in_river(z0: float, z1: float) -> bool:
+    return z1 > RIVER_Z[0] - 10.0 and z0 < RIVER_Z[1] + 10.0
+
+
+def _clear_of(x: float, z: float, keepouts: list[tuple[float, float, float]]) -> bool:
+    return all(math.hypot(x - kx, z - kz) > r for kx, kz, r in keepouts)
+
+
+def _ring(name: str, radius: float, count: int, width: float, heights: tuple[float, float],
+          keepouts: list[tuple[float, float, float]], limit) -> list[dict[str, Any]]:
+    rng, boxes = stream(name), []
+    for i in range(count):
+        b = 360.0 * i / count + rng.uniform(-0.6, 0.6)
+        r = radius + rng.uniform(-40.0, 40.0)
+        x, z = polar(b, r)
+        w = width * rng.uniform(0.9, 1.2)
+        d = width * rng.uniform(0.6, 1.0)
+        if _in_river(z - d / 2, z + d / 2) or not _clear_of(x, z, keepouts):
+            continue
+        if limit(x, z, max(w, d) / 2) is not None:
+            continue
+        y0 = ring_height(r) - 0.5
+        boxes.append(_box(f"{name}-{i:03d}", "building", x - w / 2, x + w / 2, z - d / 2, z + d / 2,
+                          y0, y0 + round(rng.uniform(*heights), 1), occluder=True))
+    return boxes
+
+
+def _grid(name: str, x_range: tuple[float, float], z_range: tuple[float, float], cell: float,
+          size: tuple[float, float], heights: tuple[float, float], skip, limit=None) -> list[dict[str, Any]]:
+    rng, boxes = stream(name), []
+    nx = int((x_range[1] - x_range[0]) // cell)
+    nz = int((z_range[1] - z_range[0]) // cell)
+    for i in range(nx):
+        for j in range(nz):
+            cx = x_range[0] + (i + 0.5) * cell + rng.uniform(-2.0, 2.0)
+            cz = z_range[0] + (j + 0.5) * cell + rng.uniform(-2.0, 2.0)
+            w, d, h = rng.uniform(*size), rng.uniform(*size), rng.uniform(*heights)
+            if skip(cx, cz, max(w, d) / 2):
+                continue
+            cap = limit(cx, cz, max(w, d) / 2) if limit else None
+            if cap is not None:
+                h = min(h, cap)
+            y0 = ring_height(math.hypot(cx, cz)) - 0.5
+            boxes.append(_box(f"{name}-{i:02d}-{j:02d}", "building", cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2,
+                              y0, y0 + round(h, 1), occluder=True))
+    return boxes
+
+
+def _plan_overlap(a: dict[str, Any], b: dict[str, Any]) -> tuple[float, float] | None:
+    """How far two boxes overlap along X and Z in plan, or None when they do not."""
+    px = min(a["max"][0], b["max"][0]) - max(a["min"][0], b["min"][0])
+    pz = min(a["max"][2], b["max"][2]) - max(a["min"][2], b["min"][2])
+    return (px, pz) if px > 1e-6 and pz > 1e-6 else None
+
+
+def _on_disc(b: dict[str, Any], disc: tuple[float, float, float]) -> bool:
+    cx, cz, r = disc
+    nx = min(max(cx, b["min"][0]), b["max"][0])
+    nz = min(max(cz, b["min"][2]), b["max"][2])
+    return math.hypot(nx - cx, nz - cz) < r
+
+
+def _settle(groups: dict[str, list[dict[str, Any]]], park: tuple[float, float, float]) -> None:
+    """Resolve plan overlaps between far boxes group by group in ``FAR_PRIORITY`` (in place): a box is cut back
+    to the face of each box placed before it, along the axis of the smaller overlap, or left out (also on the
+    park). No random number is drawn, so every group keeps its stream."""
+    placed: list[dict[str, Any]] = []
+    for name in FAR_PRIORITY:
+        kept = []
+        for b in groups[name]:
+            size = [b["max"][k] - b["min"][k] for k in range(3)]
+            keep = not _on_disc(b, park)
+            for a in placed if keep else ():
+                hit = _plan_overlap(a, b)
+                if hit is None:
+                    continue
+                k = 0 if hit[0] <= hit[1] else 2
+                if b["min"][k] + b["max"][k] < a["min"][k] + a["max"][k]:
+                    lo, hi = b["min"][k], a["min"][k]
+                else:
+                    lo, hi = a["max"][k], b["max"][k]
+                if hi - lo < max(FAR_KEEP * size[k], FAR_MIN_SIDE):
+                    keep = False
+                    break
+                b["min"][k], b["max"][k] = lo, hi
+            if keep:
+                kept.append(b)
+                placed.append(b)
+        groups[name][:] = kept
+
+
+def _cap(groups: dict[str, list[dict[str, Any]]], limits) -> None:
+    """Lower far boxes into the view limits; ``headroom`` records how high roof fittings may rise above a box
+    that stands in a view wedge (none elsewhere)."""
+    for boxes in groups.values():
+        for b in boxes:
+            x, z = (b["min"][0] + b["max"][0]) / 2, (b["min"][2] + b["max"][2]) / 2
+            half = max(b["max"][0] - b["min"][0], b["max"][2] - b["min"][2]) / 2
+            caps = [c for f in limits if (c := f(x, z, half)) is not None]
+            if caps:
+                b["max"][1] = min(b["max"][1], math.floor(min(caps) * 10) / 10)
+                b["headroom"] = round(max(min(caps) - b["max"][1], 0.0), 2)
+
+
+def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    sky = place_far(SKYTREE["bearing"], SKYTREE["distance"], SKYTREE["height"], far_clip)
+    tower = place_far(TOKYO_TOWER["bearing"], TOKYO_TOWER["distance"], TOKYO_TOWER["height"], far_clip)
+    central = []
+    for cid, bearing, real_h, width in CENTRAL["towers"]:
+        p = place_far(bearing, CENTRAL["distance"], real_h * CENTRAL["distance"] / CENTRAL["assumed_distance"], far_clip)
+        p.update({"id": f"central-{cid}", "width": round(width * p["distance"] / CENTRAL["distance"], 1)})
+        central.append(p)
+    keepouts = [(sky["position"][0], sky["position"][2], 160.0), (tower["position"][0], tower["position"][2], 120.0)]
+    keepouts += [(c["position"][0], c["position"][2], c["width"]) for c in central]
+
+    named = [
+        _box("rokku-1", "led-building", 60.0, 95.0, 20.0, 45.0, 0.0, 34.0, occluder=True, led="w"),
+        _box("rokku-2", "led-building", 100.0, 130.0, 15.0, 50.0, 0.0, 48.0, occluder=True, led="w"),
+        _box("rokku-3", "led-building", 60.0, 90.0, 55.0, 85.0, 0.0, 26.0, occluder=True, led="w"),
+        _box("rokku-4", "led-building", 140.0, 175.0, 30.0, 70.0, 0.0, 60.0, occluder=True, led="w"),
+        _box("dojo", "dojo", -62.0, -44.0, 92.0, 108.0, 0.0, 9.0, occluder=True),
+    ]
+    special = {
+        "hanayashiki": {"center": [160.0, 0.0, 120.0], "wheel_radius": 20.0, "coaster": [[130.0, 95.0], [195.0, 150.0]]},
+        "church": {"base": [14.0, 0.0, 205.0], "size": [14.0, 22.0], "spire": 52.0},
+        "mosque": {"base": [-28.0, 0.0, 235.0], "radius": 11.0, "drum": 14.0, "dome": 12.0, "minaret": 46.0},
+        "park": {"center": [-320.0, 0.0, 420.0], "radius": 180.0, "trees": 90},
+    }
+    reserved = [(b["min"][0] - 6, b["max"][0] + 6, b["min"][2] - 6, b["max"][2] + 6) for b in named]
+    reserved += [(110.0, 210.0, 85.0, 165.0)]          # hanayashiki
+    reserved += [(-10.0, 40.0, 185.0, 235.0), (-50.0, -5.0, 215.0, 255.0)]   # church, mosque
+
+    def north_skip(x: float, z: float, half: float) -> bool:
+        if abs(x) - half < OUTER_X[1] + 4.0 and z - half < MASS_Z1:
+            return True                                                       # the site and its outer band
+        if z - half < RIVER_Z[1] + 6.0:
+            return True                                                       # keep off the levee and river
+        return any(x0 < x + half and x - half < x1 and z0 < z + half and z - half < z1 for x0, x1, z0, z1 in reserved)
+
+    def slum_skip(x: float, z: float, half: float) -> bool:
+        return z + half > RIVER_Z[0] - 6.0
+
+    corridor = bearing_from(TOWER_VIEW, tower["position"][0], tower["position"][2])
+    limit = corridor_limit(corridor)
+    northbank = _grid("northbank", (-330.0, 330.0), (-6.0, 330.0), 30.0, (16.0, 24.0), (12.0, 40.0), north_skip,
+                      limit)
+    slum = _grid("slum", (-700.0, 700.0), (-490.0, -156.0), 32.0, (20.0, 28.0), (15.0, 60.0), slum_skip)
+    ring_a = _ring("ring-a", 560.0, 80, 55.0, (80.0, 180.0), keepouts, limit)
+    ring_b = _ring("ring-b", 1100.0, 100, 80.0, (120.0, 300.0), keepouts, limit)
+    far, rng = [], stream("corridor-far")
+    for i, off in enumerate((-2.5, -1.5, -0.5, 0.5, 1.5, 2.5)):
+        x, z = polar(corridor + off, CORRIDOR_FAR)
+        x, z = x + TOWER_VIEW[0], z + TOWER_VIEW[1]
+        y0 = ring_height(math.hypot(x, z)) - 0.5
+        far.append(_box(f"corridor-far-{i}", "building", x - 24.0, x + 24.0, z - 24.0, z + 24.0, y0,
+                        y0 + round(rng.uniform(30.0, 60.0), 1), occluder=True))
+    t = tower["position"]
+    tower_legs = _box("tokyo-tower-legs", "tower-legs", t[0] - 40.0, t[0] + 40.0, t[2] - 40.0, t[2] + 40.0, t[1],
+                      t[1] + 120.0 * tower["height"] / TOKYO_TOWER["height"], occluder=True)
+    bridges = [
+        _box("bridge-west", "bridge-checkpoint", -470.0, -430.0, -160.0, 5.0, 0.0, 40.0, occluder=True),
+        _box("bridge-east", "bridge-rail", 335.0, 365.0, -160.0, 5.0, 0.0, 30.0, occluder=True),
+    ]
+    groups = {"named": named, "bridges": bridges, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b,
+              "northbank": northbank, "slum": slum}
+    park = special["park"]
+    _settle(groups, (park["center"][0], park["center"][2], park["radius"] + PARK_CLEAR))
+    _cap(groups, (limit, skytree_limit(sky, masses)))
+    return [
+        {"id": "skytree", "kind": "skytree", **sky},
+        {"id": "tokyo-tower", "kind": "tokyo-tower", **tower, "occluder_box": tower_legs},
+        {"id": "central", "kind": "central", "towers": central},
+        {"id": "named", "kind": "boxes", "boxes": named},
+        {"id": "northbank", "kind": "boxes", "boxes": northbank},
+        {"id": "slum", "kind": "boxes", "boxes": slum},
+        {"id": "ring-a", "kind": "boxes", "boxes": ring_a},
+        {"id": "ring-b", "kind": "boxes", "boxes": ring_b},
+        {"id": "bridges", "kind": "boxes", "boxes": bridges},
+        {"id": "corridor-far", "kind": "boxes", "boxes": far},
+        *({"id": k, "kind": k, **v} for k, v in special.items()),
+    ]
+
+
+# --------------------------------------------------------------------------- colliders, views, cameras
+
+
+def _colliders(masses: list[dict[str, Any]], levee: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+
+    def add(cid: str, lo: list[float], hi: list[float]) -> None:
+        out.append({"id": cid, "center": [round((lo[i] + hi[i]) / 2, 3) for i in range(3)],
+                    "size": [round(hi[i] - lo[i], 3) for i in range(3)]})
+
+    walk = (-PROMENADE_END_X - 1.0, PROMENADE_END_X + 1.0)
+    add("col-promenade", [walk[0], 0.0, PROMENADE_Z[0]], [walk[1], PROMENADE_TOP, PROMENADE_Z[1]])
+    add("col-site-ground", list(SITE_GROUND["min"]), list(SITE_GROUND["max"]))
+    p = levee["parapet"]
+    add("col-parapet", [walk[0], p["min"][1], p["min"][2]], [walk[1], p["max"][1], p["max"][2]])
+    for t in levee["treads"]:
+        add(f"col-{t['id']}", t["min"], t["max"])
+    for b in levee["barriers"]:
+        add(f"col-{b['id']}", b["min"], [b["max"][0], b["min"][1] + BARRIER_COLLIDER_HEIGHT, b["max"][2]])
+    for m in masses:
+        if m["kind"] == "gate":
+            cx, hw = centre_x(m), m["opening"]["half_width"]
+            add(f"col-{m['id']}-w", m["min"], [cx - hw, m["max"][1], m["max"][2]])
+            add(f"col-{m['id']}-e", [cx + hw, m["min"][1], m["min"][2]], m["max"])
+        elif m["kind"] == "flight":
+            for t in m["treads"]:
+                add(f"col-{t['id']}", t["min"], t["max"])
+        else:
+            add(f"col-{m['id']}", m["min"], m["max"])
+    return out
+
+
+def _viewpoints() -> list[list[float]]:
+    # (-13, eye, -5) stood at -20 until stage 5, inside the kerb now taken by the black car (wave-1 review m-1).
+    eye, prom = GROUND_TOP + EYE, PROMENADE_TOP + EYE
+    pts = [(-20.0, prom, -12.0), (0.0, prom, -12.0), (20.0, prom, -12.0), (-35.0, prom, -12.0), (35.0, prom, -12.0),
+           (-13.0, eye, -5.0), (20.0, eye, -5.0), (-13.0, eye, 3.0), (0.0, eye, 3.0), (20.0, eye, 3.0),
+           (0.0, eye, 20.0), (0.0, eye, 54.0), (0.0, eye, 88.0),
+           (-20.0, eye, 33.5), (20.0, eye, 33.5), (-20.0, eye, 74.5), (20.0, eye, 74.5), (-15.0, eye, 54.0),
+           (15.0, eye, 54.0), (-9.75, eye, 40.0), (9.75, eye, 60.0),
+           (0.0, eye, 110.0), (-8.0, eye, 120.0), (20.0, eye, 110.0), (-22.0, eye, 123.5), (22.0, eye, 140.0),
+           (0.0, eye, 99.0), (0.0, GROUND_TOP + 1.5 + EYE, 130.5), (TOWER_VIEW[0], prom, TOWER_VIEW[1])]
+    return [list(p) for p in pts]
+
+
+def _parking() -> list[dict[str, Any]]:
+    """Kerbside spots kept free for the vehicles placed in stage 5 (Spec 4.1: the black car of Kawato Rengo)."""
+    (x0, x1), (z0, z1), heading = KAWATO_PARKING
+    return [_box("parking-kawato", "parking", x0, x1, z0, z1, GROUND_TOP, GROUND_TOP + 2.0, heading=heading)]
+
+
+def _target(pos: list[float], bearing: float, elevation: float, dist: float = 100.0) -> list[float]:
+    x, z = polar(bearing, dist * math.cos(math.radians(elevation)))
+    return [round(pos[0] + x, 2), round(pos[1] + dist * math.sin(math.radians(elevation)), 2), round(pos[2] + z, 2)]
+
+
+def _cameras() -> dict[str, dict[str, Any]]:
+    eye, prom = GROUND_TOP + EYE, PROMENADE_TOP + EYE
+    views = {   # Spec 8.2: id -> (position, bearing, elevation, field of view)
+        "v1": ([0.0, eye, -6.0], 0.0, 15.0, 75),         # stage 2: back on the street so the whole gate fits
+        "v2": ([0.0, eye, 15.5], 4.0, 22.0, 75),
+        "v3": ([0.0, eye, 54.0], 0.0, 3.0, 70),
+        "v4": ([0.0, eye, 66.0], 0.0, 18.0, 70),
+        "v5": ([20.0, eye, 118.0], 265.0, 20.0, 75),      # clear of the Hozomon eaves; the pagoda top fits
+        "v6": ([0.0, prom, -13.0], 180.0, 2.0, 70),
+        "v7": ([TOWER_VIEW[0], prom, TOWER_VIEW[1]], 304.6, 5.0, 50),
+        # Not in Spec 8.2: checks of the Nakamise side streets (stage 3).
+        "alley": ([-9.75, eye, 16.0], 0.0, 8.0, 70),       # the west back alley, to the north
+        "cross": ([0.0, eye, 33.5], 90.0, 8.0, 70),        # the first cross street, to the east
+    }
+    cams = {k: {"position": p, "target": _target(p, b, e), "fieldOfView": fov, "width": 1280, "height": 720}
+            for k, (p, b, e, fov) in views.items()}
+    cams["overview"] = {"position": [90.0, 70.0, -70.0], "target": [0.0, 5.0, 60.0], "fieldOfView": 60,
+                        "width": 1280, "height": 720, "representative": True}
+    return cams
+
+
+def _range_markers() -> list[dict[str, Any]]:
+    out = []
+    for d, b in RANGE_MARKERS:
+        x, z = polar(b, d)
+        out.append({"id": f"range-{int(d)}", "distance": d, "bearing": b, "position": [round(x, 2), 0.0, round(z, 2)],
+                    "height": round(d * math.tan(math.radians(10.0)), 1), "width": round(d * math.tan(math.radians(1.0)), 1)})
+    return out
+
+
+# --------------------------------------------------------------------------- build / validate
+
+
+def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
+    masses = _site_masses() + _fair_stalls() + _prop_rooms()
+    levee = _levee()
+    backdrop = _backdrop(far_clip, masses)
+    occluders = [{"id": m["id"], **m.get("core", {"min": m["min"], "max": m["max"]})} for m in masses
+                 if m.get("occluder")]
+    for item in backdrop:
+        occluders += [b for b in item.get("boxes", []) if b.get("occluder")]
+        if "occluder_box" in item:
+            occluders.append(item["occluder_box"])
+    return {
+        "seed": SEED, "far_clip": far_clip, "ground_radius": GROUND_RADIUS, "site_ground": SITE_GROUND,
+        "masses": masses, "levee": levee, "backdrop": backdrop,
+        "occluders": [{"id": o["id"], "min": o["min"], "max": o["max"]} for o in occluders],
+        "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
+        "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
+    }
+
+
+def _overlap(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return all(a["min"][i] < b["max"][i] - 1e-6 and b["min"][i] < a["max"][i] - 1e-6 for i in (0, 2))
+
+
+def validate_layout(data: dict[str, Any]) -> list[str]:
+    issues: list[str] = []
+    masses = data["masses"]
+    for m in masses:
+        lo, hi = m["min"], m["max"]
+        limit = OUTER_X[1] if m["id"].startswith("outer-") else SITE_HALF_X
+        if lo[0] < -limit - 1e-6 or hi[0] > limit + 1e-6 or lo[2] < SITE_Z0 - 1e-6 or hi[2] > MASS_Z1 + 1e-6:
+            issues.append(f"{m['id']} outside the site")
+    for i, a in enumerate(masses):
+        for b in masses[i + 1:]:
+            if a.get("group") and a.get("group") == b.get("group"):
+                continue                        # parts of one building (the Hondo's railings stand on its porch)
+            if _overlap(a, b):
+                issues.append(f"{a['id']} overlaps {b['id']}")
+    rows = {s: sorted((m for m in masses if m["id"].startswith(f"shops-{s}")), key=lambda m: m["min"][2]) for s in "we"}
+    for s, side in rows.items():
+        gaps = [round(b["min"][2] - a["max"][2], 3) for a, b in zip(side, side[1:])]
+        if any(g < need - 1e-6 for g, need in zip(gaps, ROW_GAPS)) or len(gaps) != len(ROW_GAPS):
+            issues.append(f"shops-{s} gaps {gaps}")
+    for w, e in zip(rows["w"], rows["e"]):
+        if e["min"][0] - w["max"][0] < 2 * STREET_HALF - 1e-6:
+            issues.append(f"street narrower than {2 * STREET_HALF} m at {w['id']}")
+    backs = [m for m in masses if m["id"].startswith("back-")]
+    for r in rows["w"] + rows["e"]:
+        for b in backs:
+            if r["min"][2] < b["max"][2] and b["min"][2] < r["max"][2] and (r["min"][0] < 0) == (b["min"][0] < 0):
+                gap = r["min"][0] - b["max"][0] if r["min"][0] < 0 else b["min"][0] - r["max"][0]
+                if gap < BACK_ALLEY_MIN - 1e-6:
+                    issues.append(f"back alley narrower than {BACK_ALLEY_MIN} m between {r['id']} and {b['id']}")
+    far = sorted((b for item in data["backdrop"] for b in item.get("boxes", [])), key=lambda b: b["min"][0])
+    for i, a in enumerate(far):                  # stage 6: far boxes never overlap in plan (sweep along X)
+        for b in far[i + 1:]:
+            if b["min"][0] >= a["max"][0] - 1e-6:
+                break
+            if _overlap(a, b):
+                issues.append(f"backdrop {a['id']} overlaps {b['id']}")
+    park = next((item for item in data["backdrop"] if item["id"] == "park"), None)
+    if park:
+        disc = (park["center"][0], park["center"][2], park["radius"] + PARK_CLEAR)
+        issues += [f"{b['id']} stands on the park" for b in far if _on_disc(b, disc)]
+    site = {"min": [-OUTER_X[1], 0.0, SITE_Z0], "max": [OUTER_X[1], 0.0, MASS_Z1]}
+    river = {"min": [-RIVER_HALF_X, 0.0, RIVER_Z[0]], "max": [RIVER_HALF_X, 0.0, RIVER_Z[1]]}
+    for item in data["backdrop"]:
+        for b in item.get("boxes", []):
+            if _overlap(b, site):
+                issues.append(f"{b['id']} inside the site")
+            if _overlap(b, river) and not b["id"].startswith("bridge-"):
+                issues.append(f"{b['id']} stands in the river")
+            if max(math.hypot(x, z) for x in (b["min"][0], b["max"][0]) for z in (b["min"][2], b["max"][2])) > GROUND_RADIUS:
+                issues.append(f"{b['id']} beyond the ground ring")
+    for v in data["viewpoints"]:
+        for m in masses:
+            inside = m["min"][0] < v[0] < m["max"][0] and m["min"][2] < v[2] < m["max"][2]
+            passage = m["kind"] == "gate" and abs(v[0] - centre_x(m)) < m["opening"]["half_width"]
+            if inside and not passage and m["kind"] != "porch":
+                issues.append(f"viewpoint {v} inside {m['id']}")
+    return issues
+
+
+# --------------------------------------------------------------------------- sightlines (Spec 8.1)
+
+
+def ray_hit_distance(origin, direction, box_min, box_max) -> float | None:
+    t0, t1 = -math.inf, math.inf
+    for i in range(3):
+        if abs(direction[i]) < 1e-12:
+            if not box_min[i] <= origin[i] <= box_max[i]:
+                return None
+            continue
+        a = (box_min[i] - origin[i]) / direction[i]
+        b = (box_max[i] - origin[i]) / direction[i]
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+    if t1 < max(t0, 0.0):
+        return None
+    return max(t0, 0.0)
+
+
+def sightline_failures(data: dict[str, Any], *, step_deg: int = 5, elevations: tuple[float, ...] = (0.0, 3.0)) -> list[dict]:
+    """Every ray from every viewpoint must hit an occluder inside the ground ring (Spec 8.1)."""
+    boxes = [(o["min"], o["max"]) for o in data["occluders"]]
+    failures = []
+    for v in data["viewpoints"]:
+        for az in range(0, 360, step_deg):
+            for el in elevations:
+                a, e = math.radians(az), math.radians(el)
+                d = (math.cos(e) * math.sin(a), math.sin(e), math.cos(e) * math.cos(a))
+                hits = [t for lo, hi in boxes if (t := ray_hit_distance(v, d, lo, hi)) is not None]
+                if not hits or min(hits) > data["ground_radius"]:
+                    failures.append({"view": v, "az": az, "el": el})
+    return failures
+
+
+def write_layout(path: Path, far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
+    data = build_layout(far_clip)
+    if issues := validate_layout(data):
+        raise ValueError(f"layout invalid: {issues[:5]}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return data
+
+
+if __name__ == "__main__":
+    write_layout(PROJECT_ROOT / "content" / "asakusa01" / "layout.json")

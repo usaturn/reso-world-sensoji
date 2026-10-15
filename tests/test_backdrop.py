@@ -1,0 +1,366 @@
+import json
+import math
+import re
+import subprocess
+import sys
+
+import numpy as np
+
+from modeling.asakusa01 import PROJECT_ROOT, far_ads
+from modeling.asakusa01 import geometry as g
+from modeling.asakusa01.backdrop import ADS, AD_PROUD, FACES, ROKKU_SCREENS, ROOF_HEADROOM, SKYTREE_ASSET, facing
+from modeling.asakusa01.layout import (CORRIDOR_CLEAR_DEG, EYE, PROMENADE_TOP, SKYTREE, SKYTREE_BASE, TOWER_VIEW,
+                                       bearing_from, build_layout)
+from modeling.asakusa01.materials import MATERIALS
+from modeling.asakusa01.props import MESHY_DIR
+from modeling.asakusa01.sectors import SECTORS, sector_assemblies
+
+PART = re.compile(r"^(.+)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|led|ad|stub-\d)$")
+
+
+def _rising_into(eye, centre, half_deg, floor_deg, reach, parts):
+    """Parts nearer than ``reach`` whose bounding box overlaps the wedge of ``half_deg`` either side of
+    ``centre`` (seen from ``eye``) and rises above ``floor_deg`` of elevation there. Exact for thin masts, which
+    sampled rays can slip past; conservative (the box's top over its nearest point)."""
+    out = []
+    ux, uz = math.sin(math.radians(centre)), math.cos(math.radians(centre))
+    for p in parts:
+        lo, hi = g.bounds([p])
+        corners = [(x, z) for x in (lo[0], hi[0]) for z in (lo[2], hi[2])]
+        if max((x - eye[0]) * ux + (z - eye[2]) * uz for x, z in corners) <= 0:
+            continue                                  # behind the eye
+        offs = [(bearing_from((eye[0], eye[2]), x, z) - centre + 180.0) % 360.0 - 180.0 for x, z in corners]
+        if max(offs) < -half_deg or min(offs) > half_deg:
+            continue
+        near = math.hypot(min(max(eye[0], lo[0]), hi[0]) - eye[0], min(max(eye[2], lo[2]), hi[2]) - eye[2])
+        if near < reach and math.degrees(math.atan2(hi[1] - eye[1], max(near, 1e-6))) > floor_deg:
+            out.append(p.name)
+    return out
+
+
+def test_far_fittings_stay_on_their_own_roof():
+    # Stage 6: plant rooms, masts, tanks and broken crowns keep inside their box's footprint (so they never cut
+    # into a neighbour that the layout cut flush against it) and below its headroom (the view wedges). Neon signs
+    # stand 5 cm proud of the north face; the giant adverts and the Rokku blocks' LED screens AD_PROUD off their wall.
+    data = build_layout()
+    boxes = {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
+    groups = {f"backdrop-{item['id']}" for item in data["backdrop"] if item["kind"] == "boxes"}
+    seen = set()
+    for a in sector_assemblies(data, "backdrop"):
+        for p in a.parts:
+            m = PART.match(p.name)
+            if a.name in groups:                  # a part of a box group outside the pattern would go unchecked
+                assert m and m.group(1) in boxes, p.name
+            if not (m and m.group(1) in boxes):
+                continue
+            b, kind = boxes[m.group(1)], m.group(2)
+            seen.add(b["id"])
+            lo, hi = g.bounds([p])
+            pad = {"neon": 0.05, "ad": AD_PROUD, "led": AD_PROUD}.get(kind, 0.0) + 1e-6
+            assert b["min"][0] - pad <= lo[0] and hi[0] <= b["max"][0] + pad, p.name
+            assert b["min"][2] - pad <= lo[2] and hi[2] <= b["max"][2] + pad, p.name
+            assert lo[1] >= b["min"][1] - 1e-6, p.name
+            assert hi[1] <= b["max"][1] + b.get("headroom", ROOF_HEADROOM) + 1e-6, p.name
+    assert seen == set(boxes)                     # every far box is built, under its own name
+
+
+def _offset(eye, centre, x, z):
+    return (bearing_from((eye[0], eye[2]), x, z) - centre + 180.0) % 360.0 - 180.0
+
+
+def _elevation(eye, p):
+    return math.degrees(math.atan2(p[1] - eye[1], math.hypot(p[0] - eye[0], p[2] - eye[2])))
+
+
+def _edges(assemblies, keep):
+    """Each edge of the kept parts once, in world space."""
+    for a in assemblies:
+        for p in a.parts:
+            if not keep(a, p):
+                continue
+            pts = [tuple(v[i] + a.origin[i] for i in range(3)) for v in p.vertices]
+            seen = set()
+            for f in p.faces:
+                for i, j in zip(f, f[1:] + f[:1]):
+                    if (j, i) not in seen:
+                        seen.add((i, j))
+                        yield p.name, pts[i], pts[j]
+
+
+def _outline(eye, centre, edges, lo, hi, step, seg, reach=math.inf):
+    """Highest elevation (degrees) seen from ``eye`` in each bearing bin ``step`` wide, keyed by the bin's index
+    off ``centre`` (offsets ``lo``..``hi`` only), with the part that reaches it. A face's highest point at a
+    bearing lies on its edges, so the edges are sampled no coarser than ``seg`` metres or a quarter bin. Points
+    ``reach`` or further away don't count."""
+    out = {}
+    for name, a, b in edges:
+        oa, ob = _offset(eye, centre, a[0], a[2]), _offset(eye, centre, b[0], b[2])
+        if min(abs(oa), abs(ob)) > 90.0 or max(oa, ob) < lo or min(oa, ob) > hi:
+            continue                                  # behind the eye, or off to one side
+        n = max(1, math.ceil(math.dist(a, b) / seg), math.ceil(abs(oa - ob) / (step / 4)))
+        for t in range(n + 1):
+            p = tuple(a[i] + (b[i] - a[i]) * t / n for i in range(3))
+            off = _offset(eye, centre, p[0], p[2])
+            if lo <= off <= hi and math.hypot(p[0] - eye[0], p[2] - eye[2]) < reach:
+                k, el = round(off / step), _elevation(eye, p)
+                if el > out.get(k, (-90.0, ""))[0]:
+                    out[k] = (el, name)
+    return out
+
+
+def _span_at(eye, centre, edges, el):
+    """Bearing offsets (min, max) where the edges cross elevation ``el``: for the convex trunk, its outline there."""
+    offs = []
+    for _, a, b in edges:
+        ea, eb = _elevation(eye, a), _elevation(eye, b)
+        if (ea - el) * (eb - el) > 0 or ea == eb:
+            continue
+        s0, s1 = 0.0, 1.0
+        for _ in range(30):
+            s = (s0 + s1) / 2
+            if (_elevation(eye, tuple(a[i] + (b[i] - a[i]) * s for i in range(3))) - el) * (ea - el) > 0:
+                s0 = s
+            else:
+                s1 = s
+        offs.append(_offset(eye, centre, a[0] + (b[0] - a[0]) * s0, a[2] + (b[2] - a[2]) * s0))
+    return (min(offs), max(offs)) if offs else None
+
+
+def test_far_scenery_leaves_the_skytree_over_the_hozomon_in_view():
+    # V2 (Spec 8.2): from just inside the Kaminarimon the Sky Tree's trunk stands over the Hozomon. Wherever the
+    # trunk shows above the Hozomon's real roof (the ridge, its end ornaments, the hips that drop to the east),
+    # no far building or roof fitting nearer than the trunk may rise above that roof at that bearing.
+    data = build_layout()
+    eye = data["cameras"]["v2"]["position"]
+    sky = next(item for item in data["backdrop"] if item["id"] == "skytree")
+    centre = bearing_from((eye[0], eye[2]), sky["position"][0], sky["position"][2])
+    reach = math.hypot(sky["position"][0] - eye[0], sky["position"][2] - eye[2])    # nearer: in front of the trunk
+    backdrop = sector_assemblies(data, "backdrop")
+    trunk = list(_edges(backdrop, lambda a, p: a.name == "backdrop-skytree" and p.name.startswith("skytree-trunk")))
+    step = 0.1
+    foot = min(_elevation(eye, q) for _, a, b in trunk for q in (a, b))
+    base = _span_at(eye, centre, trunk, foot + 0.01)  # the trunk is widest at its foot
+    lo, hi = base[0] - step, base[1] + step
+    roof = _outline(eye, centre, _edges(sector_assemblies(data, "hozomon"), lambda a, p: True), lo, hi, step, 0.1)
+    far = _outline(eye, centre, _edges(backdrop, lambda a, p: a.name != "backdrop-skytree"), lo, hi, step, 1.0,
+                   reach)
+    shown, hiding = [], []
+    for k in sorted(roof):
+        line = min(roof[j][0] for j in (k - 1, k, k + 1) if j in roof)     # the roof's lowest, bin and neighbours
+        span = _span_at(eye, centre, trunk, line)
+        if span is None or not span[0] - step / 2 <= k * step <= span[1] + step / 2:
+            continue                                  # no trunk above the roof at this bearing
+        shown.append(k)
+        if far.get(k, (-90.0, ""))[0] >= line:
+            hiding.append((round(k * step, 1), far[k][1], round(far[k][0], 2), round(line, 2)))
+    assert len(shown) * step > 2.0                    # the trunk does show above the roof, over 2 degrees wide
+    assert not hiding, hiding                         # (bearing off the trunk, part, its top, the roof)
+
+
+def test_far_scenery_keeps_the_tokyo_tower_corridor_open():
+    # V7 (Spec 4.2): the layout keeps the corridor's buildings low; their roof fittings must not rise into it.
+    data = build_layout()
+    eye = (TOWER_VIEW[0], PROMENADE_TOP + EYE, TOWER_VIEW[1])
+    tower = next(item for item in data["backdrop"] if item["id"] == "tokyo-tower")
+    tx, _, tz = tower["position"]
+    reach = math.hypot(tx - eye[0], tz - eye[2]) - 40.0
+    centre = bearing_from(TOWER_VIEW, tx, tz)
+    parts = [p for a in sector_assemblies(data, "backdrop") if a.name != "backdrop-tokyo-tower" for p in a.parts]
+    assert _rising_into(eye, centre, 1.0, CORRIDOR_CLEAR_DEG + 0.5, reach, parts) == []
+
+
+def _ads(data, suffix="-ad"):
+    """Each giant advert (or, with ``suffix`` "-led", each Rokku screen) with its box and the walls of its tower (the
+    body, and the base below a setback)."""
+    boxes = {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
+    out = []
+    for a in sector_assemblies(data, "backdrop"):
+        for p in a.parts:
+            if p.name.endswith(suffix):
+                bid = p.name[:-len(suffix)]
+                walls = [q for q in a.parts if q.name in (f"{bid}-body", f"{bid}-base")]
+                out.append((p, boxes[bid], walls))
+    return out
+
+
+def test_giant_adverts_hang_on_their_wall_facing_the_site_and_read_left_to_right():
+    # Wave 2 (Spec 4.2, 5.1-1): each advert stands AD_PROUD off the wall it hangs on (a body or a setback base, which
+    # may sit inside the box), inside that wall's face, at the aspect of its sheet's frames (else the art stretches),
+    # and its front shows the frame unmirrored: U to the right as seen from outside, V up (stage 2b mirrored once).
+    data = build_layout()
+    ads = _ads(data)
+    assert sorted(p.name for p, _, _ in ads) == sorted(f"{bid}-ad" for bid, _ in ADS)
+    for p, b, walls in ads:
+        _hangs_on_its_wall_and_reads_left_to_right(p, b, walls)
+
+
+def test_rokku_screens_hang_on_the_face_towards_the_site_and_read_left_to_right():
+    # Stage 7 (D): the Rokku blocks' big LED screens (Spec 4.2 東) show a campaign where stage 1 left a bare white
+    # panel. Each hangs like a giant advert on the face its layout box names (``led``), the one towards the site.
+    data = build_layout()
+    screens = _ads(data, "-led")
+    assert sorted(p.name for p, _, _ in screens) == sorted(f"{bid}-led" for bid in ROKKU_SCREENS)
+    for p, b, walls in screens:
+        assert b["led"] == facing(b), p.name
+        _hangs_on_its_wall_and_reads_left_to_right(p, b, walls)
+
+
+def _hangs_on_its_wall_and_reads_left_to_right(p, b, walls):
+    """An advert ``p`` stands AD_PROUD off exactly one of its tower's walls, inside that wall's face, at its sheet's
+    frame aspect, and its front shows the frame unmirrored (U to the right as seen from outside, V up)."""
+    side = facing(b)
+    (nx, nz), _ = FACES[side]
+    axis, across = (2, 0) if side in "ns" else (0, 2)
+    sign = nz if side in "ns" else nx
+    lo, hi = g.bounds([p])
+    front = hi[axis] if sign > 0 else lo[axis]
+    back = lo[axis] if sign > 0 else hi[axis]
+    hosts = []
+    for w in walls:
+        wlo, whi = g.bounds([w])
+        face = whi[axis] if sign > 0 else wlo[axis]
+        if (abs(front - face - sign * AD_PROUD) < 1e-6 and (back - face) * sign > 0
+                and wlo[across] <= lo[across] and hi[across] <= whi[across] and wlo[1] <= lo[1] and hi[1] <= whi[1]):
+            hosts.append(w.name)
+    assert len(hosts) == 1, (p.name, hosts)
+    fw, fh = far_ads.frame_size(MATERIALS[p.material].image)
+    assert math.isclose((hi[across] - lo[across]) / (hi[1] - lo[1]), fw / fh, rel_tol=1e-6), p.name
+    right = (-nz, nx)                          # seen from outside (looking along -normal), the viewer's right
+    for f in p.faces:
+        pts = [p.vertices[i] for i in f]
+        if not all(abs(q[axis] - front) < 1e-9 for q in pts):
+            continue
+        uv = [p.uv[i] for i in f]
+        along = [q[0] * right[0] + q[2] * right[1] for q in pts]
+        for i in range(len(f)):
+            for j in range(len(f)):
+                if along[i] < along[j] - 1e-6:
+                    assert uv[i][0] < uv[j][0], p.name
+                if pts[i][1] < pts[j][1] - 1e-6:
+                    assert uv[i][1] < uv[j][1], p.name
+        assert {round(u, 6) for u, _ in uv} == {0.0, 1.0} and {round(v, 6) for _, v in uv} == {0.0, 1.0}, p.name
+
+
+def _world_boxes(data):
+    """Names and world-space bounding boxes (lo, hi arrays) of every part of every sector but the traffic."""
+    names, los, his = [], [], []
+    for sector in SECTORS:
+        if sector == "traffic":                       # moving objects: nobody is hidden behind them for good
+            continue
+        for a in sector_assemblies(data, sector):
+            for p in a.parts:
+                lo, hi = g.bounds([p])
+                names.append(p.name)
+                los.append([lo[i] + a.origin[i] for i in range(3)])
+                his.append([hi[i] + a.origin[i] for i in range(3)])
+    return np.array(names), np.array(los), np.array(his)
+
+
+def test_every_giant_advert_is_seen_from_the_walkable_area():
+    # The adverts are there to be seen from the site (the levee, the plaza, down Nakamise): from at least one of the
+    # layout's viewpoints in front of each screen, the rays to its centre and its corners pass every part of the world
+    # but its own tower. None stands in a view wedge (a box with headroom: V2's Sky Tree, V7's Tokyo Tower).
+    # The rays are cast against the parts' bounding boxes, which over-approximate the buildings, so an unblocked ray
+    # is really unblocked. The layout's occluders would not do: they under-approximate on purpose (they serve the
+    # "every sightline is closed" test; the Hondo's core stops at 10.6 m of 30.1 m, the gates, pagoda and stalls are
+    # none), which is how ring-a-078, hidden behind the Hondo's roof, slipped through.
+    data = build_layout()
+    names, los, his = _world_boxes(data)
+
+    def seen(eye, t, keep):
+        e = np.array(eye, dtype=float)
+        d = np.array(t, dtype=float) - e
+        dist = float(np.linalg.norm(d))
+        d /= dist
+        with np.errstate(divide="ignore", invalid="ignore"):
+            inv = 1.0 / d
+            a, b = (los[keep] - e) * inv, (his[keep] - e) * inv
+        tmin = np.nanmax(np.minimum(a, b), axis=1)             # nan: the ray runs parallel to that slab (skipped)
+        tmax = np.nanmin(np.maximum(a, b), axis=1)
+        return not ((tmax >= np.maximum(tmin, 0.0)) & (tmin < dist - 0.5)).any()
+
+    for p, b, _ in _ads(data):
+        assert "headroom" not in b, p.name
+        (nx, nz), _ = FACES[facing(b)]
+        lo, hi = g.bounds([p])
+        c = [(lo[i] + hi[i]) / 2 for i in range(3)]
+        targets = [c] + [[c[0] + (x - c[0]) * 0.8, c[1] + (y - c[1]) * 0.8, c[2] + (z - c[2]) * 0.8]
+                         for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+        targets = [[t[0] + nx * 0.1, t[1], t[2] + nz * 0.1] for t in targets]
+        keep = ~np.char.startswith(names, f"{b['id']}-")
+        fronts = [v for v in data["viewpoints"] if (v[0] - c[0]) * nx + (v[2] - c[2]) * nz > 0]
+        assert any(all(seen(v, t, keep) for t in targets) for v in fronts), p.name
+
+
+def test_the_sectors_build_without_pillow():
+    # Blender's own Python has no Pillow. The first wave-2 build stopped every sector there: the backdrop imported
+    # the advert drawing (sector_assemblies imports every sector module). Only the bakes may draw with Pillow.
+    code = ("import sys; sys.modules['PIL'] = None\n"
+            "from modeling.asakusa01.layout import build_layout\n"
+            "from modeling.asakusa01.sectors import SECTORS, sector_assemblies\n"
+            "assert any(p.name.endswith('-ad') for a in sector_assemblies(build_layout(), 'backdrop') for p in a.parts)\n")
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=PROJECT_ROOT)
+
+
+def _skytree():
+    data = build_layout()
+    sky = next(item for item in data["backdrop"] if item["id"] == "skytree")
+    tree = next(a for a in sector_assemblies(data, "backdrop") if a.name == "backdrop-skytree")
+    meta = json.loads((MESHY_DIR / SKYTREE_ASSET / "meta.json").read_text(encoding="utf-8"))
+    return data, sky, tree, meta
+
+
+def _footprint(tree, meta):
+    """The model's bounds in plan, turned to its facing and moved to its spot: four (x, z) corners in the world."""
+    spec = tree.meta["meshy"]
+    (x0, y0, _), (x1, y1, _) = meta["bounds_m"]["min"], meta["bounds_m"]["max"]
+    turn = math.radians(spec["facing"]) + math.pi
+    out = []
+    for bx, by in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        x, _, z = g.rotate_y((bx * spec["scale"], 0.0, by * spec["scale"]), turn)
+        out.append((spec["position"][0] + x, spec["position"][2] + z))
+    return out
+
+
+def _overlap(a, b):
+    """Separating axes: do two convex polygons in plan overlap (touching is not overlapping)?"""
+    for poly in (a, b):
+        for (x0, z0), (x1, z1) in zip(poly, poly[1:] + poly[:1]):
+            n = (z1 - z0, x0 - x1)
+            pa, pb = [n[0] * x + n[1] * z for x, z in a], [n[0] * x + n[1] * z for x, z in b]
+            if max(pa) <= min(pb) or max(pb) <= min(pa):
+                return False
+    return True
+
+
+def test_the_skytree_is_the_meshy_model_on_its_spot_facing_the_site():
+    # #93: the Meshy model stands with its spire's axis on the layout's position (finish.py --pivot top put the origin
+    # under it) and its front, the LED screens, turned to the site: the bearing from the tree to the origin.
+    _, sky, tree, meta = _skytree()
+    spec = tree.meta["meshy"]
+    assert spec["asset"] == SKYTREE_ASSET and spec["position"] == [round(v, 4) for v in sky["position"]]
+    x0, x1, y0, y1 = meta["outline"]["xy_m"][-1]
+    assert abs(x0 + x1) / 2 < 1.0 and abs(y0 + y1) / 2 < 1.0
+    back = bearing_from((sky["position"][0], sky["position"][2]), 0.0, 0.0)
+    assert abs((spec["facing"] - back + 180.0) % 360.0 - 180.0) < 0.5
+
+
+def test_the_skytree_base_is_as_wide_as_the_v2_wedge_assumes():
+    # layout.skytree_limit keeps far buildings out of a wedge as wide as SKYTREE_BASE at the tree. The Meshy model is
+    # squeezed across (finish.py --plan-scale) so its foot is that wide; finished evenly it would be 181 m.
+    _, sky, tree, meta = _skytree()
+    x0, x1, y0, y1 = meta["outline"]["xy_m"][0]
+    foot = ((x1 - x0) + (y1 - y0)) / 2 * tree.meta["meshy"]["scale"]
+    want = SKYTREE_BASE * sky["height"] / SKYTREE["height"]
+    assert abs(foot - want) <= 0.05 * want, foot
+
+
+def test_far_boxes_keep_clear_of_the_skytree():
+    # The layout keeps far boxes 160 m off the tree's axis; the model's bounds, turned to its facing, must fit, or a far
+    # building would cut into its decks or drone pads.
+    data, _, tree, meta = _skytree()
+    foot = _footprint(tree, meta)
+    hits = [b["id"] for item in data["backdrop"] for b in item.get("boxes", [])
+            if _overlap(foot, [(b["min"][0], b["min"][2]), (b["max"][0], b["min"][2]),
+                               (b["max"][0], b["max"][2]), (b["min"][0], b["max"][2])])]
+    assert not hits, hits

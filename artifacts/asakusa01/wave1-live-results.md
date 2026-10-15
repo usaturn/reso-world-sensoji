@@ -1,0 +1,10 @@
+# Wave-1 live results (controller, 2026-10-11 15:44-15:48 JST)
+
+- Session ws://localhost:65098/ ("アサクサ01", same session as stage 4a), owner root Root/Asakusa01_Asakusa = Reso_381E, ResoLoop 0.1.0-preview.17.fork.20261009.g84c7932
+- Offline build (artifacts/asakusa01/wave1-build.log): 11 sectors, 148 objects, triangles after subdivision riverside 1144, backdrop 18884, gate 15526, hozomon 32210, hondo 36674, precinct 35792, nakamise 88988, overhead 36816, fair 16708, plaza 8164, traffic 10560 = 301,466. Manifest: mesh 148, texture 30, BoxCollider 77, Light 11, PBS_Metallic 25, PBS_VertexColorMetallic 19, Spinner 4, Wiggler 8, UnlitMaterial 0 (A1 places no signs). validate ok, issues 0
+- Pre-touch diff with the stage-4a manifest copy (artifacts/asakusa01/stage4a-content): 0 changes, 779 no-ops
+- Wave-1 diff: creates 300 (asset mesh 124 = A0 vertex-colour 89 + new 28 + backdrop 7; texture 12; components BoxCollider 11, MeshRenderer 28, StaticMesh 28, PBS_Metallic 8 (far_*), PBS_VertexColorMetallic 1 (fair_tarp), Spinner 4, Wiggler 8, StaticTexture2D 12; slots 64: Backdrop 20, Colliders 11, Fair 13, Plaza 7, Traffic 13), updates 9 (light-nakamise-e3/-e4 transforms, 7 backdrop renderers), deletes 1 (slot provider_mat_material_Asakusa01_slum_0f4f5a32 = Reso_386F: 1 PBS_Metallic, no children, unreferenced)
+- apply --prune --yes: slots created 64 / updated 2 / deleted 1; components added 100 / updated 103 / deleted 0; assets imported 136
+- re-apply: all 0; diff afterwards: 0 changes (981 no-ops); resoloop test: ok, 13/13 (root, colliders, 11 sectors)
+- Drivers: Spinner on skylane-tree-low _speed (0,16,0), measured yaw +15..17 deg/s (bearing increases, +Z->+X: nose-first as C2 assumed). Wiggler on drone-01: _offset unit quaternion, _speed (0.35,0.25,0.3), _magnitude (8,25,8), drone yaw ~19 deg (swaying)
+- Captures: artifacts/asakusa01/qa/wave1-{v1..v7,overview,alley,cross,plaza-west,plaza-front,fair-north,skytree-tele,levee-east,levee-west}.jpg (all ok, none black). Controller's observations are in progress.md (Task 10)

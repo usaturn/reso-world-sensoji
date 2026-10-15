@@ -1,0 +1,20 @@
+# name	category	height_m	triangles	texture_px	yaw_deg	preview_op	refine_op	voxel
+fujin	statue	2.6	30000	2048	0	fujin-preview	fujin-refine	0
+raijin	statue	2.6	30000	2048	0	raijin-preview	raijin-refine	0
+vendor-droid	statue	1.7	20000	2048	0	vendor-droid-preview	vendor-droid-refine	0
+tout-droid	statue	1.8	20000	2048	0	tout-droid-preview	tout-droid-refine	0
+drone	vehicle	0.5	15000	2048	0	drone-preview	drone-refine	0
+maneki-neko	prop	0.6	5000	2048	0	maneki-neko-preview	maneki-neko-refine	0
+mask-rack	prop	1.6	5000	2048	0	mask-rack-preview	mask-rack-refine	0
+bokken-stand	prop	1.1	5000	2048	0	bokken-stand-preview	bokken-stand-refine	0
+okoshi-display	prop	1.0	5000	2048	0	okoshi-display-preview	okoshi-display-refine	0
+ningyoyaki-display	prop	1.0	5000	2048	0	ningyoyaki-display-preview	ningyoyaki-display-refine	0.008
+jokoro	prop	2.4	15000	2048	0	jokoro-preview	jokoro-refine	0
+omikuji-kiosk	prop	1.7	5000	2048	0	omikuji-kiosk-preview	omikuji-kiosk-refine	0
+stall-griddle	prop	1.0	5000	2048	0	stall-griddle-preview	stall-griddle-refine	0
+junk-pile	prop	0.9	5000	2048	0	junk-pile-preview	junk-pile-refine	0.015
+rickshaw-droid	statue	1.9	30000	2048	-90	rickshaw-droid-preview-r2	rickshaw-droid-refine	0
+aircar	vehicle	1.2	15000	2048	90	aircar-preview-r2	aircar-refine	0
+goldfish-tub	prop	0.7	5000	2048	0	goldfish-tub-preview-r2	goldfish-tub-refine	0
+prize-shelf	prop	1.8	5000	2048	0	prize-shelf-preview-r2	prize-shelf-refine	0
+kadomatsu	prop	1.6	5000	2048	0	kadomatsu-preview-r2	kadomatsu-refine	0.008

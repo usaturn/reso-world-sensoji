@@ -1,0 +1,76 @@
+--- a/modeling/asakusa01/materials.py
++++ b/modeling/asakusa01/materials.py
+@@ -16,6 +16,7 @@
+ 
+ BLENDER_PREFIX = "Asakusa01_"
+ TEXTURE_DIR = PROJECT_ROOT / "artifacts" / "asakusa01" / "textures"
++SIGN_DIR = PROJECT_ROOT / "artifacts" / "asakusa01" / "signs"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -31,6 +32,14 @@
+     # "ground": upward faces on the world ground plane. Explicit part UVs (roof slopes) win over both.
+     projection: Literal["world", "ground"] = "world"
+     family: str | None = None        # vertex-colour wear profile (vcolor.WEAR); None: no vertex colours
++    # Stage 4b signs: ``image`` is a sign texture (``signs.SIGN_DIR / <image>.png``, explicit UVs in texture
++    # space, ``tile`` 1); ``unlit`` turns the exported PBS material into an UnlitMaterial with that BlendMode
++    # (bright in daylight); ``sprite`` = (columns, rows, frames, seconds per frame) steps a sprite sheet;
++    # ``scroll`` = (u, v) per second pans the texture (tickers, the lantern bands).
++    image: str | None = None
++    unlit: Literal["Opaque", "Alpha", "Additive"] | None = None
++    sprite: tuple[int, int, int, float] | None = None
++    scroll: tuple[float, float] | None = None
+ 
+ 
+ MATERIALS: dict[str, MaterialSpec] = {
+@@ -81,6 +90,20 @@
+     "bldg_glass": MaterialSpec((0.025, 0.03, 0.035), metallic=0.6, roughness=0.12),
+     "bldg_metal": MaterialSpec((0.42, 0.43, 0.44), metallic=0.6, roughness=0.5, family="metal"),
+     "bldg_shutter": MaterialSpec((0.36, 0.37, 0.38), metallic=0.5, roughness=0.55, family="metal"),
++    # Stage 4b signs (``signage.py`` places them, ``signs.py`` renders the textures).
++    "sign_board": MaterialSpec((1.0, 1.0, 1.0), roughness=0.6, image="sign-boards", tile=1.0),
++    "sign_board_neon": MaterialSpec((1.0, 1.0, 1.0), image="sign-boards", tile=1.0, unlit="Opaque"),
++    "sign_blade": MaterialSpec((1.0, 1.0, 1.0), image="sign-blades", tile=1.0, unlit="Opaque"),
++    "ad_square_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-1", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 3.0)),
++    "ad_square_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-2", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 3.5)),
++    "ad_square_3": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-3", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 2.5)),
++    "ad_wide_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-1", tile=1.0, unlit="Opaque", sprite=(2, 4, 8, 4.0)),
++    "ad_wide_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-2", tile=1.0, unlit="Opaque", sprite=(2, 4, 8, 5.0)),
++    "ticker": MaterialSpec((1.0, 1.0, 1.0), image="ticker", tile=1.0, unlit="Opaque", scroll=(0.04, 0.0)),
++    "band_kaminarimon": MaterialSpec((1.0, 1.0, 1.0), image="band-kaminarimon", tile=1.0, unlit="Opaque",
++                                     scroll=(0.03, 0.0)),
++    "band_hondo": MaterialSpec((1.0, 1.0, 1.0), image="band-hondo", tile=1.0, unlit="Opaque", scroll=(0.02, 0.0)),
++    "holo_text": MaterialSpec((1.0, 1.0, 1.0), image="holo", tile=1.0, unlit="Additive"),
+     # The site ground in front of the gates and in the precinct: granite paving on world-planar UVs.
+     "wa_paving": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="paving", tile=4.0, projection="ground"),
+ }
+@@ -106,6 +129,8 @@
+             shader.inputs["Emission Strength"].default_value = spec.emission_strength
+         if spec.surface:
+             _texture(material, shader, spec.surface)
++        if spec.image:
++            _image(material, shader, spec.image)
+         material.use_fake_user = True
+         created[name] = material
+     return created
+@@ -133,3 +158,20 @@
+             nmap.name, nmap.space = "normal-map", "TANGENT"
+             links.new(node.outputs["Color"], nmap.inputs["Color"])
+             links.new(nmap.outputs["Normal"], shader.inputs["Normal"])
++
++
++def _image(material: Any, shader: Any, name: str) -> None:
++    """Wire a sign texture (sRGB, no normal map) into Base Color: the exporter turns it into AlbedoTexture,
++    which the manifest hands to the UnlitMaterial of ``unlit`` signs."""
++    import bpy  # type: ignore[import-not-found]
++
++    path = SIGN_DIR / f"{name}.png"
++    if not path.is_file():
++        raise FileNotFoundError(f"{path} is missing: run `uv run python -m modeling.asakusa01.signs` first")
++    image = bpy.data.images.load(str(path), check_existing=True)
++    image.colorspace_settings.name = "sRGB"
++    nodes, links = material.node_tree.nodes, material.node_tree.links
++    node = nodes.get("tex-image") or nodes.new("ShaderNodeTexImage")
++    node.name, node.image = "tex-image", image
++    node.interpolation, node.extension, node.projection = "Linear", "REPEAT", "FLAT"
++    links.new(node.outputs["Color"], shader.inputs["Base Color"])

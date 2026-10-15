@@ -1,0 +1,128 @@
+{
+  "name": "stall-griddle",
+  "blend": "stall-griddle.blend",
+  "object": "stall-griddle",
+  "collection": "Asakusa01MeshyStallGriddleExport",
+  "materials": [
+    "Asakusa01_meshy_stall-griddle"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "ebee39d2d23d263a6983fb3f2a174c5b66450b4739bd9684c8e952ed7ebf2593",
+    "bytes": 45513584
+  },
+  "triangles_source": 1278204,
+  "triangles": 4900,
+  "triangle_target": 5000,
+  "welded_vertices": 57160,
+  "decimate": [
+    {
+      "before": 1278204,
+      "ratio": 0.003834,
+      "after": 4900
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 1.0,
+  "yaw_deg": 0.0,
+  "scale_from_source": 0.636864,
+  "dimensions_m": [
+    1.2073,
+    0.8099,
+    1.0082
+  ],
+  "bounds_m": {
+    "min": [
+      -0.6035,
+      -0.4054,
+      -0.0046
+    ],
+    "max": [
+      0.6037,
+      0.4045,
+      1.0036
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/stall-griddle-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/stall-griddle-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/stall-griddle-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/stall-griddle-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    }
+  },
+  "emission": {
+    "kept": false,
+    "max_255": 0
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.0241,
+    "max_ray_distance_m": 0.0724,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 491,
+      "cover": 0.4944,
+      "stretch": 0.1665,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "prop",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A Japanese festival food stall cooking cart: a takoyaki griddle with round molds on a steel cart, a gas burner, metal containers and sauce bottles, a small digital price display. Stainless steel and black iron, cyberpunk details.",
+    "preview": {
+      "operation": "stall-griddle-preview",
+      "task_id": "01a12778-cf19-72bb-b32e-edbe01b681da",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "stall-griddle-refine",
+      "task_id": "01a128f3-e49f-7799-8ffb-bbb3d662bb10",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

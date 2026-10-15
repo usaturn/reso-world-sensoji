@@ -1,0 +1,33 @@
+# Wave-2 live results (controller, 2026-10-11 17:59-18:10 JST)
+
+- Session ws://localhost:65098/ ("アサクサ01", same session as wave 1), owner root Root/Asakusa01_Asakusa = Reso_381E, ResoLoop 0.1.0-preview.17.fork.20261009.g84c7932. doctor ok (flux-sdk / managed-data / log warnings as before)
+- Offline build (artifacts/asakusa01/wave2-build.log, wave2-build.sh): only the 7 changed sectors were rebuilt; precinct, fair, plaza, traffic keep their wave-1 exports. Objects/triangles after subdivision: riverside 16/2,644, backdrop 14/19,004, gate 10/15,978, hozomon 7/32,246, hondo 6/37,066, precinct 3/35,792, nakamise 77/91,340, overhead 44/48,112, fair 10/16,708, plaza 6/8,164, traffic 12/10,560 = 205 objects, 317,614 triangles. Sign textures 21, surface textures 30
+- Manifest: mesh 205, texture 51, BoxCollider 78, Light 11, PBS_Metallic 26, PBS_VertexColorMetallic 19, UnlitMaterial 21, Panner2D 4, AtlasInfo / UVAtlasAnimator / TimeIntDriver 13 each, Spinner 4, Wiggler 8. validate ok, issues 0
+- Offline compare with wave1-content: slots +101, components +201, assets +78, nothing removed; 2 components changed (MeshRenderer backdrop-ring-a/-b); 3 shared material providers (crane, far_plant, led) move from the backdrop providers to the riverside providers, because C3's ship and buoys now use them and the pipeline puts a shared provider in the first sector that uses it
+- Pre-touch diff with the wave-1 manifest copy (artifacts/asakusa01/wave1-content): 0 changes, 981 no-ops (the world was still wave 1)
+- Wave-2 diff: creates 401 (slots 101, components 201, assets 99 = 78 new + 21 re-imports), updates 2 (MeshRenderer backdrop-ring-a/-b: Mesh, Materials), relocates 3 (the providers above; stable keys keep identity), deletes 0
+  - Re-imported meshes: nakamise 16 (店の棟 8, 裏の雑居ビル 8; AO under A2's signs, as A2 predicted), backdrop-ring-a/-b (C1), kaminarimon-lantern and hondo-lantern (vertex colour only: AO under A3's bands, 276/1893 and 348/1897 vertices), kaminarimon (27 vertex colours + 1 tangent: AO near A3's objects)
+- apply (no --prune; nothing to delete): slots created 101 / updated 3 / deleted 0; components added 201 / updated 23 (21 mesh re-imports + 2 renderers) / deleted 0; assets imported 99
+- Inspect of the first-time components (artifacts/asakusa01/inspect-wave2-*.json):
+  - ticker (A2): UnlitMaterial Opaque/Front; Panner2D _speed (0.04, 0), _repeat (1, 1), _target = the material's TextureOffset field (Reso_1EC8E); TextureOffset moved 0.368 -> 0.978 between two reads
+  - ad_square_1 (A2): AtlasInfo GridSize (4, 2), GridFrames 8; TimeIntDriver Scale 0.333, Repeat 8; UVAtlasAnimator Frame 4
+  - holo_text (A3): UnlitMaterial Additive, ZWrite Off, Sidedness Front
+  - band_kaminarimon (A3): Opaque; Panner2D _speed (0.03, 0); TextureOffset 0.058
+  - holo_garland (A4): Additive, ZWrite Off; Panner2D _speed (0, 0.05); TextureOffset y 0.276
+  - ad_river_wide (C3): GridSize (2, 4), GridFrames 8, Scale 0.222 (4.5 s a frame), Frame 7
+  - far_ad_tall_3 (C1): GridSize (4, 2), GridFrames 8, Scale 0.333, Frame 5
+- re-apply: all 0; diff afterwards: 0 changes (1361 no-ops); resoloop test: ok, 13/13
+- Captures (artifacts/asakusa01/wave2-capture.sh, content/asakusa01/wave2-capture.json): artifacts/asakusa01/qa/wave2-{v1..v7,overview,alley,cross,levee-east,levee-west,nak88-s,hondo-band,garland-under,roof-ads-w,roof-ads-e,river-ship,river-east,spawn-south}.jpg, 20/20 ok, mean luma 55-96 (none black)
+  - V1: the Kaminarimon lantern band reads 雷門 ◆ KA…; the plaza guide (KAMINARIMON / SENSO-JI ↑) reads on the left
+  - V2: NAKAMISE holo at the top; shop boards (人形焼, 기념품) and the tickers under the beams read; the Sky Tree stays visible over the Hozomon; a pink garland streamer hangs in front of the Sky Tree's lower shaft (additive, the tower shows through)
+  - V3 / nak88-s: the closed shops' LED screens (仲見世 NAKAMISE, NOVA TOKYO) read, not mirrored
+  - V4: the Hozomon sponsor holos CHIHAYA / IWASAKI / TERRAWARE with their emblems read
+  - garland-under: garlands glow by day and do not hide the lanterns or buildings behind them
+  - hondo-band: the Hondo lantern band reads 南無観世音…
+  - V6: the ship's screen (義体の防水加工 WATERPROOF CYBERWARE) sits right of centre, the buoys (屋形船 YAKATABUNE) read and are not too dark, the slum stays mostly visible; far adverts (카지노 CASINO and others) on the towers across the river
+  - levee-east / nak88-s: far adverts (勝て WIN, テラウェア, yellow and cyan ones) read; the existing white LED panel on the left is unchanged from wave 1 (same luma 171.1 in the same crop)
+  - roof-ads-w: the rooftop ad NOVA SINCE 2XXX on back-w2 and the red one on back-w3 read from the street
+  - roof-ads-e: the rooftop ad on back-e3 (イワサキグループ IWASAKI GROUP) reads from the street
+  - levee-east / levee-west: the far adverts on ring-b-029 (blue, tall) and ring-b-072 (green, tall) show no visible artefact in the stills; flicker while moving is not checked (stage 7)
+  - alley: the blade signs (雀荘 …) read from the alley; no flicker visible in the still
+- Motion seen only as values (stills cannot show it): scroll direction of the garlands (V increases at +0.05/s) and of the tickers/bands; frame stepping via changing Frame / TextureOffset values

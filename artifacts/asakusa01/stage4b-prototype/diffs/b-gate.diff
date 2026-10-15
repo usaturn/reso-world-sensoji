@@ -1,0 +1,24 @@
+--- a/modeling/asakusa01/gate.py
++++ b/modeling/asakusa01/gate.py
+@@ -10,7 +10,7 @@
+ from typing import Any
+ 
+ from modeling.asakusa01 import geometry as g
+-from modeling.asakusa01 import fittings
++from modeling.asakusa01 import fittings, signage
+ from modeling.asakusa01 import wa
+ from modeling.asakusa01.layout import centre_x
+ from modeling.asakusa01.sectors import register
+@@ -109,4 +109,12 @@
+                                   1.3 * k, sweeps[sx])
+               for sx in (-1, 1) for k in range(2)]
+     out.append(g.Assembly("cables", "kaminarimon-cables", "gate", (0.0, 0.0, 0.0), cables, dict(meta)))
++    # Stage 4b: the e-paper band round the great lantern, and two multilingual guide holograms.
++    out.append(signage.lantern_band("kaminarimon-lantern-band", "kaminarimon-lantern", "gate", cx,
++                                    y0 + HEAD - 0.4 - LANTERN_H / 2, (z0 + z1) / 2, LANTERN_R, "band_kaminarimon"))
++    out.append(g.Assembly("holo", "plaza-guide", "gate", (0.0, 0.0, 0.0),
++                          [g.box("pedestal", (cx - 9.0, y0 + 0.6, 3.0), (0.5, 1.2, 0.5), "wa_stone"),
++                           signage.holo_panel("guide", (cx - 9.0, y0 + 1.75, 3.0), 2.4, 3, 180.0)], {"masses": []}))
++    out.append(g.Assembly("holo", "nakamise-holo", "gate", (0.0, 0.0, 0.0),
++                          [signage.holo_panel("nakamise", (cx, y0 + 6.4, z1 + 1.3), 4.8, 5, 180.0)], {"masses": []}))
+     return out

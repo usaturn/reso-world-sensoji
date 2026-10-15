@@ -1,0 +1,136 @@
+{
+  "name": "mask-rack",
+  "blend": "mask-rack.blend",
+  "object": "mask-rack",
+  "collection": "Asakusa01MeshyMaskRackExport",
+  "materials": [
+    "Asakusa01_meshy_mask-rack"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "7c2dabbcbd3d090f4afa39bedd709e2849441ae89d5a45c7fa4510ba292156fa",
+    "bytes": 27477112
+  },
+  "triangles_source": 626518,
+  "triangles": 4898,
+  "triangle_target": 5000,
+  "welded_vertices": 30192,
+  "decimate": [
+    {
+      "before": 626518,
+      "ratio": 0.007821,
+      "after": 4898
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 1.6,
+  "yaw_deg": 0.0,
+  "scale_from_source": 0.842313,
+  "dimensions_m": [
+    0.9713,
+    0.6951,
+    1.6025
+  ],
+  "bounds_m": {
+    "min": [
+      -0.4877,
+      -0.3465,
+      0.0001
+    ],
+    "max": [
+      0.4836,
+      0.3486,
+      1.6026
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/mask-rack-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/mask-rack-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/mask-rack-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/mask-rack-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "emission": {
+      "file": "textures/mask-rack-emission.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    }
+  },
+  "emission": {
+    "kept": true,
+    "max_255": 77
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.032,
+    "max_ray_distance_m": 0.0961,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 277,
+      "cover": 0.5639,
+      "stretch": 0.1666,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "prop",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A freestanding wooden display board with rows of Japanese festival masks hanging on it: fox, hyottoko, oni and okame masks redesigned as cyborg masks with circuit lines, metal plates and small glowing eye slits. Souvenir stall goods at a temple street.",
+    "preview": {
+      "operation": "mask-rack-preview",
+      "task_id": "01a12778-66c8-7613-abe2-8e2e60f61e0f",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "mask-rack-refine",
+      "task_id": "01a128f3-bc44-738c-8a75-fd8de738e1e3",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

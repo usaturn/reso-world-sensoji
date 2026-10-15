@@ -1,0 +1,127 @@
+--- a/modeling/asakusa01/signage.py
++++ b/modeling/asakusa01/signage.py
+@@ -148,3 +148,124 @@
+ def strip_uv(length: float, height: float, aspect: float) -> tuple[float, float]:
+     """U range of a scrolling strip: the texture keeps its aspect, so one repeat covers ``height * aspect``."""
+     return (0.0, length / (height * aspect))
++
++
++# --------------------------------------------------------------------------- Nakamise shop rows
++
++PENT = 0.9                # the pent roof's reach over the street (nakamise.PENT)
++BOARD_H = 0.42
++
++
++def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], first: int) -> list[g.Assembly]:
++    """A row's name boards (one per shop, cells ``first``.. of ``sign-boards``), LED screens over its closed
++    shutters and a ticker under its eave beam; ``bays`` are the shops' (z from, z to, closed) along the row."""
++    from modeling.asakusa01.nakamise import GROUND, POST_R, UPPER    # the row's storey heights
++
++    (x0, y0, z0), (x1, _, z1) = m["min"], m["max"]
++    s = 1.0 if x0 > 0 else -1.0
++    street = x0 if s > 0 else x1
++    facing = 270.0 if s > 0 else 90.0               # towards the street's centre line
++    pent_lo = y0 + GROUND + 0.4
++    meta = {"masses": [], "parent": name, "inside": [m["id"]]}
++    boards, screens = [], []
++    pick = rng(name)
++    atlas = ATLASES["sign-boards"]
++    for k, (za, zb, closed) in enumerate(bays):
++        cell = (first + k) % len(SHOP_NAMES)
++        style = SHOP_NAMES[cell][1]
++        boards.append(board(f"board-{k}", (street - s * (PENT - 0.06), pent_lo + 0.03 + BOARD_H / 2, (za + zb) / 2),
++                            (zb - za) - 0.3, BOARD_H, facing, atlas.cell_uv(cell, 0.01),
++                            "sign_board_neon" if style == "neon" else "sign_board"))
++        if closed:                                   # the screen's face is the street face; the shutter is behind
++            za_s, zb_s = za + POST_R + 0.07, zb - POST_R - 0.07
++            top = y0 + GROUND - 0.47
++            screens.append(board(f"screen-{k}", (street, (y0 + 0.02 + top) / 2, (za_s + zb_s) / 2), zb_s - za_s,
++                                 top - y0 - 0.02, facing, (0.0, 0.0, 1.0, 1.0), f"ad_square_{pick.randint(1, 3)}",
++                                 depth=0.025))
++    out = [g.Assembly("signs", f"{name}-signs", "nakamise", (0.0, 0.0, 0.0), boards, dict(meta))]
++    if screens:
++        out.append(g.Assembly("screens", f"{name}-screens", "nakamise", (0.0, 0.0, 0.0), screens, dict(meta)))
++    h, length = 0.24, (z1 - z0) - 0.6
++    u0, u1 = strip_uv(length, h, TICKER_ASPECT)
++    ticker = board("ticker", (street - s * 0.03, y0 + UPPER - 0.34 - h / 2, (z0 + z1) / 2), length, h, facing,
++                   (u0, 0.0, u1, 1.0), "ticker", depth=0.02)
++    out.append(g.Assembly("ticker", f"{name}-ticker", "nakamise", (0.0, 0.0, 0.0), [ticker], dict(meta)))
++    return out
++
++
++# --------------------------------------------------------------------------- mixed-use buildings
++
++BLADE = (0.9, 3.6)        # width out from the wall, height
++BILLBOARDS = {"back-w2": "ad_wide_1", "back-w3": "ad_wide_2", "back-e3": "ad_wide_1"}   # rooftop adverts
++BLADE_GAP = 0.15          # clear of the slab lips (0.12 deep)
++
++
++def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> list[g.Assembly]:
++    """One or two blade signs on the street face of a building behind the shops, standing on the seams between
++    window columns (where nothing else is fitted) above the shop roofs."""
++    from modeling.asakusa01 import STOREY
++
++    (x0, y0, z0), (x1, y1, z1) = m["min"], m["max"]
++    inward = 1.0 if x0 < 0 else -1.0
++    face = x1 if inward > 0 else x0
++    width = z1 - z0
++    n = max(1, int(width // 3.0))
++    pipes = [g.bounds([p]) for p in parts if p.name == "downspout"]
++    seams = [z0 + width * k / n for k in range(1, n)
++             if all(not (lo[2] - 0.6 < z0 + width * k / n < hi[2] + 0.6) for lo, hi in pipes)]
++    floor = math.ceil((7.0 - y0 - 0.6) / STOREY)               # blades reach above the shop roofs (7.3 m)
++    yb = y0 + floor * STOREY + 0.6                               # brackets between the slab lips
++    if not seams or yb + BLADE[1] > y1 - 0.5:
++        return []
++    pick = rng(name)
++    chosen = sorted(pick.sample(seams, min(len(seams), pick.choice((1, 2)))))
++    atlas = ATLASES["sign-blades"]
++    out = []
++    parts_out: list[g.MeshData] = []
++    for j, z in enumerate(chosen):
++        cell = (first + j) % len(BLADE_TEXTS)
++        xc = face + inward * (BLADE_GAP + BLADE[0] / 2)
++        yc = yb + BLADE[1] / 2
++        parts_out.append(g.box(f"blade-{j}-frame", (xc, yc, z), (BLADE[0] + 0.06, BLADE[1] + 0.06, 0.06), "bldg_metal"))
++        for side, yaw in (("s", 180.0), ("n", 0.0)):
++            dz = -0.032 if side == "s" else 0.032
++            parts_out.append(board(f"blade-{j}-{side}", (xc, yc, z + dz), BLADE[0], BLADE[1], yaw,
++                                   atlas.cell_uv(cell, 0.01), "sign_blade", depth=0.01))
++        for k, y in enumerate((yb + 0.4, yb + BLADE[1] - 0.4)):
++            parts_out.append(g.box(f"blade-{j}-arm{k}", (face + inward * BLADE_GAP / 2, y, z), (BLADE_GAP, 0.08, 0.08),
++                                   "bldg_metal"))
++    out.append(g.Assembly("blades", f"{name}-blades", "nakamise", (0.0, 0.0, 0.0), parts_out,
++                          {"masses": [], "parent": name}))
++    return out
++
++
++def billboard(name: str, m: dict, material: str) -> g.Assembly:
++    """A rooftop advert screen (4:1) on two posts by the roof's south edge, facing south down the street."""
++    (x0, _, z0), (x1, y1, _) = m["min"], m["max"]
++    w, h = 8.0, 2.0
++    xc, z = (x0 + x1) / 2, z0 + 0.7
++    bottom = y1 + 1.8                               # above the parapet and the condensers
++    parts = [board("screen", (xc, bottom + h / 2, z - 0.06), w, h, 180.0, (0.0, 0.0, 1.0, 1.0), material, depth=0.03),
++             g.box("frame", (xc, bottom + h / 2, z), (w + 0.2, h + 0.2, 0.08), "bldg_metal")]
++    for k, x in enumerate((xc - w / 2 + 0.4, xc + w / 2 - 0.4)):
++        parts.append(g.box(f"post-{k}", (x, (y1 + bottom) / 2, z), (0.2, bottom - y1, 0.2), "bldg_metal"))
++    return g.Assembly("billboard", f"{name}-billboard", "nakamise", (0.0, 0.0, 0.0), parts,
++                      {"masses": [], "parent": name})
++
++
++# --------------------------------------------------------------------------- lanterns and holograms
++
++
++def lantern_band(name: str, owner: str, sector: str, x: float, y_mid: float, z: float, radius: float,
++                 material: str, height: float = 0.8) -> g.Assembly:
++    """An e-paper band round a great lantern's waist, its text scrolling (two closed half rings)."""
++    aspect = 16.0                                   # the band textures are 2048 x 128
++    r = radius + 0.03
++    repeats = max(1, round(math.tau * r / (height * aspect)))
++    halves = [arc_band(f"band-{k}", x, z, r, y_mid - height / 2, y_mid + height / 2, math.pi * k, math.pi * (k + 1),
++                       repeats * k / 2, repeats * (k + 1) / 2, material) for k in (0, 1)]
++    return g.Assembly("band", name, sector, (0.0, 0.0, 0.0), halves, {"masses": [], "parent": owner})
++
++
++def holo_panel(name: str, centre: Sequence[float], width: float, cell: int, yaw: float) -> g.MeshData:
++    return board(name, centre, width, width / 4, yaw, ATLASES["holo"].cell_uv(cell, 0.005), "holo_text", depth=0.02)

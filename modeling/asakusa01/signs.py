@@ -1,0 +1,631 @@
+"""Render the sign textures with Pillow (Spec 6.4; stage 4b): ``uv run python -m modeling.asakusa01.signs``.
+
+Text is drawn with the OFL fonts in ``assets/fonts`` (Dela Gothic One for bold signs, Yuji Syuku for brushed
+shop names, Noto Sans SC / KR for Chinese and Korean runs). Each texture is drawn deterministically from
+``signage``'s catalogue, so the same build always writes the same pixels. Adverts are drawn from text and
+shapes only (no outside images).
+"""
+from __future__ import annotations
+
+import math
+import random
+from collections.abc import Callable
+from pathlib import Path
+from typing import NamedTuple
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from modeling.asakusa01 import PROJECT_ROOT
+from modeling.asakusa01.materials import MATERIALS, SIGN_DIR
+from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, GARLAND, HOLO_TEXTS, SHOP_NAMES, SPONSORS,
+                                        SPRITES, STRIPS, TICKER_TEXT)
+from modeling.asakusa01.signage import PRICE_NOTE, PRICE_TAGS
+
+FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
+FONTS = {"dela": "DelaGothicOne-Regular.ttf", "yuji": "YujiSyuku-Regular.ttf", "sc": "NotoSansSC-Variable.ttf",
+         "kr": "NotoSansKR-Variable.ttf"}
+SIMPLIFIED = set("欢迎临门见华这们")           # characters that mark a Chinese run (drawn with Noto Sans SC)
+RGB = tuple[int, int, int]
+
+BOARD_STYLES: dict[str, tuple[RGB, RGB, str]] = {    # background, text, font
+    "kawara": ((48, 30, 18), (236, 206, 140), "yuji"),
+    "red": ((168, 28, 18), (252, 246, 232), "dela"),
+    "indigo": ((22, 34, 72), (240, 240, 236), "yuji"),
+    "neon": ((8, 8, 14), (60, 240, 255), "dela"),
+}
+GLOW: dict[str, RGB] = {"cyan": (60, 236, 255), "red": (255, 60, 50), "amber": (255, 176, 40),
+                        "magenta": (255, 60, 200)}
+
+
+def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
+    f = ImageFont.truetype(str(FONT_DIR / FONTS[kind]), size)
+    if kind in ("sc", "kr"):
+        f.set_variation_by_axes([700])                 # bold weight of the variable fonts
+    return f
+
+
+def script(text: str, base: str) -> str:
+    if any("가" <= ch <= "힯" for ch in text):
+        return "kr"
+    if any(ch in SIMPLIFIED for ch in text):
+        return "sc"
+    return base
+
+
+def check_glyphs(text: str, f: ImageFont.FreeTypeFont) -> None:
+    """Refuse a character the font has no glyph for: Pillow would draw its empty box (tofu) without a word."""
+    tofu = f.getmask(chr(0x10FFFD))                  # a private-use code point: no font draws it
+    for ch in set(text):
+        mask = f.getmask(ch)
+        if not ch.isspace() and mask.size == tofu.size and bytes(mask) == bytes(tofu):
+            raise ValueError(f"{f.getname()[0]} has no glyph for {ch!r} in {text!r}")
+
+
+def text_at(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str, f: ImageFont.FreeTypeFont,
+            fill: RGB) -> None:
+    check_glyphs(text, f)
+    draw.text(xy, text, font=f, fill=fill)
+
+
+def fit(text: str, kind: str, box: tuple[int, int], start: int) -> ImageFont.FreeTypeFont:
+    """The largest font (from ``start`` down) whose rendering of ``text`` fits ``box`` (width, height)."""
+    size = start
+    while size > 8:
+        f = font(kind, size)
+        left, top, right, bottom = f.getbbox(text)
+        if right - left <= box[0] and bottom - top <= box[1]:
+            return f
+        size = int(size * 0.92)
+    return font(kind, 8)
+
+
+def centred(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int], text: str, f: ImageFont.FreeTypeFont,
+            fill: RGB) -> tuple[int, int, int, int]:
+    """Draw ``text`` centred in ``box``; returns the drawn bounding box."""
+    left, top, right, bottom = f.getbbox(text)
+    x = (box[0] + box[2]) / 2 - (left + right) / 2
+    y = (box[1] + box[3]) / 2 - (top + bottom) / 2
+    text_at(draw, (x, y), text, f, fill)
+    return (int(x + left), int(y + top), int(x + right), int(y + bottom))
+
+
+def glow(img: Image.Image, layer: Image.Image, radius: int = 6) -> Image.Image:
+    """Neon: the text layer blurred under itself (added light on a dark sign)."""
+    halo = layer.filter(ImageFilter.GaussianBlur(radius))
+    out = Image.composite(halo, img, halo.convert("L"))
+    return Image.composite(layer, out, layer.convert("L"))
+
+
+# --------------------------------------------------------------------------- atlases
+
+
+def sign_boards() -> Image.Image:
+    atlas = ATLASES["sign-boards"]
+    img = Image.new("RGB", atlas.size, (0, 0, 0))
+    for k, (name, style) in enumerate(SHOP_NAMES):
+        left, top, right, bottom = atlas.cell_px(k)
+        bg, fg, kind = BOARD_STYLES[style]
+        cell = Image.new("RGB", (right - left, bottom - top), bg)
+        d = ImageDraw.Draw(cell)
+        w, h = cell.size
+        d.rectangle((4, 4, w - 5, h - 5), outline=tuple(min(255, c + 50) for c in bg), width=4)
+        kind = script(name, kind)
+        f = fit(name, kind, (int(w * 0.86), int(h * 0.62)), 96)
+        if style == "neon":
+            layer = Image.new("RGB", cell.size, (0, 0, 0))
+            centred(ImageDraw.Draw(layer), (0, 0, w, h), name, f, fg)
+            cell = glow(cell, layer)
+        else:
+            centred(d, (0, 0, w, h), name, f, fg)
+        img.paste(cell, (left, top))
+    return img
+
+
+def sign_blades() -> Image.Image:
+    atlas = ATLASES["sign-blades"]
+    img = Image.new("RGB", atlas.size, (0, 0, 0))
+    for k, (text, colour) in enumerate(BLADE_TEXTS):
+        left, top, right, bottom = atlas.cell_px(k)
+        w, h = right - left, bottom - top
+        cell = Image.new("RGB", (w, h), (10, 10, 16))
+        ImageDraw.Draw(cell).rectangle((6, 6, w - 7, h - 7), outline=GLOW[colour], width=6)
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        chars = list(text)
+        step = min(int((h - 60) / len(chars)), int(w * 0.8))
+        kind = script(text, "dela")
+        f = font(kind, int(step * 0.86))
+        y0 = (h - step * len(chars)) / 2
+        for i, ch in enumerate(chars):                 # one character per line, top to bottom (縦書き)
+            centred(d, (0, int(y0 + i * step), w, int(y0 + (i + 1) * step)), ch, f, GLOW[colour])
+        img.paste(glow(cell, layer, 8), (left, top))
+    return img
+
+
+def holo() -> Image.Image:
+    """Holograms on black: the UnlitMaterial adds them (Additive), so black is clear."""
+    atlas = ATLASES["holo"]
+    img = Image.new("RGB", atlas.size, (0, 0, 0))
+    cyan = (90, 230, 255)
+    for k, (big, small) in enumerate(HOLO_TEXTS):
+        left, top, right, bottom = atlas.cell_px(k)
+        w, h = right - left, bottom - top
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        d.rectangle((8, 8, w - 9, h - 9), outline=(40, 120, 150), width=3)
+        for y in range(16, h - 16, 6):                 # scan lines
+            d.line((12, y, w - 12, y), fill=(10, 34, 44))
+        centred(d, (0, 10, w, int(h * 0.62)), big, fit(big, script(big, "dela"), (int(w * 0.9), int(h * 0.42)), 120),
+                cyan)
+        y = int(h * 0.62)
+        parts = small.split(" / ")
+        f_h = int(h * 0.2)
+        widths = []
+        for part in parts:
+            f = fit(part, script(part, "dela"), (int(w * 0.9 / len(parts)), f_h), f_h)
+            widths.append((part, f, f.getbbox(part)))
+        total = sum(b[2] - b[0] for _, _, b in widths) + 30 * (len(parts) - 1)
+        x = (w - total) / 2
+        for part, f, b in widths:
+            text_at(d, (x - b[0], y), part, f, (170, 245, 255))
+            x += b[2] - b[0] + 30
+        img.paste(glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 5), (left, top))
+    return img
+
+
+def price_tags() -> Image.Image:
+    """The holo price tags over the Nakamise goods (B4) on black (Additive, like ``holo``): the price large in amber,
+    the duty-free line under it in its scripts."""
+    atlas = ATLASES["holo-prices"]
+    img = Image.new("RGB", atlas.size, (0, 0, 0))
+    amber, pale = (255, 190, 60), (255, 236, 190)
+    notes = PRICE_NOTE.split(" / ")
+    for k, (_, price) in enumerate(PRICE_TAGS):
+        left, top, right, bottom = atlas.cell_px(k)
+        w, h = right - left, bottom - top
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        d.rectangle((6, 6, w - 7, h - 7), outline=(130, 90, 20), width=3)
+        centred(d, (0, 8, w, int(h * 0.66)), price, fit(price, "dela", (int(w * 0.86), int(h * 0.5)), 90), amber)
+        f_h = int(h * 0.2)
+        fonts = [fit(n, script(n, "dela"), (int(w * 0.84 / len(notes)), f_h), f_h) for n in notes]
+        boxes = [f.getbbox(n) for n, f in zip(notes, fonts)]
+        x = (w - sum(b[2] - b[0] for b in boxes) - 24 * (len(notes) - 1)) / 2
+        for n, f, b in zip(notes, fonts, boxes):
+            text_at(d, (x - b[0], int(h * 0.68)), n, f, pale)
+            x += b[2] - b[0] + 24
+        img.paste(glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 4), (left, top))
+    return img
+
+
+# --------------------------------------------------------------------------- the Hozomon's sponsors (stage 4b, A3)
+
+Box = tuple[float, float, float, float]
+
+
+def _square(box: Box) -> tuple[float, float, float]:
+    x0, y0, x1, y1 = box
+    return (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2
+
+
+def _orbit(d: ImageDraw.ImageDraw, box: Box, colour: RGB) -> None:
+    """Chihaya (its orbital faction): a planet in a tilted ring, a satellite on the ring."""
+    cx, cy, r = _square(box)
+    d.ellipse((cx - 0.42 * r, cy - 0.42 * r, cx + 0.42 * r, cy + 0.42 * r), fill=colour)
+    tilt = math.radians(-20.0)
+    ring = [(cx + 0.95 * r * math.cos(t) * math.cos(tilt) - 0.32 * r * math.sin(t) * math.sin(tilt),
+             cy + 0.95 * r * math.cos(t) * math.sin(tilt) + 0.32 * r * math.sin(t) * math.cos(tilt))
+            for t in (math.tau * k / 96 for k in range(97))]
+    d.line(ring, fill=colour, width=max(2, int(r * 0.07)))
+    sx, sy = ring[20]
+    d.ellipse((sx - 0.1 * r, sy - 0.1 * r, sx + 0.1 * r, sy + 0.1 * r), fill=colour)
+
+
+def _rock(d: ImageDraw.ImageDraw, box: Box, colour: RGB) -> None:
+    """Iwasaki (岩, a rock; the arms maker): two peaks of rock in a hexagon."""
+    cx, cy, r = _square(box)
+    hexagon = [(cx + 0.95 * r * math.cos(math.radians(90 + 60 * k)), cy - 0.95 * r * math.sin(math.radians(90 + 60 * k)))
+               for k in range(7)]
+    d.line(hexagon, fill=colour, width=max(2, int(r * 0.08)), joint="curve")
+    base = cy + 0.45 * r
+    d.polygon([(cx - 0.62 * r, base), (cx - 0.12 * r, cy - 0.55 * r), (cx + 0.16 * r, cy - 0.08 * r),
+               (cx + 0.32 * r, cy - 0.3 * r), (cx + 0.62 * r, base)], fill=colour)
+
+
+def _globe(d: ImageDraw.ImageDraw, box: Box, colour: RGB) -> None:
+    """Terraware (terra; the Tron maker): a wire globe."""
+    cx, cy, r = _square(box)
+    w, rr = max(2, int(r * 0.06)), 0.9 * r
+    d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline=colour, width=w)
+    for f in (0.35, 0.7):                              # meridians
+        d.ellipse((cx - rr * f, cy - rr, cx + rr * f, cy + rr), outline=colour, width=w)
+    for y in (-0.5, 0.0, 0.5):                         # parallels
+        half = rr * math.sqrt(1.0 - y * y)
+        d.line((cx - half, cy + y * rr, cx + half, cy + y * rr), fill=colour, width=w)
+
+
+EMBLEMS: dict[str, Callable[[ImageDraw.ImageDraw, Box, RGB], None]] = {"orbit": _orbit, "rock": _rock,
+                                                                      "globe": _globe}
+
+
+def sponsor_holos() -> Image.Image:
+    """The Hozomon's sponsors on black (Additive, like ``holo``): the emblem on the left, the name to its right."""
+    atlas = ATLASES["holo-sponsors"]
+    img = Image.new("RGB", atlas.size, (0, 0, 0))
+    for k, (name, kana, emblem, colour) in enumerate(SPONSORS):
+        left, top, right, bottom = atlas.cell_px(k)
+        w, h = right - left, bottom - top
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        d.rectangle((8, 8, w - 9, h - 9), outline=tuple(c // 2 for c in colour), width=3)
+        for y in range(16, h - 16, 6):                 # scan lines
+            d.line((12, y, w - 12, y), fill=tuple(c // 7 for c in colour))
+        pad = 28
+        EMBLEMS[emblem](d, (pad, pad, h - pad, h - pad), colour)
+        text = (h, w - pad)                            # the text runs from the emblem's square to the frame
+        big = fit(name, "dela", (text[1] - text[0], int(h * 0.42)), 140)
+        centred(d, (text[0], 14, text[1], int(h * 0.64)), name, big, colour)
+        small = fit(kana, "dela", (text[1] - text[0], int(h * 0.2)), int(h * 0.2))
+        centred(d, (text[0], int(h * 0.64), text[1], h - 18), kana, small, tuple((c + 510) // 3 for c in colour))
+        img.paste(glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 5), (left, top))
+    return img
+
+
+def _frames(size: tuple[int, int], grid: tuple[int, int], draw_frame: Callable[[Image.Image, int], None]) -> Image.Image:
+    cols, rows = grid
+    img = Image.new("RGB", size, (0, 0, 0))
+    w, h = size[0] // cols, size[1] // rows
+    for k in range(cols * rows):
+        frame = Image.new("RGB", (w, h), (0, 0, 0))
+        draw_frame(frame, k)
+        img.paste(frame, ((k % cols) * w, (k // cols) * h))
+    return img
+
+
+SQUARE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
+    "ad-square-1": ((20, 0, 40), (255, 60, 200), [("電脳木刀", "CYBER KATANA"), ("刀身が光る", "LIGHT BLADE"),
+                                                   ("限定入荷", "LIMITED"), ("¥9,800", "TAX FREE"),
+                                                   ("仲見世", "NAKAMISE"), ("NEW", "新型"), ("体験", "TRY IT"),
+                                                   ("雷", "KAMINARI")]),
+    "ad-square-2": ((40, 8, 0), (255, 170, 40), [("人形焼", "NINGYO-YAKI"), ("焼きたて", "FRESH"),
+                                                 ("8個入", "8 PCS"), ("¥500", "ONLY"), ("雷おこし", "OKOSHI"),
+                                                 ("老舗", "SINCE 1890"), ("ホロ包装", "HOLO WRAP"), ("浅草", "ASAKUSA")]),
+    "ad-square-3": ((0, 24, 40), (60, 236, 255), [("人力車", "RICKSHAW"), ("ドロイド", "DROID"),
+                                                  ("1区間", "1 RIDE"), ("¥2,000", "PER RIDE"), ("予約", "BOOK NOW"),
+                                                  ("欢迎", "WELCOME"), ("환영", "WELCOME"), ("N◎VA", "TOKYO")]),
+}
+WIDE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
+    "ad-wide-1": ((0, 10, 30), (90, 200, 255), [("イワサキ・グループ", "IWASAKI GROUP"), ("未来を、あなたの手に", "YOUR FUTURE"),
+                                                 ("N◎VA を支える", "SINCE 2XXX"), ("IWASAKI", "イワサキ"),
+                                                 ("義体・電脳・金融", "CYBER / FINANCE"), ("信頼の重工", "HEAVY INDUSTRY"),
+                                                 ("イワサキ", "IWASAKI"), ("ASAKUSA", "浅草")]),
+    "ad-wide-2": ((30, 0, 10), (255, 80, 120), [("テラウェア", "TERRAWARE"), ("義体のことなら", "CYBERWARE"),
+                                                ("新型義手", "NEW ARM"), ("TERRAWARE", "テラウェア"),
+                                                ("ヤオヨロズ", "YAOYOROZU"), ("八百万の神に", "ALL GODS"),
+                                                ("電脳参拝", "E-PRAYER"), ("浅草寺 協賛", "SPONSOR")]),
+}
+
+# The river adverts (stage 6): their own catalogue, so a choice made over ``SQUARE_ADS`` / ``WIDE_ADS`` (the shop
+# screens) never shifts when they are added. "ad-river-wide" is the advert ship's screen, "ad-river-square" the
+# buoys'.
+RIVER_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
+    "ad-river-wide": ((0, 22, 20), (40, 255, 190), [("隅田川リバークルーズ", "SUMIDA RIVER CRUISE"),
+                                                    ("屋形船で電脳宴会", "YAKATABUNE VR PARTY"),
+                                                    ("水上タクシー 24時間", "WATER TAXI 24H"),
+                                                    ("イワサキ海運", "IWASAKI MARINE"),
+                                                    ("義体の防水加工", "WATERPROOF CYBERWARE"),
+                                                    ("浄水カートリッジ", "CLEAN WATER"),
+                                                    ("N◎VA SKYTREE", "展望台 営業中"), ("欢迎", "WELCOME")]),
+    "ad-river-square": ((16, 0, 30), (170, 120, 255), [("屋形船", "YAKATABUNE"), ("乗船受付", "BOARDING"),
+                                                      ("水上バス", "WATER BUS"), ("¥1,200", "ONE WAY"),
+                                                      ("遊泳禁止", "NO SWIMMING"), ("ドローン便", "DRONE DELIVERY"),
+                                                      ("浅草", "ASAKUSA"), ("환영", "WELCOME")]),
+}
+RIVER_SPRITE = (2048, 1024)                         # the size of each river sprite sheet
+
+
+def _ad_frame(bg: RGB, fg: RGB, texts: list[tuple[str, str]]) -> Callable[[Image.Image, int], None]:
+    def draw_frame(frame: Image.Image, k: int) -> None:
+        w, h = frame.size
+        d = ImageDraw.Draw(frame)
+        for y in range(h):                             # a soft vertical wave that moves on each frame
+            t = y / h
+            light = 0.55 + 0.45 * math.sin(math.tau * (t + k / 8))
+            d.line((0, y, w, y), fill=tuple(int(c * light) for c in bg))
+        r = min(w, h)
+        cx, cy = (k % 4 + 0.5) * w / 4, h * (0.3 + 0.1 * (k % 3))
+        d.ellipse((cx - r * 0.18, cy - r * 0.18, cx + r * 0.18, cy + r * 0.18), outline=fg, width=max(2, r // 60))
+        big, small = texts[k % len(texts)]
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        centred(ld, (0, 0, w, int(h * 0.7)), big, fit(big, script(big, "dela"), (int(w * 0.88), int(h * 0.42)), 200), fg)
+        centred(ld, (0, int(h * 0.68), w, h), small, fit(small, script(small, "dela"), (int(w * 0.8), int(h * 0.18)), 90),
+                (240, 240, 240))
+        frame.paste(glow(frame, layer, 4))
+    return draw_frame
+
+
+class Placed(NamedTuple):
+    run: str
+    x: float                                           # left edge of the run's ink
+    width: float
+    origin: float                                      # where to draw so the ink starts at ``x``
+
+
+def strip_layout(size: tuple[int, int], text: str, kind: str) -> list[Placed]:
+    """Whole cycles of ``text``'s runs with an even gap, the last half gap wrapping onto the first."""
+    w, h = size
+    runs = [r.strip() for r in text.replace("★", "★|").replace("◆", "◆|").split("|")]
+    runs = [r for r in runs if r]
+    boxes = []
+    for run in runs:
+        left, _top, right, _bottom = font(script(run, kind), int(h * 0.66)).getbbox(run)
+        boxes.append((right - left, left))
+    ink = sum(width for width, _ in boxes)
+    cycles = max(1, round(w / (ink + len(runs) * h * 0.3)))
+    gap = (w - cycles * ink) / (cycles * len(runs))
+    if gap < 0.15 * h:
+        raise ValueError(f"{text!r} does not fit a {w} px strip: the gap would be {gap:.1f} px")
+    placed, x = [], gap / 2
+    for _ in range(cycles):
+        for run, (width, left) in zip(runs, boxes):
+            placed.append(Placed(run, x, width, x - left))
+            x += width + gap
+    return placed
+
+
+def strip(size: tuple[int, int], text: str, bg: RGB, fg: RGB, kind: str, dots: bool) -> Image.Image:
+    """``text`` repeated along the strip in whole cycles, so it tiles in U: no run crosses the texture edge, and
+    the wrap shows the same gap as between runs. LED dot matrix when ``dots``."""
+    w, h = size
+    img = Image.new("RGB", size, bg)
+    d = ImageDraw.Draw(img)
+    for run, _x, _width, origin in strip_layout(size, text, kind):
+        f = font(script(run, kind), int(h * 0.66))
+        top, bottom = f.getbbox(run)[1::2]
+        text_at(d, (origin, (h - (top + bottom)) / 2), run, f, fg)
+    if dots:                                           # LED pixels: darken the gaps between the dots
+        mask = Image.new("L", size, 0)
+        md = ImageDraw.Draw(mask)
+        pitch = max(p for p in range(1, max(4, h // 24) + 1) if w % p == 0 and h % p == 0)   # whole dots at the wrap
+        for yy in range(0, h, pitch):
+            for xx in range(0, w, pitch):
+                md.rectangle((xx, yy, xx + pitch - 2, yy + pitch - 2), fill=255)
+        img = Image.composite(img, Image.new("RGB", size, bg), mask)
+    return img
+
+
+def sprite_grid(image: str) -> tuple[int, int]:
+    """Columns and rows of a sprite sheet, as its material's ``sprite`` steps it (one definition for both)."""
+    grids = {spec.sprite[:2] for spec in MATERIALS.values() if spec.image == image and spec.sprite}
+    if len(grids) != 1:
+        raise ValueError(f"{image}: expected one sprite grid among its materials, found {sorted(grids)}")
+    return grids.pop()
+
+
+def scrolling_strips() -> dict[str, tuple]:
+    """The arguments of ``strip`` for each scrolling texture (the ticker and the lantern bands)."""
+    out = {"ticker": (STRIPS["ticker"], TICKER_TEXT, (6, 4, 0), (255, 170, 30), "dela", True)}
+    for name, text in BAND_TEXTS.items():
+        out[name] = (STRIPS[name], text, (214, 210, 200), (30, 28, 26), "dela", False)
+    return out
+
+
+def textures() -> dict[str, Image.Image]:
+    out = {"sign-boards": sign_boards(), "sign-blades": sign_blades(), "holo": holo()}
+    out["holo-sponsors"] = sponsor_holos()
+    out["holo-prices"] = price_tags()
+    for name, (bg, fg, texts) in SQUARE_ADS.items():
+        out[name] = _frames(SPRITES[name], sprite_grid(name), _ad_frame(bg, fg, texts))
+    out[GARLAND.name] = holo_garland()
+    for name, (bg, fg, texts) in WIDE_ADS.items():
+        out[name] = _frames(SPRITES[name], sprite_grid(name), _ad_frame(bg, fg, texts))
+    for name, (bg, fg, texts) in RIVER_ADS.items():
+        out[name] = _frames(RIVER_SPRITE, sprite_grid(name), _ad_frame(bg, fg, texts))
+    for name, args in scrolling_strips().items():
+        out[name] = strip(*args)
+    from modeling.asakusa01 import far_ads             # stage 6: the far adverts draw with this module's helpers
+    out |= far_ads.textures()
+    out["incense-smoke"] = incense_smoke()             # stage 7 (D)
+    out["holo-goldfish"] = holo_goldfish()
+    out["offering-plaque"] = offering_plaque()          # #87
+    out["offering-screen"] = offering_screen()
+    return out
+
+
+# --------------------------------------------------------------------------- holo garlands (A4)
+
+# One streamer pattern per column of ``GARLAND`` (a motif and its colour): sakura, N◎VA rings, diamonds (菱) and
+# wave scales (青海波). Symmetric motifs only, no text: the far side of a streamer shows its pattern mirrored.
+GARLAND_STYLES: tuple[tuple[str, RGB], ...] = (("sakura", (255, 120, 210)), ("rings", (70, 230, 255)),
+                                               ("hishi", (255, 186, 60)), ("seigaiha", (190, 140, 255)))
+GARLAND_MOTIFS = 10                                     # motifs down one period of a column
+
+
+def _garland_motif(d: ImageDraw.ImageDraw, kind: str, cx: float, cy: float, s: float, colour: RGB) -> None:
+    """One motif of size ``s`` (pixels across) centred on (cx, cy)."""
+    if kind == "sakura":                               # five round petals and a pale heart
+        for k in range(5):
+            a = math.radians(-90 + 72 * k)
+            px, py = cx + 0.27 * s * math.cos(a), cy + 0.27 * s * math.sin(a)
+            d.ellipse((px - 0.22 * s, py - 0.22 * s, px + 0.22 * s, py + 0.22 * s), fill=colour)
+        d.ellipse((cx - 0.09 * s, cy - 0.09 * s, cx + 0.09 * s, cy + 0.09 * s), fill=(255, 240, 250))
+    elif kind == "rings":                              # ◎: a ring round a dot
+        d.ellipse((cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2), outline=colour, width=max(3, int(s / 10)))
+        d.ellipse((cx - 0.18 * s, cy - 0.18 * s, cx + 0.18 * s, cy + 0.18 * s), fill=colour)
+    elif kind == "hishi":                              # a diamond outline round a solid one
+        d.polygon((cx, cy - s / 2, cx + 0.32 * s, cy, cx, cy + s / 2, cx - 0.32 * s, cy), outline=colour,
+                  width=max(3, int(s / 12)))
+        d.polygon((cx, cy - 0.22 * s, cx + 0.14 * s, cy, cx, cy + 0.22 * s, cx - 0.14 * s, cy), fill=colour)
+    elif kind == "seigaiha":                           # three nested half rings of a wave scale
+        for f in (1.0, 0.68, 0.36):
+            r = s / 2 * f
+            d.arc((cx - r, cy - r, cx + r, cy + r), 180, 360, fill=colour, width=max(3, int(s / 10)))
+    else:
+        raise ValueError(f"unknown garland motif {kind!r}")
+
+
+def garland_column(kind: str, colour: RGB, size: tuple[int, int], repeats: int = 1) -> Image.Image:
+    """A glowing ribbon ``size`` (w, h) whose pattern repeats every ``h`` pixels, drawn ``repeats`` periods tall.
+
+    The motifs are drawn once per period (and over the ends, so those crossing an end come back at the other) on
+    a canvas with a margin above and below, the glow is blurred, then the margin is cut off: the column tiles in
+    V without a seam, glow included."""
+    w, h = size
+    margin = 64
+    canvas = (w, h * repeats + 2 * margin)
+    layer = Image.new("RGB", canvas, (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    edge = 8
+    d.rectangle((edge, 0, w - 1 - edge, canvas[1]), fill=tuple(int(c * 0.2) for c in colour))    # the ribbon's tint
+    for y in range(margin % 8, canvas[1], 8):          # scan lines, every 8 px from the period's start
+        d.line((edge, y, w - 1 - edge, y), fill=tuple(int(c * 0.3) for c in colour))
+    for x in (edge, w - 1 - edge):                     # bright hems along both edges
+        d.line((x, 0, x, canvas[1]), fill=colour, width=3)
+    step = h / GARLAND_MOTIFS
+    for period in range(-1, repeats + 1):
+        for k in range(GARLAND_MOTIFS):
+            cy = margin + period * h + (k + 0.5) * step
+            cx = w / 2 + (w * 0.1 if k % 2 else -w * 0.1)
+            _garland_motif(d, kind, cx, cy, w * (0.58 if k % 2 else 0.46), colour)
+            _garland_motif(d, kind, w / 2 - (cx - w / 2), cy + step / 2, w * 0.18, colour)   # a small one between
+    img = glow(Image.new("RGB", canvas, (0, 0, 0)), layer, 4)
+    return img.crop((0, margin, w, margin + h * repeats))
+
+
+def holo_garland() -> Image.Image:
+    """The streamer texture of the holo garlands: ``GARLAND_STYLES`` in the columns of ``GARLAND`` on black (the
+    UnlitMaterial adds them, so black is clear)."""
+    img = Image.new("RGB", GARLAND.size, (0, 0, 0))
+    for k, (kind, colour) in enumerate(GARLAND_STYLES):
+        left, top, right, bottom = GARLAND.cell_px(k)
+        img.paste(garland_column(kind, colour, (right - left, bottom - top)), (left, top))
+    return img
+
+
+# --------------------------------------------------------------------------- stage 7 (D): incense smoke, holo goldfish
+
+SMOKE = (256, 1024)            # one period of the smoke texture (``props.SMOKE_TILE`` metres across and up)
+
+
+def incense_smoke() -> Image.Image:
+    """Wisps of incense smoke on black (the UnlitMaterial adds them; a Panner2D drifts them up the burner's smoke):
+    pale strands wandering across the column, faint towards its sides. Each strand makes whole waves down the
+    picture and is drawn over a margin above and below before the blur, so the picture repeats in V seamlessly."""
+    w, h = SMOKE
+    margin = 64
+    rng = random.Random("asakusa01:incense-smoke")
+    layer = Image.new("RGB", (w, h + 2 * margin), (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for _ in range(7):
+        x0, amp = rng.uniform(0.25, 0.75) * w, rng.uniform(0.08, 0.22) * w
+        waves, phase = rng.choice((1, 2, 3)), rng.uniform(0.0, math.tau)
+        shade = rng.randint(80, 150)
+        pts = [(x0 + amp * math.sin(math.tau * waves * y / h + phase), y + margin) for y in range(-margin, h + margin + 1, 8)]
+        d.line(pts, fill=(shade, shade, int(shade * 1.08)), width=rng.randint(8, 20))
+    smoke = layer.filter(ImageFilter.GaussianBlur(12)).crop((0, margin, w, margin + h))
+    fade = Image.new("L", (w, h))
+    fade.putdata([int(255 * math.sin(math.pi * (x + 0.5) / w) ** 1.5) for _ in range(h) for x in range(w)])
+    return Image.composite(smoke, Image.new("RGB", (w, h), (0, 0, 0)), fade)
+
+
+GOLDFISH = ((255, 120, 40), (255, 84, 30), (255, 176, 60), (255, 120, 40), (255, 84, 30), (255, 176, 60),
+            (240, 240, 255))   # the holo goldfish circling over the goldfish tub: six goldfish and a white one
+
+
+def holo_goldfish() -> Image.Image:
+    """Holo goldfish (Spec 5.2 電脳金魚すくい) on black, a sprite sheet the UnlitMaterial steps through: in frame k each
+    fish is 1/frames of the way further round its own loop, nose first, so they circle over the tub."""
+    cols, rows = sprite_grid("holo-goldfish")
+    frames = cols * rows
+    rng = random.Random("asakusa01:holo-goldfish")
+    fish = [(rng.uniform(0.12, 0.36), rng.uniform(0.0, math.tau), rng.choice((1, -1)), rng.uniform(0.8, 1.1), colour)
+            for colour in GOLDFISH]
+
+    def draw(frame: Image.Image, k: int) -> None:
+        w, h = frame.size
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for r, a0, turn, size, colour in fish:
+            a = a0 + turn * math.tau * k / frames
+            cx, cy = w / 2 + r * w * math.cos(a), h / 2 + r * h * math.sin(a)
+            hx, hy = -turn * math.sin(a), turn * math.cos(a)            # heading: along the loop
+            s = 0.07 * w * size
+
+            def at(along: float, across: float) -> tuple[float, float]:
+                return cx + hx * along - hy * across, cy + hy * along + hx * across
+
+            body = [at(s * math.cos(t), 0.42 * s * math.sin(t)) for t in (math.tau * i / 16 for i in range(16))]
+            d.polygon(body, fill=colour)
+            d.polygon([at(-0.8 * s, 0.0), at(-1.7 * s, 0.6 * s), at(-1.5 * s, 0.0), at(-1.7 * s, -0.6 * s)], fill=colour)
+        frame.paste(glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 5))
+
+    return _frames((1024, 1024), (cols, rows), draw)
+
+
+# --------------------------------------------------------------------------- #87: the hondo's offering box
+
+GOLD: RGB = (232, 186, 82)
+LACQUER: RGB = (16, 10, 8)
+OFFERING_SCREEN_TEXTS = (("かざして", "お賽銭"), ("TAP TO", "OFFER"))   # one frame each: over and under the hand
+
+
+def offering_plaque() -> Image.Image:
+    """The 賽銭 plaque on the box's front: gold brush letters in a gold double frame on black lacquer."""
+    img = Image.new("RGB", (1024, 320), LACQUER)
+    d = ImageDraw.Draw(img)
+    w, h = img.size
+    d.rectangle((10, 10, w - 11, h - 11), outline=GOLD, width=8)
+    d.rectangle((30, 30, w - 31, h - 31), outline=GOLD, width=3)
+    centred(d, (0, 0, w, h), "賽 銭", fit("賽 銭", "yuji", (int(w * 0.7), int(h * 0.72)), 260), GOLD)
+    return img
+
+
+def _hand(d: ImageDraw.ImageDraw, cx: float, cy: float, s: float, colour: RGB) -> None:
+    """An open hand (palm and five fingers) of height about ``2 s``, centred on (cx, cy), with signal arcs over it."""
+    d.rounded_rectangle((cx - 0.55 * s, cy - 0.15 * s, cx + 0.55 * s, cy + 0.85 * s), radius=0.3 * s, fill=colour)
+    for k, (dx, length) in enumerate(((-0.42, 0.75), (-0.15, 0.95), (0.13, 0.9), (0.4, 0.7))):
+        d.rounded_rectangle((cx + (dx - 0.11) * s, cy - (0.1 + length) * s, cx + (dx + 0.11) * s, cy + 0.1 * s),
+                            radius=0.11 * s, fill=colour)
+    d.polygon([(cx - 0.5 * s, cy + 0.35 * s), (cx - 0.95 * s, cy - 0.1 * s), (cx - 0.8 * s, cy - 0.25 * s),
+               (cx - 0.45 * s, cy + 0.05 * s)], fill=colour)                                     # the thumb
+    for r in (1.25, 1.55):
+        d.arc((cx - r * s, cy - (r + 0.35) * s, cx + r * s, cy + (r - 0.35) * s), 230, 310, fill=colour,
+              width=max(2, int(0.08 * s)))
+
+
+def offering_screen() -> Image.Image:
+    """The payment screen's sprite sheet (``offering_screen`` steps it): a glowing hand between two lines of text on
+    a dark panel, the Japanese frame then the English one."""
+    cols, rows = sprite_grid("offering-screen")
+
+    def draw(frame: Image.Image, k: int) -> None:
+        w, h = frame.size
+        frame.paste((4, 14, 24), (0, 0, w, h))
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        d.rounded_rectangle((8, 8, w - 9, h - 9), radius=18, outline=GLOW["cyan"], width=4)
+        over, under = OFFERING_SCREEN_TEXTS[k]
+        kind = "dela"
+        centred(d, (0, 14, w, int(h * 0.26)), over, fit(over, kind, (int(w * 0.8), int(h * 0.18)), 80), GLOW["cyan"])
+        _hand(d, w / 2, h * 0.53, h * 0.16, GLOW["cyan"])
+        centred(d, (0, int(h * 0.74), w, h - 14), under, fit(under, kind, (int(w * 0.8), int(h * 0.18)), 80),
+                GLOW["amber"])
+        frame.paste(glow(frame.copy(), layer, 5))
+
+    return _frames((512 * cols, 384 * rows), (cols, rows), draw)
+
+
+def write_signs(out_dir: Path = SIGN_DIR) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name, img in textures().items():
+        path = out_dir / f"{name}.png"
+        img.save(path, optimize=False)
+        paths.append(path)
+    return paths
+
+
+if __name__ == "__main__":
+    for p in write_signs():
+        print(p)

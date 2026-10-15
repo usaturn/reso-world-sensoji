@@ -1,0 +1,128 @@
+{
+  "name": "okoshi-display",
+  "blend": "okoshi-display.blend",
+  "object": "okoshi-display",
+  "collection": "Asakusa01MeshyOkoshiDisplayExport",
+  "materials": [
+    "Asakusa01_meshy_okoshi-display"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "ef28da963eb48f5ab2f78acc628cba4017a21213a96215184f0a6c9f5f62e7b3",
+    "bytes": 52448784
+  },
+  "triangles_source": 1484810,
+  "triangles": 4900,
+  "triangle_target": 5000,
+  "welded_vertices": 72438,
+  "decimate": [
+    {
+      "before": 1484810,
+      "ratio": 0.0033,
+      "after": 4900
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 1.0,
+  "yaw_deg": 0.0,
+  "scale_from_source": 0.676529,
+  "dimensions_m": [
+    1.2836,
+    1.2697,
+    0.9994
+  ],
+  "bounds_m": {
+    "min": [
+      -0.6418,
+      -0.6348,
+      0.0001
+    ],
+    "max": [
+      0.6418,
+      0.6349,
+      0.9995
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/okoshi-display-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/okoshi-display-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/okoshi-display-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/okoshi-display-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    }
+  },
+  "emission": {
+    "kept": false,
+    "max_255": 0
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.0257,
+    "max_ray_distance_m": 0.077,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 524,
+      "cover": 0.5895,
+      "stretch": 0.1667,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "prop",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A tiered wooden shop display stand stacked with boxes and wrapped packages of kaminari-okoshi, square Japanese puffed rice crackers, red and gold paper wrapping with labels, small price tag holders. Traditional Japanese souvenir shop goods.",
+    "preview": {
+      "operation": "okoshi-display-preview",
+      "task_id": "01a12778-7d84-71ce-ac69-6fa921e02c94",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "okoshi-display-refine",
+      "task_id": "01a128f3-ca04-72ae-9c13-d2af7b19cd51",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

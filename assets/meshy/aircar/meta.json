@@ -1,0 +1,136 @@
+{
+  "name": "aircar",
+  "blend": "aircar.blend",
+  "object": "aircar",
+  "collection": "Asakusa01MeshyAircarExport",
+  "materials": [
+    "Asakusa01_meshy_aircar"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "e7644a22bb813d688ca23ea9569de62d7b29c8433a385a9cf212cc5c7379937e",
+    "bytes": 14010960
+  },
+  "triangles_source": 298378,
+  "triangles": 14700,
+  "triangle_target": 15000,
+  "welded_vertices": 15377,
+  "decimate": [
+    {
+      "before": 298378,
+      "ratio": 0.049266,
+      "after": 14700
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 1.2,
+  "yaw_deg": 90.0,
+  "scale_from_source": 2.66492,
+  "dimensions_m": [
+    2.3118,
+    5.0598,
+    1.2006
+  ],
+  "bounds_m": {
+    "min": [
+      -1.1559,
+      -2.5301,
+      0.0
+    ],
+    "max": [
+      1.1559,
+      2.5297,
+      1.2006
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/aircar-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/aircar-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/aircar-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/aircar-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "emission": {
+      "file": "textures/aircar-emission.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    }
+  },
+  "emission": {
+    "kept": true,
+    "max_255": 137
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.1012,
+    "max_ray_distance_m": 0.3036,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 68,
+      "cover": 0.6387,
+      "stretch": 0.1586,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "vehicle",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A sleek four-seat flying car, a closed aerodynamic body like a sports car with no wheels at all, hovering, four round vectored-thrust turbine pods mounted at the four corners of the body, a dark tinted canopy on top, glowing blue light strips along the sides, metallic dark grey paint. Clean symmetrical hard-surface sci-fi vehicle.",
+    "preview": {
+      "operation": "aircar-preview-r2",
+      "task_id": "01a128f3-f955-7293-ab96-b441be60d478",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "aircar-refine",
+      "task_id": "01a128fc-15ba-7278-bef1-a16fbba51208",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

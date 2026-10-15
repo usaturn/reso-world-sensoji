@@ -1,0 +1,114 @@
+{
+  "name": "black-car-badge",
+  "blend": "black-car-badge.blend",
+  "object": "black-car-badge",
+  "collection": "Asakusa01MeshyBlackCarBadgeExport",
+  "materials": [
+    "Asakusa01_meshy_black-car-badge"
+  ],
+  "parent_asset": "black-car",
+  "source_glb": {
+    "file": "source.glb",
+    "sha256": "949569fbbdfec47b625ba1b7b8952a0bea0e11b973e5f33e86bb05aac4885477",
+    "bytes": 98551996
+  },
+  "source_faces_on_badge": 601,
+  "source_faces_kept": 597,
+  "triangles": 597,
+  "height_m": 1.5,
+  "yaw_deg": 90.0,
+  "scale_from_source": 2.743369,
+  "dimensions_m": [
+    0.1554,
+    0.0261,
+    0.1509
+  ],
+  "bounds_m": {
+    "min": [
+      -0.0537,
+      -2.612,
+      0.4648
+    ],
+    "max": [
+      0.1017,
+      -2.5859,
+      0.6157
+    ]
+  },
+  "origin": "the car's (bottom centre of the car)",
+  "front": "Blender -Y (glTF +Z)",
+  "badge": {
+    "centre_m": [
+      0.023,
+      -2.6013,
+      0.5403
+    ],
+    "axis": [
+      -0.0,
+      -1.0,
+      0.0
+    ],
+    "crest_diameter_m": 0.1372,
+    "cover": 1.08,
+    "offset_m": 0.0035,
+    "clearance_m": 0.0005,
+    "clearance_min_m": 0.0003,
+    "clearance_rays": 32517,
+    "relief_m": 0.0004,
+    "texture_px_per_m": 3456.1
+  },
+  "colours": {
+    "lacquer_srgb": [
+      14,
+      14,
+      16
+    ],
+    "crest_srgb": [
+      212,
+      172,
+      82
+    ],
+    "lacquer_roughness": 0.2,
+    "crest_roughness": 0.28,
+    "crest_metallic": 1.0
+  },
+  "masks": {
+    "file": "crest-masks.png",
+    "sha256": "46d5f5c9bcdee810984e65f18bd8fd2718053c3f40d2763eb84768a51278500e"
+  },
+  "textures": {
+    "albedo": {
+      "file": "textures/black-car-badge-albedo.png",
+      "size": [
+        512,
+        512
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/black-car-badge-metallic.png",
+      "size": [
+        512,
+        512
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/black-car-badge-roughness.png",
+      "size": [
+        512,
+        512
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/black-car-badge-normal.png",
+      "size": [
+        512,
+        512
+      ],
+      "color_space": "Non-Color"
+    }
+  },
+  "blender": "5.0.1"
+}

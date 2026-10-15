@@ -1,0 +1,12 @@
+--- a/tests/test_nakamise.py
++++ b/tests/test_nakamise.py
+@@ -20,7 +20,8 @@
+     # the buildings behind the shops or the walls by the Hondo.
+     data = build_layout()
+     for a in sector_assemblies(data, "nakamise"):
+-        others = [m for m in data["masses"] if m["id"] not in a.meta["masses"]]
++        # a fitting set into its owner (an LED screen in a shop front) names the owner's mass as ``inside``
++        others = [m for m in data["masses"] if m["id"] not in a.meta["masses"] + a.meta.get("inside", [])]
+         for p in a.parts:
+             lo, hi = g.bounds([p])
+             for m in others:

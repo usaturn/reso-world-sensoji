@@ -1,0 +1,14 @@
+# Local-only repository for parallel work on the asakusa01 sub-issues (no remote; never pushed).
+# Generated or session-bound files stay out: environments, caches, ResoLoop state, bundles and build outputs.
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.resoloop/
+.worktrees/
+content/
+artifacts/*
+!artifacts/asakusa01/
+artifacts/asakusa01/*
+!artifacts/asakusa01/*.md
+!artifacts/asakusa01/stage4b-prototype/

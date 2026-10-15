@@ -1,0 +1,19 @@
+[project]
+name = "asakusa01"
+version = "0.1.0"
+description = "Resonite world asakusa01 built with resoloop and Blender"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.3",
+    "pillow>=12.3.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+meshy = [
+    "open3d==0.20.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

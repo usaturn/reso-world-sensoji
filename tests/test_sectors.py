@@ -1,0 +1,196 @@
+import math
+
+from modeling.asakusa01 import geometry as g
+from modeling.asakusa01.layout import WATER_LIFT, build_layout, ring_height
+from modeling.asakusa01.materials import MATERIALS
+from modeling.asakusa01.sectors import BUILD_TARGETS, SECTORS, resource_report, sector_assemblies
+from tests.test_wa import _paired_edges
+
+
+def _all(data):
+    return {s: sector_assemblies(data, s) for s in BUILD_TARGETS}
+
+
+def test_assemblies_use_known_materials_and_unique_names():
+    data = build_layout()
+    names = []
+    for sector, assemblies in _all(data).items():
+        for a in assemblies:
+            names.append(a.name)
+            assert all(p.material in MATERIALS for p in a.parts), a.name
+    assert len(names) == len(set(names))
+
+
+def test_every_occluder_is_backed_by_geometry():
+    data = build_layout()
+    owners = {}
+    for s in SECTORS:
+        for a in sector_assemblies(data, s):
+            for oid in a.meta.get("occludes", []):
+                owners.setdefault(oid, []).append(a)
+    for o in data["occluders"]:
+        assert o["id"] in owners, o["id"]
+        lo, hi = g.bounds([g.transformed(p, 0.0, a.origin) for a in owners[o["id"]] for p in a.parts])
+        assert all(lo[i] <= o["min"][i] + 0.05 for i in range(3)), o["id"]
+        assert all(hi[i] >= o["max"][i] - 0.05 for i in range(3)), o["id"]
+
+
+def test_ground_ring_and_water_follow_the_ring_height():
+    data = build_layout()
+    parts = {a.name: a.parts[0] for a in sector_assemblies(data, "riverside")}
+    for x, y, z in parts["ground-ring"].vertices:
+        assert abs(y - ring_height(math.hypot(x, z))) < 1e-9
+    for x, y, z in parts["river-water"].vertices:
+        assert abs(y - ring_height(math.hypot(x, z)) - WATER_LIFT) < 1e-9
+    for p in (parts["ground-ring"], parts["river-water"]):
+        assert all(g.face_normal([p.vertices[i] for i in f])[1] > 0 for f in p.faces)
+
+
+BUILDINGS = tuple(s for s in ("gate", "hozomon", "hondo", "precinct") if s in SECTORS)
+
+
+def test_gate_passages_are_clear():
+    # Under a gate only floor slabs and the hanging lanterns may reach into the passage, and the lanterns
+    # hang above head height.
+    data = build_layout()
+    gates = {m["sector"]: m for m in data["masses"] if m["kind"] == "gate" and m["sector"] in SECTORS}
+    for sector, m in gates.items():
+        cx, hw, ground = (m["min"][0] + m["max"][0]) / 2, m["opening"]["half_width"], m["min"][1]
+        for a in sector_assemblies(data, sector):
+            for p in a.parts:
+                lo, hi = g.bounds([p])
+                inside = (lo[0] < cx + hw - 1e-6 and hi[0] > cx - hw + 1e-6
+                          and lo[2] < m["max"][2] - 1e-6 and hi[2] > m["min"][2] + 1e-6)
+                assert not inside or hi[1] <= ground + 0.3 or lo[1] >= ground + 2.6, (a.name, p.name)
+
+
+def test_buildings_keep_clear_of_the_other_sectors():
+    # Eaves overhang their footprints; they must not cut into a neighbour (the Hozomon's skirt roof once
+    # reached into the buildings behind the Nakamise).
+    data = build_layout()
+    for sector in BUILDINGS:
+        others = [m for m in data["masses"] if m["sector"] != sector]
+        for a in sector_assemblies(data, sector):
+            for p in a.parts:
+                lo, hi = g.bounds([p])
+                for m in others:
+                    assert not all(lo[k] < m["max"][k] - 0.02 and m["min"][k] < hi[k] - 0.02 for k in range(3)), \
+                        (a.name, p.name, m["id"])
+
+
+def test_buildings_stay_under_their_layout_height():
+    data = build_layout()
+    masses = {m["id"]: m for m in data["masses"]}
+    for sector in BUILDINGS:
+        for a in sector_assemblies(data, sector):
+            if a.meta["masses"]:
+                top = max(masses[mid]["max"][1] for mid in a.meta["masses"])
+                assert g.bounds(a.parts)[1][1] <= top + 0.05, a.name
+
+
+def test_main_buildings_triangle_budget():
+    # Spec 6.7: 600-800k triangles in all; stage 2a gives the four main buildings at most 100k.
+    data = build_layout()
+    assert sum(resource_report(sector_assemblies(data, s), s)["triangles"] for s in BUILDINGS) <= 100_000
+
+
+def test_backdrop_triangle_budget():
+    data = build_layout()
+    report = resource_report(sector_assemblies(data, "backdrop"), "backdrop")
+    assert report["triangles"] <= 50_000
+    assert report["triangles_per_object"]["backdrop-skytree"] <= 15_000
+
+
+def _area(m, f):
+    """Area of a polygon face (fan of triangles from its first corner)."""
+    p0 = m.vertices[f[0]]
+    total = [0.0, 0.0, 0.0]
+    for k in range(1, len(f) - 1):
+        c = g.cross(g.sub(m.vertices[f[k]], p0), g.sub(m.vertices[f[k + 1]], p0))
+        total = [total[i] + c[i] for i in range(3)]
+    return math.sqrt(sum(t * t for t in total)) / 2
+
+
+def test_closed_shapes_are_outward():
+    data = build_layout()
+    for s in ("backdrop", *BUILDINGS, "nakamise", "overhead", "fair"):
+        for a in sector_assemblies(data, s):
+            for p in a.parts:
+                assert g.signed_volume(p) > 0, p.name
+                assert _paired_edges(p), p.name
+                assert min(_area(p, f) for f in p.faces) > 1e-9, p.name       # final review M-3
+
+
+def _surface_height(m, x, z):
+    """Height of a single-sided sheet at (x, z) from its triangles (barycentric), or None outside it."""
+    for f in m.faces:
+        for k in range(1, len(f) - 1):
+            a, b, c = m.vertices[f[0]], m.vertices[f[k]], m.vertices[f[k + 1]]
+            det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
+            if abs(det) < 1e-12:
+                continue
+            l1 = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det
+            l2 = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det
+            l3 = 1 - l1 - l2
+            if min(l1, l2, l3) >= -1e-9:
+                return l1 * a[1] + l2 * b[1] + l3 * c[1]
+    return None
+
+
+def test_water_stays_above_the_ground_ring_over_the_river():
+    data = build_layout()
+    parts = {a.name: a.parts[0] for a in sector_assemblies(data, "riverside")}
+    low = []
+    for x in range(-300, 301, 25):
+        for z in range(-150, -14, 5):
+            w = _surface_height(parts["river-water"], x, z)
+            g = _surface_height(parts["ground-ring"], x, z)
+            if w is not None and g is not None and w - g < 0.05:
+                low.append((x, z, round(w - g, 3)))
+    assert low == []
+
+
+def test_every_layout_mass_is_built_exactly_once():
+    data = build_layout()
+    built = [mid for s in SECTORS for a in sector_assemblies(data, s) for mid in a.meta.get("masses", [])]
+    assert sorted(built) == sorted(m["id"] for m in data["masses"])
+
+
+def test_blockout_leaves_out_the_masses_of_a_built_sector(monkeypatch):
+    from modeling.asakusa01 import sectors
+    data = build_layout()
+
+    def placeholders():
+        return {mid for a in sector_assemblies(data, "blockout") for mid in a.meta["masses"]}
+
+    monkeypatch.setattr(sectors, "SECTORS", tuple(s for s in sectors.SECTORS if s != "hozomon"))
+    assert "gate-hozomon" in placeholders()
+    monkeypatch.setattr(sectors, "SECTORS", (*sectors.SECTORS, "hozomon"))
+    assert "gate-hozomon" not in placeholders()
+
+
+def test_main_buildings_keep_their_distance():
+    # Eaves of neighbouring buildings must not crowd each other: the Hozomon's skirt roof once nearly
+    # touched the pagoda's lowest roof. Every pair of parts from different buildings stays 1 m apart in plan.
+    data = build_layout()
+    boxes = {s: [g.bounds([p]) for a in sector_assemblies(data, s) for p in a.parts] for s in BUILDINGS}
+    for i, s in enumerate(BUILDINGS):
+        for t in BUILDINGS[i + 1:]:
+            for lo, hi in boxes[s]:
+                for lo2, hi2 in boxes[t]:
+                    assert not (lo[0] < hi2[0] + 1.0 and lo2[0] < hi[0] + 1.0 and
+                                lo[2] < hi2[2] + 1.0 and lo2[2] < hi[2] + 1.0), (s, t)
+
+
+def test_built_objects_never_take_a_placeholder_name(monkeypatch):
+    # Final review I-2: slot keys come from object names, so a real object named like the placeholder it
+    # replaces would move the placeholder's slot into its own sector instead of letting --prune delete it.
+    from modeling.asakusa01 import sectors
+    data = build_layout()
+    for s in SECTORS:
+        if s == "blockout":
+            continue
+        monkeypatch.setattr(sectors, "SECTORS", tuple(x for x in SECTORS if x != s))
+        placeholders = {a.name for a in sector_assemblies(data, "blockout")}
+        monkeypatch.undo()
+        assert not placeholders & {a.name for a in sector_assemblies(data, s)}, s

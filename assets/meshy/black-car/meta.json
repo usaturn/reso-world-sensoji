@@ -1,0 +1,475 @@
+{
+  "name": "black-car",
+  "blend": "black-car.blend",
+  "object": "black-car",
+  "collection": "Asakusa01MeshyBlackCarExport",
+  "materials": [
+    "Asakusa01_meshy_black-car"
+  ],
+  "source_glb": {
+    "file": "source.glb",
+    "sha256": "949569fbbdfec47b625ba1b7b8952a0bea0e11b973e5f33e86bb05aac4885477",
+    "bytes": 98551996
+  },
+  "triangles_source": 1994618,
+  "triangles": 38220,
+  "triangle_target": 39000,
+  "welded_vertices": 76612,
+  "decimate": [
+    {
+      "before": 1994618,
+      "ratio": 0.019162,
+      "after": 38220
+    }
+  ],
+  "voxel_remesh": null,
+  "height_m": 1.5,
+  "yaw_deg": 90.0,
+  "scale_from_source": 2.743369,
+  "plan_scale": 1.0,
+  "dimensions_m": [
+    2.4636,
+    5.2174,
+    1.5034
+  ],
+  "bounds_m": {
+    "min": [
+      -1.2305,
+      -2.6109,
+      -0.0011
+    ],
+    "max": [
+      1.2331,
+      2.6064,
+      1.5023
+    ]
+  },
+  "origin": "bottom centre",
+  "outline": {
+    "bands": 50,
+    "xy_m": [
+      [
+        -0.179,
+        0.193,
+        -2.475,
+        2.38
+      ],
+      [
+        -0.271,
+        0.276,
+        -2.542,
+        2.465
+      ],
+      [
+        -0.788,
+        0.281,
+        -2.573,
+        2.481
+      ],
+      [
+        -0.955,
+        0.952,
+        -2.608,
+        2.514
+      ],
+      [
+        -1.048,
+        1.042,
+        -2.604,
+        2.531
+      ],
+      [
+        -1.101,
+        1.103,
+        -2.567,
+        2.516
+      ],
+      [
+        -1.154,
+        1.141,
+        -2.577,
+        2.513
+      ],
+      [
+        -1.157,
+        1.157,
+        -2.529,
+        2.514
+      ],
+      [
+        -1.17,
+        1.17,
+        -2.54,
+        2.52
+      ],
+      [
+        -1.178,
+        1.18,
+        -2.549,
+        2.515
+      ],
+      [
+        -1.158,
+        1.157,
+        -2.611,
+        2.483
+      ],
+      [
+        -1.227,
+        1.227,
+        -2.581,
+        2.5
+      ],
+      [
+        -1.221,
+        1.224,
+        -2.577,
+        2.562
+      ],
+      [
+        -1.231,
+        1.233,
+        -2.585,
+        2.57
+      ],
+      [
+        -1.164,
+        1.16,
+        -2.59,
+        2.557
+      ],
+      [
+        -1.171,
+        1.177,
+        -2.598,
+        2.571
+      ],
+      [
+        -1.2,
+        1.199,
+        -2.585,
+        2.606
+      ],
+      [
+        -1.182,
+        1.184,
+        -2.598,
+        2.606
+      ],
+      [
+        -1.151,
+        1.148,
+        -2.611,
+        2.6
+      ],
+      [
+        -1.158,
+        1.156,
+        -2.591,
+        2.591
+      ],
+      [
+        -1.15,
+        1.147,
+        -2.602,
+        2.598
+      ],
+      [
+        -1.134,
+        1.138,
+        -2.585,
+        2.503
+      ],
+      [
+        -1.131,
+        1.13,
+        -2.575,
+        2.5
+      ],
+      [
+        -1.069,
+        1.07,
+        -2.492,
+        2.487
+      ],
+      [
+        -1.06,
+        1.06,
+        -2.455,
+        2.501
+      ],
+      [
+        -1.047,
+        1.035,
+        -2.348,
+        2.543
+      ],
+      [
+        -1.032,
+        1.031,
+        -2.316,
+        2.534
+      ],
+      [
+        -1.003,
+        1.021,
+        -2.22,
+        2.529
+      ],
+      [
+        -1.014,
+        1.013,
+        -2.183,
+        2.526
+      ],
+      [
+        -1.005,
+        1.01,
+        -2.098,
+        2.52
+      ],
+      [
+        -1.004,
+        1.005,
+        -1.958,
+        2.549
+      ],
+      [
+        -0.99,
+        0.993,
+        -1.901,
+        2.549
+      ],
+      [
+        -1.134,
+        1.124,
+        -1.617,
+        2.526
+      ],
+      [
+        -1.12,
+        1.139,
+        -1.423,
+        2.528
+      ],
+      [
+        -1.154,
+        1.155,
+        -1.107,
+        2.432
+      ],
+      [
+        -1.151,
+        1.15,
+        -1.112,
+        2.187
+      ],
+      [
+        -1.085,
+        1.089,
+        -1.089,
+        2.129
+      ],
+      [
+        -0.968,
+        1.017,
+        -0.933,
+        2.206
+      ],
+      [
+        -0.787,
+        0.795,
+        -0.927,
+        2.073
+      ],
+      [
+        -0.776,
+        0.779,
+        -0.898,
+        2.045
+      ],
+      [
+        -0.761,
+        0.757,
+        -0.771,
+        1.898
+      ],
+      [
+        -0.736,
+        0.735,
+        -0.798,
+        1.817
+      ],
+      [
+        -0.74,
+        0.722,
+        -0.694,
+        1.72
+      ],
+      [
+        -0.712,
+        0.712,
+        -0.597,
+        1.731
+      ],
+      [
+        -0.69,
+        0.697,
+        -0.578,
+        1.705
+      ],
+      [
+        -0.677,
+        0.682,
+        -0.456,
+        1.487
+      ],
+      [
+        -0.669,
+        0.664,
+        -0.415,
+        1.466
+      ],
+      [
+        -0.648,
+        0.647,
+        -0.292,
+        1.304
+      ],
+      [
+        -0.619,
+        0.605,
+        -0.252,
+        1.104
+      ],
+      [
+        -0.588,
+        0.593,
+        -0.041,
+        0.994
+      ]
+    ]
+  },
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/black-car-albedo.jpg",
+      "size": [
+        4096,
+        4096
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/black-car-metallic.png",
+      "size": [
+        4096,
+        4096
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/black-car-roughness.png",
+      "size": [
+        4096,
+        4096
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/black-car-normal.png",
+      "size": [
+        4096,
+        4096
+      ],
+      "color_space": "Non-Color"
+    },
+    "emission": {
+      "file": "textures/black-car-emission.png",
+      "size": [
+        4096,
+        4096
+      ],
+      "color_space": "sRGB"
+    }
+  },
+  "emission": {
+    "kept": true,
+    "max_255": 255
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.1043,
+    "max_ray_distance_m": 0.313,
+    "margin_px": 32,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 760,
+      "cover": 0.6062,
+      "stretch": 0.1666,
+      "gutter_px": 8
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "source.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "vehicle",
+  "meshy": {
+    "route": "Meshy web app, image-to-3d (2026-10-12), downloaded by the user as GLB. Not through the meshy-resoloop wrapper",
+    "source_file": "Meshy_AI_Cyberpunk_Air_Car_1012082345_image-to-3d-texture.glb",
+    "source_sha256": "492f074be5e046c8a8387f659131c0fc9623dade1837e3a47728ea2fae891cc2",
+    "credits": "none spent by the agent (the user's web-app work)",
+    "workspace": "worlds/asakusa01-meshy/webapp/black-car-v3/ (model.glb, kawato_gold.png, crest-masks.png, crest-uv.png, source.glb)"
+  },
+  "edits": {
+    "tool": "assets/meshy/tools/source_edit.py (input of finish.py: source.glb)",
+    "crest": {
+      "picture": "kawato_gold.png (its opaque shape)",
+      "srgb": [
+        212,
+        172,
+        82
+      ],
+      "metallic": 1.0,
+      "roughness": 0.28
+    },
+    "lacquer": {
+      "srgb": [
+        14,
+        14,
+        16
+      ],
+      "metallic": 0.0,
+      "roughness": 0.2
+    },
+    "badge_disc": {
+      "centre_source": [
+        -0.9494,
+        -0.008,
+        -0.0727
+      ],
+      "axis_source": [
+        -1,
+        0,
+        0
+      ],
+      "diameter_source": 0.05
+    },
+    "glow": {
+      "value": 0.55,
+      "saturation": 0.45
+    },
+    "roughness_floor": 0.25
+  },
+  "badge_part": "black-car-badge (badge.py): the crest sharp on its own part; props-black-car-badge hangs on props-black-car",
+  "issue": "create-reso-world #94"
+}

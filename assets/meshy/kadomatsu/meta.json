@@ -1,0 +1,132 @@
+{
+  "name": "kadomatsu",
+  "blend": "kadomatsu.blend",
+  "object": "kadomatsu",
+  "collection": "Asakusa01MeshyKadomatsuExport",
+  "materials": [
+    "Asakusa01_meshy_kadomatsu"
+  ],
+  "source_glb": {
+    "file": "model.glb",
+    "sha256": "c13b8188bf63cbfcf1a31ce8cf5a17a68a4ec4354360ccdf3eb9b9417021e5b5",
+    "bytes": 31882040
+  },
+  "triangles_source": 744450,
+  "triangles": 4900,
+  "triangle_target": 5000,
+  "welded_vertices": 57218,
+  "decimate": [
+    {
+      "before": 40448,
+      "ratio": 0.121143,
+      "after": 4900
+    }
+  ],
+  "voxel_remesh": {
+    "voxel_size_m": 0.0128,
+    "before": 744450,
+    "after": 40448
+  },
+  "height_m": 1.6,
+  "yaw_deg": 0.0,
+  "scale_from_source": 0.842944,
+  "dimensions_m": [
+    0.7332,
+    0.5914,
+    1.5852
+  ],
+  "bounds_m": {
+    "min": [
+      -0.3492,
+      -0.2965,
+      0.0033
+    ],
+    "max": [
+      0.3841,
+      0.2949,
+      1.5886
+    ]
+  },
+  "origin": "bottom centre",
+  "front": "Blender -Y (glTF +Z)",
+  "textures": {
+    "albedo": {
+      "file": "textures/kadomatsu-albedo.jpg",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "sRGB"
+    },
+    "metallic": {
+      "file": "textures/kadomatsu-metallic.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "roughness": {
+      "file": "textures/kadomatsu-roughness.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    },
+    "normal": {
+      "file": "textures/kadomatsu-normal.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "color_space": "Non-Color"
+    }
+  },
+  "emission": {
+    "kept": false,
+    "max_255": 9
+  },
+  "bake": {
+    "method": "Cycles selected-to-active",
+    "samples": 16,
+    "cage_extrusion_m": 0.0317,
+    "max_ray_distance_m": 0.0951,
+    "margin_px": 16,
+    "uv": {
+      "method": "open3d 0.20.0 UVAtlas",
+      "charts": 213,
+      "cover": 0.7008,
+      "stretch": 0.1662,
+      "gutter_px": 4
+    }
+  },
+  "normal_uv_map_reset": [
+    "Material_0"
+  ],
+  "material_culling_source": [
+    {
+      "name": "model.glb",
+      "doubleSided": true
+    }
+  ],
+  "wrapper_meshy_blender_sha256": "3e7f4a1f06d98a2c6016a2b184000a9c2af32846291ffed84955f8b33ad406f8",
+  "blender": "5.0.1",
+  "category": "prop",
+  "meshy": {
+    "model": "meshy-6",
+    "prompt": "A traditional Japanese kadomatsu: three thick green bamboo stalks cut at a sharp diagonal at the top, of three different heights, standing together in a round woven straw basket base, surrounded by pine branches and small plum blossom sprigs, bound with straw rope in the middle, a thin glowing LED strip wound around the straw rope.",
+    "preview": {
+      "operation": "kadomatsu-preview-r2",
+      "task_id": "01a128f4-1655-71cf-a6c2-a4cdbf5e13f0",
+      "credits": 20
+    },
+    "refine": {
+      "operation": "kadomatsu-refine",
+      "task_id": "01a128fc-2abd-7399-a338-7f8201607136",
+      "credits": 10,
+      "texture_resolution": "2k",
+      "pbr": true
+    }
+  }
+}

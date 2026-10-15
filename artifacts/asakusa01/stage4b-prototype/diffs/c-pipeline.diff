@@ -1,0 +1,68 @@
+--- a/modeling/asakusa01/pipeline.py
++++ b/modeling/asakusa01/pipeline.py
+@@ -46,6 +46,7 @@
+ MATERIAL_KEY = re.compile(r"mat_material_Asakusa01_(.+)_[0-9a-f]{8}$")
+ PBS_METALLIC = "FrooxEngine.PBS_Metallic"
+ VC_METALLIC = "FrooxEngine.PBS_VertexColorMetallic"
++UNLIT = "FrooxEngine.UnlitMaterial"
+ RANGE_EYE_HEIGHT = 300.0           # above the site and the ring buildings, so all four markers are in view
+ RANGE_LOOK_DOWN_DEG = 8.0
+ 
+@@ -168,6 +169,49 @@
+     return doc
+ 
+ 
++def unlit_materials(doc: dict[str, Any]) -> None:
++    """Stage 4b signs: exported PBS materials whose spec has ``unlit`` become UnlitMaterial (bright in daylight)
++    under a new ``ul_`` key (a type change needs a new key, stage 2b), keeping the sign texture. A ``sprite``
++    material gets an atlas, an animator and a clock on its provider slot; a ``scroll`` material a Panner2D.
++    The animated members (TextureScale, TextureOffset) are left undeclared, so apply never fights the drivers."""
++    renames: dict[str, str] = {}
++    for node in _walk(doc):
++        extra: list[dict[str, Any]] = []
++        for component in node.get("components", []):
++            match = MATERIAL_KEY.search(str(component.get("key", "")))
++            if component.get("type") != PBS_METALLIC or not match:
++                continue
++            spec = MATERIALS.get(match.group(1))
++            if spec is None or spec.unlit is None:
++                continue
++            new = renames[component["key"]] = f"ul_{component['key']}"
++            fields: dict[str, Any] = {"Texture": component.get("fields", {}).get("AlbedoTexture"),
++                                      "TintColor": [1.0, 1.0, 1.0, 1.0], "BlendMode": spec.unlit, "Sidedness": "Front"}
++            if spec.unlit != "Opaque":
++                fields["ZWrite"] = "Off"
++            component.update(key=new, type=UNLIT, fields=fields)
++            if spec.sprite:
++                cols, rows, frames, seconds = spec.sprite
++                extra += [
++                    {"key": f"{new}-atlas", "type": "FrooxEngine.AtlasInfo",
++                     "fields": {"GridSize": [cols, rows], "GridFrames": frames}},
++                    {"key": f"{new}-animator", "type": "FrooxEngine.UVAtlasAnimator",
++                     "fields": {"AtlasInfo": f"$component:{new}-atlas", "ScaleField": f"$member:{new}.TextureScale",
++                                "OffsetField": f"$member:{new}.TextureOffset"}},
++                    {"key": f"{new}-clock", "type": "FrooxEngine.TimeIntDriver",
++                     "fields": {"Scale": 1.0 / seconds, "Repeat": frames, "PingPong": False,
++                                "Target": f"$member:{new}-animator.Frame"}}]
++            if spec.scroll:
++                extra.append({"key": f"{new}-panner", "type": "FrooxEngine.Panner2D",
++                              "fields": {"_target": f"$member:{new}.TextureOffset", "_speed": list(spec.scroll),
++                                         "_repeat": [1.0, 1.0]}})
++        node.setdefault("components", []).extend(extra)
++    if renames:
++        for node in _walk(doc):
++            for component in node.get("components", []):
++                component["fields"] = _rewrite_references(component.get("fields", {}), {}, renames)
++
++
+ def attach_lights(children: list[dict[str, Any]], specs: list[dict[str, Any]]) -> None:
+     """Put one ``FrooxEngine.Light`` slot per spec under the slot named by its owner (Spec 6.2)."""
+     owners: dict[str, dict[str, Any]] = {}
+@@ -200,6 +244,7 @@
+         "assets": assets, "components": [], "children": children, "cameras": _cameras(layout["cameras"]),
+     }
+     vertex_colour_materials(doc)
++    unlit_materials(doc)
+     tests = [{"name": "root-exists", "assertions": [{"target": "$slot:root", "exists": True}]},
+              {"name": "colliders-exist", "assertions": [{"target": "$slot:colliders", "exists": True}]}]
+     tests += [{"name": f"sector-{s}-exists", "assertions": [{"target": f"$slot:sector-{s}", "exists": True}]}

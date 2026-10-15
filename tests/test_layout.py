@@ -1,0 +1,191 @@
+import copy
+import json
+from collections import deque
+
+from modeling.asakusa01.layout import (FAR_FRACTION, GROUND_TOP, PROMENADE_END_X, PROMENADE_TOP, SITE_Z0, SITE_Z1,
+                                       STEP_RISE, build_layout, place_far, ring_height, sightline_failures,
+                                       validate_layout)
+
+
+def test_layout_is_deterministic_and_valid():
+    a, b = build_layout(), build_layout()
+    assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    assert validate_layout(a) == []
+
+
+def test_validate_catches_overlap_narrow_street_and_backdrop_in_river():
+    data = build_layout()
+    broken = copy.deepcopy(data)
+    row = next(m for m in broken["masses"] if m["id"] == "shops-e1")
+    row["min"][0] = 2.0                                   # street 5.5 m wide
+    northbank = next(item for item in broken["backdrop"] if item["id"] == "northbank")
+    river_box = northbank["boxes"][0]                      # a north-bank block moved into the river
+    river_box["min"][2], river_box["max"][2] = -100.0, -80.0
+    broken["masses"].append(dict(next(m for m in broken["masses"] if m["id"] == "pagoda"), id="pagoda-copy"))
+    issues = validate_layout(broken)
+    assert any("street narrower" in i for i in issues)
+    assert any("stands in the river" in i for i in issues)
+    assert any("pagoda-copy overlaps pagoda" in i or "pagoda overlaps pagoda-copy" in i for i in issues)
+
+
+def test_place_far_keeps_bearing_and_angular_size_when_view_distance_is_short():
+    full = place_far(22.0, 1400.0, 1268.0, None)
+    assert full["distance"] == 1400.0 and full["height"] == 1268.0
+    near = place_far(22.0, 1400.0, 1268.0, 1000.0)
+    assert near["distance"] == FAR_FRACTION * 1000.0
+    assert abs(near["height"] / near["distance"] - 1268.0 / 1400.0) < 1e-3
+    assert abs(near["position"][0] / near["position"][2] - full["position"][0] / full["position"][2]) < 1e-3
+
+
+def test_ground_ring_rises_far_out():
+    assert ring_height(100.0) == ring_height(0.0)
+    assert ring_height(2500.0) > ring_height(1000.0) > ring_height(200.0)
+
+
+def test_every_sightline_is_closed():
+    assert sightline_failures(build_layout()) == []
+
+
+def test_sightline_check_detects_an_open_side():
+    data = build_layout()
+    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("bridge-", "outer-e"))]
+    assert sightline_failures(data)
+
+
+def test_levee_steps_rise_one_step_at_a_time_from_the_street():
+    data = build_layout()
+    treads = sorted(data["levee"]["treads"], key=lambda t: t["max"][1])
+    fronts = [t["max"][2] for t in treads]          # street side of each tread (north = +Z)
+    assert fronts == sorted(fronts, reverse=True) and len(set(fronts)) == len(fronts)
+    tops = [GROUND_TOP] + [t["max"][1] for t in treads] + [PROMENADE_TOP]
+    assert all(abs((b - a) - STEP_RISE) < 1e-9 for a, b in zip(tops, tops[1:]))
+    ground = next(c for c in data["colliders"] if c["id"] == "col-site-ground")
+    assert abs(ground["center"][1] + ground["size"][1] / 2 - GROUND_TOP) < 1e-9
+
+
+WALKABLE = ("col-site-ground", "col-promenade", "col-levee-step-", "col-hondo-step-", "col-hondo-porch")
+
+
+def _reachable_outside(data, cell=0.25, radius=0.25, bounds=(-60.0, 60.0, -20.0, 160.0)):
+    """Flood fill from the spawn over collider footprints; return the reached cells outside the site."""
+    x0, x1, z0, z1 = bounds
+    nx, nz = int((x1 - x0) / cell), int((z1 - z0) / cell)
+    blocked = bytearray(nx * nz)
+    for c in data["colliders"]:
+        if c["id"].startswith(WALKABLE):
+            continue
+        (cx, _, cz), (sx, _, sz) = c["center"], c["size"]
+        i0, i1 = max(0, int((cx - sx / 2 - radius - x0) / cell)), min(nx - 1, int((cx + sx / 2 + radius - x0) / cell))
+        j0, j1 = max(0, int((cz - sz / 2 - radius - z0) / cell)), min(nz - 1, int((cz + sz / 2 + radius - z0) / cell))
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                blocked[i * nz + j] = 1
+    start = (int(-x0 / cell), int(-z0 / cell))
+    seen = bytearray(nx * nz)
+    seen[start[0] * nz + start[1]] = 1
+    queue, outside = deque([start]), []
+    while queue:
+        i, j = queue.popleft()
+        x, z = x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell
+        if abs(x) > PROMENADE_END_X + 1.0 or z < SITE_Z0 or z > SITE_Z1:
+            outside.append((x, z))
+            continue
+        for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            if 0 <= a < nx and 0 <= b < nz and not seen[a * nz + b] and not blocked[a * nz + b]:
+                seen[a * nz + b] = 1
+                queue.append((a, b))
+    return outside
+
+
+def test_visitors_cannot_walk_out_of_the_site():
+    assert _reachable_outside(build_layout()) == []
+
+
+def test_each_placement_group_draws_from_its_own_stream(monkeypatch):
+    # Stage-1 review I-3: one shared stream meant that touching the site re-rolled the whole backdrop.
+    from modeling.asakusa01 import layout
+    base = build_layout()
+    real = layout.stream
+
+    def greedy(name):
+        rng = real(name)
+        if name == "back-w":
+            rng.random()                       # the west back buildings now draw one extra number
+        return rng
+
+    monkeypatch.setattr(layout, "stream", greedy)
+    moved = build_layout()
+    assert moved["backdrop"] == base["backdrop"]
+    assert [m for m in moved["masses"] if not m["id"].startswith("back-w")] == \
+        [m for m in base["masses"] if not m["id"].startswith("back-w")]
+    assert [m for m in moved["masses"] if m["id"].startswith("back-w")] != \
+        [m for m in base["masses"] if m["id"].startswith("back-w")]
+
+
+def test_tokyo_tower_shows_through_the_corridor():
+    # V7 (Spec 4.2): above the low buildings of the corridor, nothing stands between the west end of
+    # the promenade and the tower.
+    import math
+    from modeling.asakusa01.layout import CORRIDOR_CLEAR_DEG, EYE, TOWER_VIEW, bearing_from, ray_hit_distance
+    data = build_layout()
+    tower = next(item for item in data["backdrop"] if item["id"] == "tokyo-tower")
+    eye = (TOWER_VIEW[0], PROMENADE_TOP + EYE, TOWER_VIEW[1])
+    tx, _, tz = tower["position"]
+    reach = math.hypot(tx - eye[0], tz - eye[2]) - 40.0
+    centre = bearing_from(TOWER_VIEW, tx, tz)
+    others = [o for o in data["occluders"] if o["id"] != "tokyo-tower-legs"]
+    for off in (-1.0, 0.0, 1.0):
+        for el in (CORRIDOR_CLEAR_DEG + 0.5, 6.0, 8.0):
+            a, e = math.radians(centre + off), math.radians(el)
+            d = (math.cos(e) * math.sin(a), math.sin(e), math.cos(e) * math.cos(a))
+            hits = [t for o in others if (t := ray_hit_distance(eye, d, o["min"], o["max"])) is not None]
+            assert not hits or min(hits) > reach, (off, el, min(hits))
+
+
+def test_gate_opening_follows_the_gate_centre():
+    # The passage is measured from the gate's own centre, not from x = 0 (stage-1 hand-over).
+    import pytest
+    from modeling.asakusa01 import layout
+    data = build_layout()
+    gate = next(m for m in data["masses"] if m["id"] == "gate-hozomon")
+    gate["min"][0] += 3.0
+    gate["max"][0] += 3.0
+    hw = gate["opening"]["half_width"]
+    cols = {c["id"]: c for c in layout._colliders(data["masses"], data["levee"])}
+    west, east = cols["col-gate-hozomon-w"], cols["col-gate-hozomon-e"]
+    assert west["center"][0] + west["size"][0] / 2 == pytest.approx(3.0 - hw)
+    assert east["center"][0] - east["size"][0] / 2 == pytest.approx(3.0 + hw)
+    data["viewpoints"].append([3.0 + hw - 0.5, GROUND_TOP + 1.6, 99.0])     # inside the moved passage
+    data["viewpoints"].append([3.0 - hw - 0.5, GROUND_TOP + 1.6, 99.0])     # inside the west pier
+    issues = validate_layout(data)
+    assert not any(f"[{3.0 + hw - 0.5}," in i for i in issues)
+    assert any(f"[{3.0 - hw - 0.5}," in i and "gate-hozomon" in i for i in issues)
+
+
+def test_validate_catches_overlapping_far_boxes_and_boxes_on_the_park():
+    data = build_layout()
+    ring = next(item for item in data["backdrop"] if item["id"] == "ring-a")["boxes"]
+    ring[1]["min"], ring[1]["max"] = list(ring[0]["min"]), list(ring[0]["max"])    # stacked on its neighbour
+    park = next(item for item in data["backdrop"] if item["id"] == "park")
+    lost = next(item for item in data["backdrop"] if item["id"] == "northbank")["boxes"][0]
+    cx, _, cz = park["center"]
+    lost["min"][0], lost["max"][0], lost["min"][2], lost["max"][2] = cx - 5.0, cx + 5.0, cz - 5.0, cz + 5.0
+    issues = validate_layout(data)
+    assert any("overlaps" in i and ring[0]["id"] in i and ring[1]["id"] in i for i in issues)
+    assert f"{lost['id']} stands on the park" in issues
+
+
+def test_settle_cuts_a_later_far_box_back_or_leaves_it_out():
+    # Stage 6: a later box is cut back to the face of an earlier one along the smaller overlap; one that would
+    # keep less than half of itself, or stands on the park, is left out. Earlier groups are never touched.
+    from modeling.asakusa01.layout import FAR_PRIORITY, _box, _settle
+    groups = {name: [] for name in FAR_PRIORITY}
+    first = _box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)
+    groups["ring-a"] = [first]
+    groups["ring-b"] = [_box("cut", "building", 30.0, 70.0, 5.0, 35.0, 0.0, 50.0),
+                        _box("inside", "building", 5.0, 35.0, 5.0, 35.0, 0.0, 50.0)]
+    groups["slum"] = [_box("park", "building", 500.0, 520.0, 500.0, 520.0, 0.0, 20.0)]
+    _settle(groups, (510.0, 510.0, 20.0))
+    assert groups["ring-a"] == [_box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)]
+    assert groups["ring-b"] == [_box("cut", "building", 40.0, 70.0, 5.0, 35.0, 0.0, 50.0)]
+    assert groups["slum"] == []

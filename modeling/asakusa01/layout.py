@@ -462,15 +462,18 @@ def _card_kinds(layer: int, only: tuple[str, ...] | None = None) -> tuple[list[s
     return names, [CARD_WEIGHTS.get(layer, {}).get(k, 1.0) for k in names]
 
 
+def _aspect(kind: str) -> float:
+    """Width over height of the plant's content box in its slot (``mayoiga.content``, slot pixels)."""
+    x0, y0, x1, y1 = mayoiga.content(kind)
+    sw, sh = mayoiga.HERO_SLOT if mayoiga.KINDS[kind].slot == "hero" else (mayoiga.ATLAS_SIZE, mayoiga.STRIP_HEIGHT)
+    return (x1 - x0) * sw / ((y1 - y0) * sh)
+
+
 def _card_size(rng: random.Random, kind: str) -> tuple[float, float]:
     """Width and height (m) of the plant's content box: one side drawn from the catalogue (Spec 12.6), the other from
     the content's aspect in its slot."""
-    k = mayoiga.KINDS[kind]
-    x0, y0, x1, y1 = mayoiga.content(kind)
-    sw, sh = mayoiga.HERO_SLOT if k.slot == "hero" else (mayoiga.ATLAS_SIZE, mayoiga.STRIP_HEIGHT)
-    aspect = (x1 - x0) * sw / ((y1 - y0) * sh)
-    side, lo, hi = k.size
-    s = rng.uniform(lo, hi)
+    side, lo, hi = mayoiga.KINDS[kind].size
+    s, aspect = rng.uniform(lo, hi), _aspect(kind)
     return (round(s, 3), round(s / aspect, 3)) if side == "width" else (round(s * aspect, 3), round(s, 3))
 
 
@@ -478,11 +481,8 @@ def _max_half(layer: int, only: tuple[str, ...] | None = None) -> float:
     """Half the widest card a layer can draw: rows start and end this far in, so no card is moved along X."""
     out = 0.0
     for kind in _card_kinds(layer, only)[0]:
-        k = mayoiga.KINDS[kind]
-        x0, y0, x1, y1 = mayoiga.content(kind)
-        sw, sh = mayoiga.HERO_SLOT if k.slot == "hero" else (mayoiga.ATLAS_SIZE, mayoiga.STRIP_HEIGHT)
-        aspect = (x1 - x0) * sw / ((y1 - y0) * sh)
-        out = max(out, k.size[2] / 2 if k.size[0] == "width" else k.size[2] * aspect / 2)
+        side, _, hi = mayoiga.KINDS[kind].size
+        out = max(out, hi / 2 if side == "width" else hi * _aspect(kind) / 2)
     return out
 
 
@@ -518,23 +518,25 @@ def _angle(x: float, z: float) -> float:
 
 def _forest() -> dict[str, Any]:
     """The Mayoigamori cards (Spec 12.3 マヨイガモリ, 12.6; 決めたこと 10, Rulings 2 and 8), all drawn from the stream
-    ``forest``. Layers 1 (with the ground flowers on the bank) and 2 are rows along X whose neighbours differ in kind;
-    layer 3 spreads seven treeline cards along the footprint; layer 4 lays treeline cards side by side, each over the
-    one before it as seen from SITE_CENTRE, from the footprint's west edge to its east edge."""
+    ``forest``. Layers 1 and 2 are rows along X; the ground flowers on the bank are a row of their own in layer 1
+    (``row`` "bank"; every other card's ``row`` is "l<layer>"). No card has the kind of its neighbour in its own row,
+    nor, in layer 1, of its neighbour in the layer's X order. Layer 3 spreads seven treeline cards along the footprint;
+    layer 4 lays treeline cards side by side, each over the one before it as seen from SITE_CENTRE, from the
+    footprint's west edge to its east edge."""
     rng, cards = stream("forest"), []
 
-    def add(layer: int, kind: str, x: float, z: float, size: tuple[float, float], hang: bool = False) -> None:
+    def add(layer: int, row: str, kind: str, x: float, z: float, size: tuple[float, float], hang: bool = False) -> None:
         w, h = size
         x, z = _inside(x, z, w / 2)
         ground = ring_height(math.hypot(x, z)) + FOREST_GROUND_LIFT
         bottom = ground + rng.uniform(*PELICAN_HANG) if hang else ground - CARD_SINK
         cards.append({"id": f"forest-l{layer}-{sum(c['layer'] == layer for c in cards):03d}", "kind": kind,
-                      "layer": layer, "x": x, "z": z, "yaw": round(bearing_from((x, z), *SITE_CENTRE), 4),
+                      "layer": layer, "row": row, "x": x, "z": z, "yaw": round(bearing_from((x, z), *SITE_CENTRE), 4),
                       "width": w, "height": h, "bottom": round(bottom, 3), "mirror": rng.random() < 0.5})
 
-    def pick(layer: int, prev: str | None, only: tuple[str, ...] | None = None) -> str:
+    def pick(layer: int, avoid: set[str | None], only: tuple[str, ...] | None = None) -> str:
         names, weights = _card_kinds(layer, only)
-        keep = [i for i, k in enumerate(names) if k != prev]
+        keep = [i for i, k in enumerate(names) if k not in avoid]
         return rng.choices([names[i] for i in keep], [weights[i] for i in keep])[0]
 
     views = _viewpoints()
@@ -552,38 +554,43 @@ def _forest() -> dict[str, Any]:
 
     for layer in (1, 2):
         z, step, jitter = FOREST_ROWS[layer]
-        slots = row(z, step, jitter, _max_half(layer))
+        slots = [(x, zz, f"l{layer}", only) for x, zz, only in row(z, step, jitter, _max_half(layer))]
         if layer == 1:
             bz, bstep, bjitter, ground = FOREST_BANK_ROW
-            slots = sorted(slots + row(bz, bstep, bjitter, _max_half(1, ground), ground))
-        prev = None
-        for x, zz, only in slots:
-            prev = pick(layer, prev, only)
-            add(layer, prev, x, zz, _card_size(rng, prev), hang=prev == "pelican-flower")
+            slots += [(x, zz, "bank", only) for x, zz, only in row(bz, bstep, bjitter, _max_half(1, ground), ground)]
+        prev: dict[str, str | None] = {"layer": None}     # the kind before, in the layer's and in each row's X order
+        for x, zz, name, only in sorted(slots, key=lambda s: s[0]):
+            kind = pick(layer, {prev["layer"], prev.get(name)}, only)
+            prev["layer"] = prev[name] = kind
+            add(layer, name, kind, x, zz, _card_size(rng, kind), hang=kind == "pelican-flower")
 
     (z0, z1), count = FOREST_L3
-    span, prev = FOREST_X[1] - FOREST_X[0], None
+    span, last = FOREST_X[1] - FOREST_X[0], None
     for i in range(count):
-        prev = pick(3, prev)
-        add(3, prev, FOREST_X[0] + (i + 0.5) * span / count + rng.uniform(-25.0, 25.0), rng.uniform(z0, z1),
-            _card_size(rng, prev))
+        last = pick(3, {last})
+        add(3, "l3", last, FOREST_X[0] + (i + 0.5) * span / count + rng.uniform(-25.0, 25.0), rng.uniform(z0, z1),
+            _card_size(rng, last))
 
-    # Layer 4: each card stands across the line from SITE_CENTRE at the angle that puts its west end
-    # FOREST_L4_OVERLAP of its own angular width over the east end of the card before it (the first one on the
-    # footprint's west edge); the card that reaches the east edge is the last.
-    edge, prev = _angle(FOREST_X[0], sum(FOREST_L4_Z) / 2), None
+    # Layer 4: the first card's west end stands on the footprint's west edge; each next card stands across the line
+    # from SITE_CENTRE at the angle that puts its west end FOREST_L4_OVERLAP of its own angular width over the east
+    # end of the card before it; the card that reaches the east edge is the last.
+    edge, last = None, None
     sx, sz = SITE_CENTRE
     for _ in range(64):                               # about seven cards span the footprint
-        prev = pick(4, prev)
-        w, h = _card_size(rng, prev)
+        last = pick(4, {last})
+        w, h = _card_size(rng, last)
         z = rng.uniform(*FOREST_L4_Z)
-        lap = FOREST_L4_OVERLAP if cards[-1]["layer"] == 4 else 0.0
-        phi = edge
-        for _ in range(6):
-            half = math.atan2(w / 2, (sz - z) / math.cos(phi))
-            phi = edge + half * (1.0 - 2.0 * lap)
-        x = sx + (sz - z) * math.tan(phi)
-        add(4, prev, x, z, (w, h))
+        if edge is None:
+            x = FOREST_X[0]
+            for _ in range(8):
+                x = FOREST_X[0] + 0.01 + w / 2 * math.cos(math.radians(bearing_from((x, z), *SITE_CENTRE)))
+        else:
+            phi = edge
+            for _ in range(6):
+                half = math.atan2(w / 2, (sz - z) / math.cos(phi))
+                phi = edge + half * (1.0 - 2.0 * FOREST_L4_OVERLAP)
+            x = sx + (sz - z) * math.tan(phi)
+        add(4, "l4", last, x, z, (w, h))
         c = cards[-1]
         _, (ex, ez) = _ends(c["x"], c["z"], w / 2)
         if ex >= FOREST_X[1] - 0.02:

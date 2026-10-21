@@ -1,9 +1,8 @@
 """Sector ``backdrop``: far scenery without colliders (Spec 4.2).
 
 Box groups (rings, slum, north bank, Rokku, dojo; r11 the river ends and the riverside blocks) become one mesh per
-group; the landmarks
-(Tokyo Tower, central district, Hanayashiki, church, mosque, park) are one mesh each. The Sky Tree is a Meshy model
-(#93, ``skytree``) in place of stage 1's procedural trunk and decks.
+group; the landmarks (Tokyo Tower, central district, Hanayashiki, church, mosque, park) are one mesh each. The Sky Tree
+is a Meshy model (#93, ``skytree``) in place of stage 1's procedural trunk and decks.
 
 Stage 6 dresses the boxes (Spec 4.2, 5.1-1) while keeping their layout footprints: baked window bands
 (``far_*`` materials), a roof cap, plant rooms, masts with an aviation light and setbacks on the high-rises,

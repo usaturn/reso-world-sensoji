@@ -251,6 +251,11 @@ def test_neighbouring_forest_cards_differ():
     for layer in (1, 2):
         row = sorted((c for c in cards if c["layer"] == layer), key=lambda c: c["x"])
         assert all(a["kind"] != b["kind"] for a, b in zip(row, row[1:]))
+    # Each row on its own too (Task 3 review #3): the bank's ground flowers once ran four stapelia in a row, the
+    # front-row cards between them hiding it from the layer's X order.
+    for name in sorted({c["row"] for c in cards if c["layer"] in (1, 2)}):
+        row = sorted((c for c in cards if c["row"] == name), key=lambda c: c["x"])
+        assert len(row) > 1 and all(a["kind"] != b["kind"] for a, b in zip(row, row[1:])), name
 
 
 def test_forest_cards_stand_inside_the_footprint():
@@ -263,3 +268,45 @@ def test_forest_cards_stand_inside_the_footprint():
         for s in (-0.5, 0.5):
             x, z = c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz
             assert fx0 - 1e-6 <= x <= fx1 + 1e-6 and fz0 - 1e-6 <= z <= fz1 + 1e-6, (c["id"], round(x, 2), round(z, 2))
+
+
+def test_far_boxes_on_a_strip_are_cut_to_its_near_side_or_left_out():
+    # r11 (決めたこと 6, 8): the south road and the riverside road clear the far boxes on them the way _settle does: a
+    # box is cut back to the strip's side nearer its centre, or left out when less than half of it or 8 m would remain.
+    from modeling.asakusa01.layout import _box, _clear_x_strip, _cut_front
+
+    def box(bid, x0, x1, z0, z1):
+        return _box(bid, "building", x0, x1, z0, z1, 0.0, 30.0)
+
+    kept = _clear_x_strip([box("west", -500.0, -455.0, -300.0, -260.0),      # 38 of 45 m stay west of the strip
+                           box("east", -445.0, -420.0, -300.0, -260.0),      # 18 of 25 m stay east of it
+                           box("half", -480.0, -455.0, -300.0, -260.0),      # 18 of 25 m stay, 8 m or more ...
+                           box("thin", -466.0, -452.0, -300.0, -260.0),      # ... but only 4 of 14 m here
+                           box("short", -470.0, -456.0, -300.0, -260.0),     # 8 of 14 m: over half, not under 8 m
+                           box("small", -469.0, -456.0, -300.0, -260.0),     # 7 of 13 m: over half, under 8 m
+                           box("north", -470.0, -430.0, -140.0, -100.0),     # off the strip along Z
+                           box("beside", -480.0, -462.0, -300.0, -260.0)],   # touching the strip is clear of it
+                          -462.0, -438.0, -760.0, -150.0)
+    got = {b["id"]: (b["min"][0], b["max"][0]) for b in kept}
+    assert got == {"west": (-500.0, -462.0), "east": (-438.0, -420.0), "half": (-480.0, -462.0),
+                   "short": (-470.0, -462.0), "north": (-470.0, -430.0), "beside": (-480.0, -462.0)}
+    kept = _cut_front([box("deep", 0.0, 20.0, -5.0, 20.0), box("shallow", 0.0, 20.0, -5.0, 8.0),
+                       box("back", 0.0, 20.0, 3.0, 20.0)], 1.0)
+    assert {b["id"]: (b["min"][2], b["max"][2]) for b in kept} == {"deep": (1.0, 20.0), "back": (3.0, 20.0)}
+
+
+def test_layer_four_closes_the_forest_from_every_viewpoint():
+    # 決めたこと 10 (層 4 は隙間なく): from each viewpoint, every layer-4 card overlaps the next one in azimuth, and they
+    # span the footprint from its west edge to its east edge.
+    data = layout.build_layout()
+    cards = [c for c in data["forest"]["cards"] if c["layer"] == 4]
+    (fx0, fx1) = data["forest"]["footprint"]["x"]
+    ends = []
+    for c in cards:
+        ux, uz = math.cos(math.radians(c["yaw"])), -math.sin(math.radians(c["yaw"]))
+        ends.append([(c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz) for s in (-0.5, 0.5)])
+    assert min(x for e in ends for x, _ in e) < fx0 + 1.0 and max(x for e in ends for x, _ in e) > fx1 - 1.0
+    for vx, _, vz in data["viewpoints"]:
+        spans = sorted(sorted(math.degrees(math.atan2(x - vx, vz - z)) for x, z in e) for e in ends)
+        gaps = [round(b[0] - a[1], 3) for a, b in zip(spans, spans[1:])]
+        assert all(g < 0.0 for g in gaps), ((vx, vz), gaps)

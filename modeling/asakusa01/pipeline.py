@@ -178,6 +178,11 @@ def unlit_materials(doc: dict[str, Any]) -> None:
     under a new ``ul_`` key (a type change needs a new key, stage 2b), keeping the sign texture. A ``sprite``
     material gets an atlas, an animator and a clock on its provider slot; a ``scroll`` material a Panner2D.
     The animated members (TextureScale, TextureOffset) are left undeclared, so apply never fights the drivers."""
+    # The exporter cuts material slugs to 40 characters and ``material_Asakusa01_`` takes 19, so a longer unlit key
+    # would no longer match MATERIAL_KEY's spec lookup and silently stay PBS.
+    for name, spec in MATERIALS.items():
+        if spec.unlit is not None and len(name) > 21:
+            raise ValueError(f"unlit material key {name!r} is {len(name)} characters; the exporter keeps at most 21")
     renames: dict[str, str] = {}
     for node in _walk(doc):
         extra: list[dict[str, Any]] = []
@@ -186,12 +191,20 @@ def unlit_materials(doc: dict[str, Any]) -> None:
             if component.get("type") != PBS_METALLIC or not match:
                 continue
             spec = MATERIALS.get(match.group(1))
-            if spec is None or spec.unlit is None:
+            if spec is None:
+                continue
+            if spec.unlit is None:
+                if spec.scroll:                  # a scrolling PBS material (the river): same Panner2D on its provider
+                    extra.append({"key": f"{component['key']}-panner", "type": "FrooxEngine.Panner2D",
+                                  "fields": {"_target": f"$member:{component['key']}.TextureOffset",
+                                             "_speed": list(spec.scroll), "_repeat": [1.0, 1.0]}})
                 continue
             new = renames[component["key"]] = f"ul_{component['key']}"
             fields: dict[str, Any] = {"Texture": component.get("fields", {}).get("AlbedoTexture"),
-                                      "TintColor": [1.0, 1.0, 1.0, 1.0], "BlendMode": spec.unlit, "Sidedness": "Front"}
-            if spec.unlit != "Opaque":
+                                      "TintColor": [1.0, 1.0, 1.0, 1.0], "BlendMode": spec.unlit, "Sidedness": spec.sidedness}
+            if spec.unlit == "Cutout":
+                fields["AlphaCutoff"] = spec.cutoff
+            if spec.unlit in ("Alpha", "Additive"):          # Opaque and Cutout keep writing depth
                 fields["ZWrite"] = "Off"
             component.update(key=new, type=UNLIT, fields=fields)
             if spec.sprite:

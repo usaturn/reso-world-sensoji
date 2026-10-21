@@ -38,9 +38,12 @@ class MaterialSpec:
     # faces map the full 0..1 UV range; the animator scales and offsets it to one frame);
     # ``scroll`` = (u, v) per second pans the texture (tickers, the lantern bands).
     image: str | None = None
-    unlit: Literal["Opaque", "Alpha", "Additive"] | None = None
+    unlit: Literal["Opaque", "Cutout", "Alpha", "Additive"] | None = None
     sprite: tuple[int, int, int, float] | None = None
     scroll: tuple[float, float] | None = None
+    # r11: alpha test threshold of a ``Cutout`` unlit material, and its face culling ("Double" draws both sides).
+    cutoff: float = 0.5
+    sidedness: Literal["Front", "Double"] = "Front"
 
 
 MATERIALS: dict[str, MaterialSpec] = {
@@ -48,7 +51,9 @@ MATERIALS: dict[str, MaterialSpec] = {
     "paving": MaterialSpec((0.40, 0.38, 0.35), roughness=0.9),
     "levee": MaterialSpec((0.46, 0.45, 0.43), roughness=0.9),
     "rail": MaterialSpec((0.22, 0.23, 0.25), metallic=0.8, roughness=0.4),
-    "water": MaterialSpec((0.03, 0.07, 0.08), roughness=0.06),
+    # r11: the black polluted river: dark oil with thin iridescent bands, drifting slowly (Panner2D on the PBS).
+    "water": MaterialSpec((1.0, 1.0, 1.0), roughness=0.08, surface="oil-water", tile=60.0, projection="ground",
+                          scroll=(0.004, 0.0015)),
     "blockout": MaterialSpec((0.55, 0.55, 0.55)),
     "blockout_vermilion": MaterialSpec((0.60, 0.09, 0.05), roughness=0.7),
     "blockout_roof": MaterialSpec((0.15, 0.16, 0.17), roughness=0.7),
@@ -158,6 +163,25 @@ MATERIALS: dict[str, MaterialSpec] = {
     "offering_plaque": MaterialSpec((1.0, 1.0, 1.0), roughness=0.4, image="offering-plaque", tile=1.0),
     "offering_screen": MaterialSpec((1.0, 1.0, 1.0), image="offering-screen", tile=1.0, unlit="Opaque",
                                     sprite=(2, 1, 2, 2.5)),
+    # r11 roadway: asphalt on world-planar UVs, road paint, kerbs, bollards and the red barriers; ``glow_white`` lights
+    # the tunnel ceiling and the inside of the gate (``led`` stays the cyan of the stud and bollard rings).
+    "asphalt": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="asphalt", tile=4.0, projection="ground"),
+    "road_mark": MaterialSpec((0.85, 0.85, 0.85), roughness=0.6),
+    "kerb": MaterialSpec((0.45, 0.45, 0.45), roughness=0.85),
+    "bollard": MaterialSpec((0.03, 0.03, 0.03), metallic=0.5, roughness=0.5),
+    "barrier_red": MaterialSpec((0.55, 0.04, 0.04), roughness=0.6),
+    "glow_white": MaterialSpec((0.02, 0.02, 0.02), emission=(1.0, 1.0, 1.0), emission_strength=3.0),
+    # r11 bridge and checkpoint: armour plate, hazard stripes, the white patrol car, the army emblem and the road sign.
+    "armour": MaterialSpec((0.30, 0.30, 0.30), metallic=0.6, roughness=0.5),
+    "hazard_yellow": MaterialSpec((0.85, 0.62, 0.05), roughness=0.6),
+    "car_white": MaterialSpec((0.75, 0.75, 0.75), metallic=0.4, roughness=0.35),
+    "army_emblem": MaterialSpec((1.0, 1.0, 1.0), image="army-emblem", tile=1.0, unlit="Opaque"),
+    "road_sign": MaterialSpec((1.0, 1.0, 1.0), image="kaminarimon-dori", tile=1.0, unlit="Opaque"),
+    # r11 forest: wet mud, exposed roots and the alpha-cutout image cards (they keep writing depth).
+    "mud": MaterialSpec((1.0, 1.0, 1.0), roughness=0.55, surface="mud", tile=4.0),
+    "root": MaterialSpec((0.09, 0.07, 0.05), roughness=0.8),
+    "forest_a": MaterialSpec((1.0, 1.0, 1.0), image="forest-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "forest_b": MaterialSpec((1.0, 1.0, 1.0), image="forest-b", tile=1.0, unlit="Cutout", cutoff=0.5),
 }
 
 

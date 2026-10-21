@@ -198,7 +198,19 @@ def building(m: dict[str, Any], data: dict[str, Any]) -> tuple[list[g.MeshData],
     inward = 1.0 if x0 < 0 else -1.0                   # direction from the building towards the street
     x_in = x1 if inward > 0 else x0
     floors = max(2, int((y1 - y0 - 0.4) // STOREY))
-    parts = [_box("body", (x0, y0, z0), (x1, y1, z1), finish)]
+    pas = m.get("passage")                              # r11: a road tunnel through the building, full width in X
+    if pas:
+        (pz0, pz1), top = pas["z"], y0 + pas["height"]
+        parts = [_box("body-s", (x0, y0, z0), (x1, y1, pz0), finish),
+                 _box("body-n", (x0, y0, pz1), (x1, y1, z1), finish),
+                 _box("body-top", (x0, top, pz0), (x1, y1, pz1), finish)]
+    else:
+        parts = [_box("body", (x0, y0, z0), (x1, y1, z1), finish)]
+
+    def in_void(axis: int, a: float, b: float, ya: float) -> bool:
+        """A fitting along z = a..b on the street face whose lowest point ``ya`` is in or just above the tunnel.
+        Fittings are skipped after their draws so the random streams keep their order and count."""
+        return bool(pas) and axis == 0 and b > pz0 - 0.3 and a < pz1 + 0.3 and ya < top + 0.3
 
     def face_frame(face: str) -> tuple[float, float, float, tuple[float, float]]:
         """(face position, outward sign, axis 0=x/2=z, span along the face)."""
@@ -224,7 +236,11 @@ def building(m: dict[str, Any], data: dict[str, Any]) -> tuple[list[g.MeshData],
         n, centres = window_columns(a, b)
         for f in range(1, floors + 1):
             y = y0 + f * STOREY
-            for j, (sa, sb) in enumerate(spans(y)):
+            cut = spans(y)
+            if pas and axis == 0 and y - 0.11 < top + 0.3:          # no draws here: split the lip around the void
+                cut = [q for sa, sb in cut for q in ((sa, min(sb, pz0 - 0.3)), (max(sa, pz1 + 0.3), sb))
+                       if q[1] - q[0] > 0.05]
+            for j, (sa, sb) in enumerate(cut):
                 parts.append(slab(f"{face}-lip{f}-{j}", at, out, axis, sa, sb, y - 0.11, y + 0.11, 0.12,
                                   "bldg_concrete"))
         def windows(f: int, draw: random.Random) -> None:
@@ -232,6 +248,9 @@ def building(m: dict[str, Any], data: dict[str, Any]) -> tuple[list[g.MeshData],
             free = spans(yb - 0.65)                 # free down to the air-conditioner under the window
             for k, c in enumerate(centres):
                 if not any(sa <= c - 0.75 and c + 0.75 <= sb for sa, sb in free):
+                    continue
+                if in_void(axis, c - 0.75, c + 0.75, yb - 0.6):
+                    draw.random()                           # the air-conditioner's draw, kept
                     continue
                 parts.append(slab(f"{face}-frame{f}-{k}", at, out, axis, c - 0.71, c + 0.71, yb - 0.06, yb + 1.56,
                                   0.04, "bldg_metal"))
@@ -254,9 +273,10 @@ def building(m: dict[str, Any], data: dict[str, Any]) -> tuple[list[g.MeshData],
                     if rng.random() < 0.5:
                         parts.append(slab(f"door{k}", at, out, axis, c - 0.45, c + 0.45, y0, y0 + 2.1, 0.06, "wa_dark"))
                 elif rng.random() < 0.5:
-                    parts.append(slab(f"front-shutter{k}", at, out, axis, c - 1.3, c + 1.3, y0, y0 + 2.6, 0.08,
-                                      "bldg_shutter"))
-                else:
+                    if not in_void(axis, c - 1.35, c + 1.35, y0):
+                        parts.append(slab(f"front-shutter{k}", at, out, axis, c - 1.3, c + 1.3, y0, y0 + 2.6, 0.08,
+                                          "bldg_shutter"))
+                elif not in_void(axis, c - 1.35, c + 1.35, y0):
                     parts.append(slab(f"front-glass{k}", at, out, axis, c - 1.3, c + 1.3, y0 + 0.1, y0 + 2.6, 0.05,
                                       "bldg_glass"))
             # A downspout runs between two window columns (clear of every window, air-conditioner and shop front
@@ -269,6 +289,7 @@ def building(m: dict[str, Any], data: dict[str, Any]) -> tuple[list[g.MeshData],
                 seams = [a + width * k / n for k in range(1, n) if sa + 0.3 <= a + width * k / n <= sb - 0.3]
             if seams:
                 pz = seams[0] if pick_end < 0.5 else seams[-1]
+            if seams and not in_void(axis, pz - 0.1, pz + 0.1, y0):
                 px = at + out * 0.12
                 pipe_at = (px, (y0 + y1) / 2, pz) if axis == 0 else (pz, (y0 + y1) / 2, px)
                 parts.append(g.cylinder("downspout", pipe_at, 0.07, y1 - y0, 8, "bldg_metal"))

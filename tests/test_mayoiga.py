@@ -15,7 +15,9 @@ def test_fit_into_slot_keeps_aspect_and_stands_on_the_bottom():
     ImageDraw.Draw(img).rectangle((100, 50, 199, 149), fill=(200, 30, 30, 254))   # a 100 x 100 plant
     out, (x0, y0, x1, y1) = prepare.fit_into_slot(img, (1024, 1536))
     assert out.size == (1024, 1536)
-    assert y1 == 1536 and x1 - x0 == 1024 and y1 - y0 == 1024 and x0 == 0
+    m = prepare.MARGIN                                # a transparent margin on every side keeps sampling inside the slot
+    assert y1 == 1536 - m and x1 - x0 == 1024 - 2 * m and y1 - y0 == 1024 - 2 * m and x0 == m
+    assert out.getchannel("A").crop((0, 0, 1024, m)).getextrema() == (0, 0)
 
 
 def test_bleed_spreads_colour_but_not_alpha():

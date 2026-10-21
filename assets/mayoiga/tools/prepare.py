@@ -16,6 +16,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 HERO_SLOT = (1024, 1536)
 STRIP_SLOT = (4096, 1024)
+MARGIN = 16                      # transparent pixels kept on every side inside a slot, so sampling never reaches a neighbour
+CLEAR_RIGHT = {"treeline-b": 3515}   # source x from which alpha is cleared: floating leaf masses beyond the last trunk's crown
 SOLID = 16                       # alpha above this counts as part of the plant (ignores faint render noise)
 
 
@@ -25,17 +27,19 @@ def slot_of(name: str) -> tuple[int, int]:
 
 def fit_into_slot(img: Image.Image, slot: tuple[int, int]) -> tuple[Image.Image, tuple[int, int, int, int]]:
     """Crop to the box of the non-transparent pixels, scale it to fit ``slot`` keeping the aspect, and stand it
-    on the bottom edge, centred left to right. Returns the slot-sized image and the content box in it."""
+    on the bottom edge, centred left to right, inside a ``MARGIN`` of transparent pixels on all four sides.
+    Returns the slot-sized image and the content box in it."""
     img = img.convert("RGBA")
     box = img.getchannel("A").point(lambda a: 255 if a > SOLID else 0).getbbox()
     if box is None:
         raise ValueError("the image has no opaque pixel")
     crop = img.crop(box)
-    k = min(slot[0] / crop.width, slot[1] / crop.height)
+    inner = (slot[0] - 2 * MARGIN, slot[1] - 2 * MARGIN)
+    k = min(inner[0] / crop.width, inner[1] / crop.height)
     w, h = max(1, round(crop.width * k)), max(1, round(crop.height * k))
-    w, h = min(w, slot[0]), min(h, slot[1])
+    w, h = min(w, inner[0]), min(h, inner[1])
     crop = crop.resize((w, h), Image.LANCZOS)
-    x0, y0 = (slot[0] - w) // 2, slot[1] - h
+    x0, y0 = (slot[0] - w) // 2, slot[1] - MARGIN - h
     out = Image.new("RGBA", slot, (0, 0, 0, 0))
     out.paste(crop, (x0, y0))
     return out, (x0, y0, x0 + w, y0 + h)
@@ -72,7 +76,10 @@ def main() -> None:
     for path in sorted((ROOT / "source").glob("*.png")):
         name = path.stem
         slot = slot_of(name)
-        fitted, box = fit_into_slot(Image.open(path), slot)
+        img = Image.open(path).convert("RGBA")
+        if name in CLEAR_RIGHT:
+            img.paste((0, 0, 0, 0), (CLEAR_RIGHT[name], 0, img.width, img.height))
+        fitted, box = fit_into_slot(img, slot)
         bleed(fitted).save(cards / f"{name}.png", optimize=True)
         table[name] = {"slot": list(slot), "content": list(box)}
         print(name, slot, box)

@@ -16,3 +16,6 @@ Rebuild:
     # copy the PNGs (not the .json) into source/ as tree.png, ..., treeline-a.png, treeline-b.png
     uv run python assets/mayoiga/tools/prepare.py
     uv run python -m modeling.asakusa01.signs
+
+`prepare.py` leaves every `source/` file as rendered. It clears the alpha right of x 3515 of `treeline-b` (floating leaf
+masses beyond the last trunk's crown; `CLEAR_RIGHT`) and keeps a 16 px transparent margin on all four sides of each slot.

@@ -1,6 +1,7 @@
 """Sector ``backdrop``: far scenery without colliders (Spec 4.2).
 
-Box groups (rings, slum, north bank, bridges, Rokku, dojo) become one mesh per group; the landmarks
+Box groups (rings, slum, north bank, Rokku, dojo; r11 the river ends and the riverside blocks) become one mesh per
+group; the landmarks
 (Tokyo Tower, central district, Hanayashiki, church, mosque, park) are one mesh each. The Sky Tree is a Meshy model
 (#93, ``skytree``) in place of stage 1's procedural trunk and decks.
 
@@ -41,14 +42,11 @@ TANK_SHARE = 0.4               # mid-rise blocks with a water tank on the roof
 
 # Wave 2: the towers that carry a giant advert, and its sheet. They hang only where the whole screen is seen from the
 # walkable area against the real buildings (part bounding boxes; test_backdrop casts the rays). No tower north, east or
-# west of the site qualifies (its own buildings and the north-bank mid-rise hide them), so all ten face the site from
-# across the river, at least 7 degrees apart. Wide and tall screens mostly alternate (some towers only show a wide one
-# whole) and each shape cycles through its three campaigns.
+# west of the site qualifies (its own buildings and the north-bank mid-rise hide them), so all of them face the site
+# from across the river. r11 (R-12): the seven on the ring-a towers inside Mayoigamori's footprint went with their
+# towers (not moved); ring-a-054, cut back to the west of the south road, keeps its advert.
 ADS: tuple[tuple[str, str], ...] = (
-    ("ring-b-029", "far_ad_tall_1"), ("ring-a-025", "far_ad_wide_2"), ("ring-a-027", "far_ad_tall_2"),
-    ("ring-a-030", "far_ad_wide_3"), ("ring-a-036", "far_ad_wide_1"), ("ring-a-039", "far_ad_tall_3"),
-    ("ring-a-042", "far_ad_wide_2"), ("ring-a-051", "far_ad_tall_1"), ("ring-a-054", "far_ad_wide_3"),
-    ("ring-b-072", "far_ad_tall_2"),
+    ("ring-b-029", "far_ad_tall_1"), ("ring-a-054", "far_ad_wide_3"), ("ring-b-072", "far_ad_tall_2"),
 )
 # Stage 7 (D): the Rokku blocks (layout ``led``) show a big LED screen on the face towards the site (Spec 4.2 東の
 # 大型 LED 画面). Stage 1 left a bare ``led`` panel there, a blank white plane from the levee; the screens hang like
@@ -196,7 +194,7 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
         return midrise_parts(b)
     if group == "slum":
         return slum_parts(b)
-    (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]                 # the dojo and the bridges stay plain
+    (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]                 # the dojo (until r11 Task 9, its groups) stays plain
     return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "city" if group == "named" else "rail")]
 
 

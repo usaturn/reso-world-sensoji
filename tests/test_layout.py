@@ -1,7 +1,9 @@
 import copy
 import json
+import math
 from collections import deque
 
+from modeling.asakusa01 import layout
 from modeling.asakusa01.layout import (FAR_FRACTION, GROUND_TOP, PROMENADE_END_X, PROMENADE_TOP, SITE_Z0, SITE_Z1,
                                        STEP_RISE, build_layout, place_far, ring_height, sightline_failures,
                                        validate_layout)
@@ -48,7 +50,7 @@ def test_every_sightline_is_closed():
 
 def test_sightline_check_detects_an_open_side():
     data = build_layout()
-    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("bridge-", "outer-e"))]
+    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-end-", "outer-e"))]
     assert sightline_failures(data)
 
 
@@ -189,3 +191,75 @@ def test_settle_cuts_a_later_far_box_back_or_leaves_it_out():
     assert groups["ring-a"] == [_box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)]
     assert groups["ring-b"] == [_box("cut", "building", 40.0, 70.0, 5.0, 35.0, 0.0, 50.0)]
     assert groups["slum"] == []
+
+
+# --------------------------------------------------------------------------- r11 (Spec 12.3, 12.7)
+
+
+def test_kaminarimon_dori_is_a_two_lane_road_with_a_crosswalk_at_the_gate():
+    data = layout.build_layout()
+    road = data["roadway"]
+    assert road["street"]["z"] == [-8.0, -2.0]
+    gate = next(m for m in data["masses"] if m["id"] == "gate-kaminarimon")
+    half = gate["opening"]["half_width"]
+    assert road["crosswalk"]["x"][0] <= -half and half <= road["crosswalk"]["x"][1]
+    assert all(abs(x) >= road["crosswalk"]["x"][1] + 0.5 for x, _ in road["bollards"])
+    room = next(m for m in data["masses"] if m["id"] == layout.KERB_CAR)
+    assert -8.0 < room["min"][2] and room["max"][2] <= -2.0 and -2.0 - room["max"][2] < 0.3
+
+
+def test_forest_clears_the_slum_and_ring_from_its_footprint():
+    data = layout.build_layout()
+    fx, fz = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
+    for group in ("slum", "ring-a"):
+        for b in next(g for g in data["backdrop"] if g["id"] == group)["boxes"]:
+            assert b["max"][0] <= fx[0] or b["min"][0] >= fx[1] or b["max"][2] <= fz[0] or b["min"][2] >= fz[1], b["id"]
+
+
+def test_roads_through_the_backdrop_are_clear_of_far_boxes():
+    data = layout.build_layout()
+    far = data["roadway"]["far"]
+    strips = [(data["roadway"]["south_road"]["x"], data["roadway"]["south_road"]["z"]),
+              (data["roadway"]["north_road"]["x"], data["roadway"]["north_road"]["z"]),
+              *((xs, [far["south_walk"][0], far["north_walk"][1]]) for xs in far["x"])]
+    for g in data["backdrop"]:
+        for b in g.get("boxes", []):
+            for (x0, x1), (z0, z1) in strips:
+                assert b["max"][0] <= x0 - 1.9 or b["min"][0] >= x1 + 1.9 or b["max"][2] <= z0 or b["min"][2] >= z1, b["id"]
+
+
+def test_every_forest_card_faces_the_site():
+    data = layout.build_layout()
+    cx, cz = data["forest"]["centre"]
+    for c in data["forest"]["cards"]:
+        nx, nz = math.sin(math.radians(c["yaw"])), math.cos(math.radians(c["yaw"]))
+        d = math.hypot(cx - c["x"], cz - c["z"])
+        assert (nx * (cx - c["x"]) + nz * (cz - c["z"])) / d > math.cos(math.radians(1)), c["id"]
+
+
+def test_forest_cards_are_seen_nearly_face_on_from_the_walkable_site():
+    data = layout.build_layout()
+    for c in data["forest"]["cards"]:
+        for vx, _, vz in data["viewpoints"]:
+            nx, nz = math.sin(math.radians(c["yaw"])), math.cos(math.radians(c["yaw"]))
+            d = math.hypot(vx - c["x"], vz - c["z"])
+            assert (nx * (vx - c["x"]) + nz * (vz - c["z"])) / d > math.cos(math.radians(20)), (c["id"], vx, vz)
+
+
+def test_neighbouring_forest_cards_differ():
+    cards = layout.build_layout()["forest"]["cards"]
+    for layer in (1, 2):
+        row = sorted((c for c in cards if c["layer"] == layer), key=lambda c: c["x"])
+        assert all(a["kind"] != b["kind"] for a, b in zip(row, row[1:]))
+
+
+def test_forest_cards_stand_inside_the_footprint():
+    # Spec 12.7: every card, both ends of it in plan (turned to its yaw), stays inside the forest's footprint.
+    data = layout.build_layout()
+    (fx0, fx1), (fz0, fz1) = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
+    assert data["forest"]["cards"]
+    for c in data["forest"]["cards"]:
+        ux, uz = math.cos(math.radians(c["yaw"])), -math.sin(math.radians(c["yaw"]))     # along the card
+        for s in (-0.5, 0.5):
+            x, z = c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz
+            assert fx0 - 1e-6 <= x <= fx1 + 1e-6 and fz0 - 1e-6 <= z <= fz1 + 1e-6, (c["id"], round(x, 2), round(z, 2))

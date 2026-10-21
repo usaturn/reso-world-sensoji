@@ -1,0 +1,49 @@
+"""Sector ``roadway`` (r11): paint on the carriageway, far roads on the ground ring, tunnel fittings out of the void."""
+import math
+
+from modeling.asakusa01 import geometry as g
+from modeling.asakusa01 import layout, roadway
+
+
+def test_markings_lie_on_the_carriageway():
+    data = layout.build_layout()
+    street = next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-street")
+    marks = [p for p in street.parts if p.material == "road_mark"]
+    assert marks
+    for p in marks:
+        lo, hi = g.bounds([p])
+        assert -8.0 <= lo[2] and hi[2] <= -2.0 and 0.11 < lo[1] < 0.13, p.name
+
+
+def test_far_roads_stand_on_the_ground_ring():
+    data = layout.build_layout()
+    names = ("roadway-far", "roadway-north", "roadway-south")
+    seen = 0
+    for a in roadway.roadway_assemblies(data):
+        if a.name.startswith(names):
+            seen += 1
+            for p in a.parts:
+                for x, y, z in p.vertices:
+                    assert y >= layout.ring_height(math.hypot(x, z)) + 0.05, (a.name, p.name)
+    assert seen == 4
+
+
+def test_tunnel_fittings_keep_out_of_the_carriageway_clearance():
+    data = layout.build_layout()
+    tunnels = [a for a in roadway.roadway_assemblies(data) if a.name.startswith("roadway-tunnel")]
+    assert len(tunnels) == 2
+    for a in tunnels:
+        for p in a.parts:
+            lo, hi = g.bounds([p])
+            in_road = lo[2] < -2.0 and hi[2] > -8.0 and lo[1] < 4.2
+            assert not in_road or p.name.startswith("barrier"), (a.name, p.name)
+
+
+def test_no_carriageway_over_the_bridge_deck():
+    # The deck at X -460..-440, Z -8..-170 is the bridge's (Task 7); the south walk and the south road stop short of it.
+    data = layout.build_layout()
+    for a in roadway.roadway_assemblies(data):
+        if a.name.startswith("roadway-far-w"):
+            for p in a.parts:
+                for x, y, z in p.vertices:
+                    assert not (-460.0 < x < -440.0 and z < -8.0), (p.name, x, z)

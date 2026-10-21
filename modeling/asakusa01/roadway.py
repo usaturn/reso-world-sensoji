@@ -241,7 +241,7 @@ def far_cars(data: dict[str, Any]) -> list[g.MeshData]:
     parts = []
     for side, sx in (("w", -1.0), ("e", 1.0)):
         for k, (ax, lane) in enumerate(FAR_CARS):
-            heading = 90.0 if lane > -5.0 else 270.0
+            heading = 180.0 if lane > -5.0 else 0.0     # length along X; left-hand traffic: the north lane runs west
             parts += car_parts(f"car-{side}{k}", sx * ax, lane, heading)
     return parts
 

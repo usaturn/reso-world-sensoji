@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from modeling.asakusa01 import PROJECT_ROOT
+from modeling.asakusa01 import PROJECT_ROOT, mayoiga_bake
 from modeling.asakusa01.materials import MATERIALS, SIGN_DIR
 from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, GARLAND, HOLO_TEXTS, SHOP_NAMES, SPONSORS,
                                         SPRITES, STRIPS, TICKER_TEXT)
@@ -430,7 +430,47 @@ def textures() -> dict[str, Image.Image]:
     out["holo-goldfish"] = holo_goldfish()
     out["offering-plaque"] = offering_plaque()          # #87
     out["offering-screen"] = offering_screen()
+    out["army-emblem"] = army_emblem()                  # r11: the Kawato army's emblem and the road sign
+    out["kaminarimon-dori"] = road_sign()
+    out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, forest-b)
     return out
+
+
+# --------------------------------------------------------------------------- r11: emblem and road sign
+
+
+def army_emblem() -> Image.Image:
+    """512 x 512: an original emblem, a gunmetal hexagon with an amber chevron over "N◎VA ARMY"."""
+    s = 512
+    img = Image.new("RGB", (s, s), (22, 24, 28))
+    d = ImageDraw.Draw(img)
+    amber, gun = (255, 176, 40), (52, 58, 66)
+    hexagon = [(s / 2 + 236 * math.cos(math.radians(60 * k - 90)), s / 2 + 236 * math.sin(math.radians(60 * k - 90)))
+               for k in range(6)]
+    d.polygon(hexagon, fill=gun, outline=amber, width=10)
+    inner = [(s / 2 + 204 * math.cos(math.radians(60 * k - 90)), s / 2 + 204 * math.sin(math.radians(60 * k - 90)))
+             for k in range(6)]
+    d.polygon(inner, outline=(30, 34, 40), width=4)
+    for dy, w in ((0, 34), (62, 34)):                      # two stacked chevrons pointing up
+        d.polygon([(256, 96 + dy), (392, 220 + dy), (392, 220 + dy + w), (256, 96 + dy + w), (120, 220 + dy + w),
+                   (120, 220 + dy)], fill=amber)
+    f = fit("N◎VA ARMY", "dela", (250, 50), 50)
+    centred(d, (86, 340, 426, 410), "N◎VA ARMY", f, amber)
+    d.rectangle((170, 420, 342, 425), fill=amber)
+    return img
+
+
+def road_sign() -> Image.Image:
+    """1024 x 256: a blue-green road sign, white "雷門通り" over "KAMINARIMON-DORI"."""
+    w, h = 1024, 256
+    img = Image.new("RGB", (w, h), (10, 74, 66))
+    d = ImageDraw.Draw(img)
+    d.rectangle((8, 8, w - 9, h - 9), outline=(240, 244, 240), width=6)
+    f = fit("雷門通り", "yuji", (w - 120, 130), 130)
+    centred(d, (0, 14, w, 168), "雷門通り", f, (250, 250, 246))
+    f = fit("KAMINARIMON-DORI", "dela", (w - 160, 56), 56)
+    centred(d, (0, 176, w, 240), "KAMINARIMON-DORI", f, (250, 250, 246))
+    return img
 
 
 # --------------------------------------------------------------------------- holo garlands (A4)

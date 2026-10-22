@@ -21,16 +21,34 @@ def test_assemblies_use_known_materials_and_unique_names():
     assert len(names) == len(set(names))
 
 
+def _shifted(box: tuple[g.Vec3, g.Vec3], origin: g.Vec3) -> tuple[g.Vec3, g.Vec3]:
+    return tuple(tuple(c[i] + origin[i] for i in range(3)) for c in box)  # type: ignore[return-value]
+
+
 def test_every_occluder_is_backed_by_geometry():
+    # An occluder lies inside the geometry that backs it: the part named after it where its owner has one (a slum or
+    # forest card is the part ``cards.placed``/``forest.card_quad`` names by the card's id), else its owners' bounds.
+    # Bounds are taken once per assembly and part (a slum district holds thousands of cards and occluders).
     data = build_layout()
-    owners = {}
+    owners: dict[str, list[str]] = {}
+    whole: dict[str, tuple[g.Vec3, g.Vec3]] = {}
+    own_part: dict[str, list[tuple[g.Vec3, g.Vec3]]] = {}
     for s in SECTORS:
         for a in sector_assemblies(data, s):
-            for oid in a.meta.get("occludes", []):
-                owners.setdefault(oid, []).append(a)
+            occludes = set(a.meta.get("occludes", []))
+            if not occludes:
+                continue
+            whole[a.name] = _shifted(g.bounds(a.parts), a.origin)
+            for p in a.parts:
+                if p.name in occludes:
+                    own_part.setdefault(p.name, []).append(_shifted(g.bounds([p]), a.origin))
+            for oid in occludes:
+                owners.setdefault(oid, []).append(a.name)
     for o in data["occluders"]:
         assert o["id"] in owners, o["id"]
-        lo, hi = g.bounds([g.transformed(p, 0.0, a.origin) for a in owners[o["id"]] for p in a.parts])
+        boxes = own_part.get(o["id"]) or [whole[name] for name in owners[o["id"]]]
+        lo = [min(b[0][i] for b in boxes) for i in range(3)]
+        hi = [max(b[1][i] for b in boxes) for i in range(3)]
         assert all(lo[i] <= o["min"][i] + 0.05 for i in range(3)), o["id"]
         assert all(hi[i] >= o["max"][i] - 0.05 for i in range(3)), o["id"]
 

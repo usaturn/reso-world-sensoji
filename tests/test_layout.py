@@ -47,6 +47,10 @@ def test_ground_ring_rises_far_out():
 
 
 def test_every_sightline_is_closed():
+    # Spec 8.1: every ray at the horizon and 3 degrees over it meets an occluder inside the ground ring, so the ground
+    # disc's edge never shows. r13 Ruling 16: across the river the user asked for a low slum under open sky; there a
+    # ray 3 degrees up may see sky, but only where the horizon ray first meets the slum or the forest (``open_sky``,
+    # test_a_raised_ray_may_see_sky_only_over_an_open_sky_horizon).
     assert sightline_failures(build_layout()) == []
 
 
@@ -54,6 +58,39 @@ def test_sightline_check_detects_an_open_side():
     data = build_layout()
     data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-end-", "outer-e"))]
     assert sightline_failures(data)
+
+
+def test_a_raised_ray_may_see_sky_only_over_an_open_sky_horizon():
+    # r13 Ruling 16. Four 5 m walls 100 m round an eye 2 m up: every ray 3 degrees up passes over them (7.2 m there).
+    # Only the south wall is marked open_sky (a low skyline meant to stand under open sky), so only its raised ray may
+    # stay open; the horizon rays must still be closed everywhere.
+    def wall(wid, x0, x1, z0, z1, top=5.0, **extra):
+        return {"id": wid, "min": [x0, 0.0, z0], "max": [x1, top, z1], **extra}
+
+    def failed(occluders):
+        data = {"viewpoints": [[0.0, 2.0, 0.0]], "ground_radius": 2500.0, "occluders": occluders}
+        return {(f["az"], f["el"]) for f in sightline_failures(data, step_deg=90)}
+
+    north, east, west = wall("n", -200, 200, 100, 110), wall("e", 100, 110, -200, 200), wall("w", -110, -100, -200, 200)
+    south = wall("s", -200, 200, -110, -100, open_sky=True)
+    assert failed([north, east, west, south]) == {(0, 3.0), (90, 3.0), (270, 3.0)}
+    # A plain low wall in front of the open-sky one is what the horizon ray meets first: the raised ray must be closed.
+    assert failed([north, east, west, south, wall("s-front", -200, 200, -95, -90)]) == {(0, 3.0), (90, 3.0), (180, 3.0),
+                                                                                        (270, 3.0)}
+    # No horizon south: nothing excuses the raised ray either.
+    assert failed([north, east, west]) == {(0, 3.0), (90, 3.0), (180, 0.0), (180, 3.0), (270, 3.0)}
+    # An open-sky wall beyond the ground ring does not close the horizon.
+    assert (180, 3.0) in failed([north, east, west, wall("s-far", -9000, 9000, -2700, -2690, open_sky=True)])
+
+
+def test_the_horizon_across_the_river_has_no_gap():
+    # r13 決めたこと 13: south of the river the slum and the forest close the horizon from the walkable site and the
+    # promenade at every degree, not only at the full check's 5-degree steps (a row of cards must not leave a slit).
+    data = build_layout()
+    data["viewpoints"] = data["viewpoints"] + layout.promenade_viewpoints()
+    failures = [(f["view"], f["az"]) for f in sightline_failures(data, step_deg=1, elevations=(0.0,))
+                if 95 <= f["az"] <= 265]
+    assert failures == []
 
 
 def test_levee_steps_rise_one_step_at_a_time_from_the_street():

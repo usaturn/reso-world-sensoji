@@ -202,6 +202,8 @@ MATERIALS: dict[str, MaterialSpec] = {
     # r13 決めたこと 11, 12: the image cards of ``cards.ATLASES`` (``cards.material``): the park's trees and treeline and
     # Oka Dojo's trees. Crossed cards are seen from every side, so both faces draw (Sidedness ``Double``).
     "park_a": MaterialSpec((1.0, 1.0, 1.0), image="park-a", tile=1.0, unlit="Cutout", cutoff=0.5, sidedness="Double"),
+    # r13 決めたこと 13: the slum's cards (``slum-a``) stand facing the site, so only their front draws.
+    "slum_a": MaterialSpec((1.0, 1.0, 1.0), image="slum-a", tile=1.0, unlit="Cutout", cutoff=0.5),
 }
 
 

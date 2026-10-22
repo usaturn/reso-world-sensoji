@@ -11,7 +11,8 @@ from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.backdrop import ADS, AD_PROUD, FACES, ROKKU_SCREENS, ROOF_HEADROOM, SKYTREE_ASSET, facing
 from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, CORRIDOR_CLEAR_DEG,
                                        CORRIDOR_HALF_DEG, EYE, PARK_LINE_TURN, PROMENADE_TOP, SITE_CENTRE, SKYTREE,
-                                       SKYTREE_BASE, TOWER_VIEW, bearing_from, build_layout, line_face)
+                                       SKYTREE_BASE, TOWER_VIEW, bearing_from, build_layout, line_face,
+                                       promenade_viewpoints)
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
@@ -265,9 +266,12 @@ def test_every_giant_advert_is_seen_from_the_walkable_area():
     # The rays are cast against the parts' bounding boxes, which over-approximate the buildings, so an unblocked ray
     # is really unblocked. The layout's occluders would not do: they under-approximate on purpose (they serve the
     # "every sightline is closed" test; the Hondo's core stops at 10.6 m of 30.1 m, the gates, pagoda and stalls are
-    # none), which is how ring-a-078, hidden behind the Hondo's roof, slipped through.
+    # none), which is how ring-a-078, hidden behind the Hondo's roof, slipped through. r13 決めたこと 3: the promenade is
+    # walkable out to the lookouts, so its points count as well (決めたこと 13 re-hangs the adverts on towers north of
+    # the river that they see).
     data = build_layout()
     names, los, his = _world_boxes(data)
+    walkable = data["viewpoints"] + promenade_viewpoints()
 
     def seen(eye, t, keep):
         e = np.array(eye, dtype=float)
@@ -290,7 +294,7 @@ def test_every_giant_advert_is_seen_from_the_walkable_area():
                          for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
         targets = [[t[0] + nx * 0.1, t[1], t[2] + nz * 0.1] for t in targets]
         keep = ~np.char.startswith(names, f"{b['id']}-")
-        fronts = [v for v in data["viewpoints"] if (v[0] - c[0]) * nx + (v[2] - c[2]) * nz > 0]
+        fronts = [v for v in walkable if (v[0] - c[0]) * nx + (v[2] - c[2]) * nz > 0]
         assert any(all(seen(v, t, keep) for t in targets) for v in fronts), p.name
 
 

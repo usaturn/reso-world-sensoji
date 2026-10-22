@@ -8,6 +8,7 @@ Bearings are measured clockwise from north (+Z) towards east (+X): ``x = d sin(b
 """
 from __future__ import annotations
 
+import bisect
 import json
 import math
 import random
@@ -219,6 +220,37 @@ YAROL_YAW = 35.0                      # Ruling 7: the storefront faces this far 
 YAROL_LOT_PLOT = ((-438.0, -402.0), (-197.0, -161.0))             # holds the turned building, card and neon; inside YAROL_LOT
 YAROL_FACADE = (16.0, 16.0 * 1086 / 1448, 0.2, 0.15)               # card width, height, bottom over the ground, off the wall
 YAROL_NEON = (14.0, 3.5, 0.4, 0.2)                                  # width, height, bottom over the roof edge, off the card
+# r13 決めたこと 13 (Task 11): the slum across the river (sector ``southbank``), the user's eight pictures (``cards.CARDS``,
+# atlas ``slum-a``) as upright cards facing SITE_CENTRE; no tower stands there any more (``_backdrop`` leaves the boxes
+# of ``slum``, ``ring-a`` and ``ring-b`` across the river out once they are generated). Three districts (x range, z
+# range): Hiruko west of the west bridge, east of the forest and behind (south of) it. Ruling 16: a card's centre
+# stands in its district and its quad stays there, but for Hiruko's and the behind district's cards, which may reach
+# into SLUM_STRIP between them south of the south road's end; so none stands on the forest, Yarol's lot or the road.
+SLUM_DISTRICTS: dict[str, tuple[tuple[float, float], tuple[float, float]]] = {
+    "hiruko": ((-1480.0, -470.0), (-1200.0, -160.0)),
+    "east": ((660.0, 1480.0), (-1200.0, -160.0)),
+    "behind": ((-435.0, 650.0), (-1200.0, -780.0)),
+}
+SLUM_STRIP = ((-470.0, -435.0), (-1200.0, -780.0))
+SLUM_STRIP_OF = ("hiruko", "behind")
+# Task 11: the strip is 35 m wide and a card's end reaches at most 14 m (behind) or 13 m (Hiruko) into it from a centre
+# in its district, so a 7 m slit or more stays open down it (the west lookout's horizon at bearings 181-184). The behind
+# district's rows therefore run on across the strip to Hiruko's edge: their centres may stand in it too (reported).
+SLUM_ROWS = {**SLUM_DISTRICTS, "behind": ((SLUM_STRIP[0][0], 650.0), SLUM_STRIP[1])}
+SLUM_WEIGHTS = {"low-apartment": 2.0, "low-shops": 2.0, "ruin-frame": 1.0, "ruin-collapsed": 1.0, "shacks": 2.5,
+                "barracks": 2.0, "container-homes": 2.0, "shack-tower": 0.6}
+# Rows are arcs about SITE_CENTRE, from each district's nearest point outwards; the gap to the next row is drawn from the
+# first range at the district's near side and from the second at its far side (linearly between). In a row each card's
+# centre stands on the arc so far on from its neighbour's that the two cross in plan SLUM_REACH (near side, far side) of
+# the narrower picture's half width from their centres: no slit between neighbours from anywhere, and rows close up and
+# overlap more with distance, so the horizon has no gap.
+SLUM_ROW_GAP = ((30.0, 42.0), (16.0, 24.0))
+SLUM_REACH = (0.8, 0.55)
+SLUM_SINK = 0.3                    # a card's picture stands this far into the ground ring at its lower end
+# Ruling 16: each card backs an ``open_sky`` occluder, the part of it its neighbours leave in front (from crossing to
+# crossing) up to this share of its picture's height (the shack tower narrows above its foot).
+SLUM_BLOCK = {"shack-tower": 0.4}
+SLUM_BLOCK_SHARE = 0.6
 # r13 決めたこと 9 (Task 7): Oka Dojo (sector ``dojo``), a walled compound north-west of the temple, seen over its walls
 # and from the air (not walkable). Ruling 8: a far box reaching into its lot is cut back to the lot's edge after it is
 # generated (``_clear_dojo_lot``). The wall's centre lines stand 0.8 m in from the lot's west, east and north edges and
@@ -837,7 +869,8 @@ FOREST_L4_BLOCK = 0.6              # Ruling 3: a layer-4 card blocks the sight o
 
 def _forest_occluders(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Ruling 3: one box ``forest-l4-<n>`` per layer-4 card, the lower FOREST_L4_BLOCK of its content turned to its
-    yaw (the box is the axis-aligned hull of that slab, so its depth along X/Z is what the card's yaw leaves)."""
+    yaw (the box is the axis-aligned hull of that slab, so its depth along X/Z is what the card's yaw leaves). r13
+    Ruling 16: the forest stands under open sky (``open_sky``, see ``sightline_failures``)."""
     out = []
     for c in cards:
         if c["layer"] != 4:
@@ -846,7 +879,7 @@ def _forest_occluders(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ex, ez = abs(math.cos(a)) * c["width"] / 2, abs(math.sin(a)) * c["width"] / 2
         out.append({"id": c["id"], "min": [round(c["x"] - ex, 3), c["bottom"], round(c["z"] - ez, 3)],
                     "max": [round(c["x"] + ex, 3), round(c["bottom"] + FOREST_L4_BLOCK * c["height"], 3),
-                            round(c["z"] + ez, 3)]})
+                            round(c["z"] + ez, 3)], "open_sky": True})
     return out
 
 
@@ -1943,6 +1976,10 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
     for boxes in groups.values():           # r13a (決めたこと 5, 6, 9): cleared after they are generated and settled
         boxes[:] = _clear_dojo_lot(_clear_avenue_and_park(boxes))
     _cap(groups, (limit, skytree_limit(sky, masses)))
+    # r13 決めたこと 13: no tower across the river, only the low slum (``_slum``). The boxes across it are left out last,
+    # so every other box stays as it was settled and every stream keeps its draws.
+    for name in ("slum", "ring-a", "ring-b"):
+        groups[name][:] = [b for b in groups[name] if b["max"][2] >= RIVER_Z[0]]
     return [
         {"id": "skytree", "kind": "skytree", **sky},
         {"id": "tokyo-tower", "kind": "tokyo-tower", **tower, "occluder_box": tower_legs},
@@ -2088,6 +2125,138 @@ def _yarol() -> dict[str, Any]:
     }
 
 
+def _arc_in(rect: tuple[tuple[float, float], tuple[float, float]], r: float) -> list[tuple[float, float]]:
+    """The bearings (degrees, increasing) from SITE_CENTRE at which the circle of radius ``r`` about it runs inside
+    ``rect`` ((x0, x1), (z0, z1)), as intervals."""
+    sx, sz = SITE_CENTRE
+    (x0, x1), (z0, z1) = rect
+    cuts = {0.0, 360.0}
+    for x in (x0, x1):
+        if abs(v := (x - sx) / r) <= 1.0:
+            a = math.degrees(math.asin(v))
+            cuts.update({a % 360.0, (180.0 - a) % 360.0})
+    for z in (z0, z1):
+        if abs(v := (z - sz) / r) <= 1.0:
+            a = math.degrees(math.acos(v))
+            cuts.update({a % 360.0, -a % 360.0})
+    marks, out = sorted(cuts), []
+    for a, b in zip(marks, marks[1:]):
+        m = math.radians((a + b) / 2)
+        if b - a > 1e-9 and x0 <= sx + r * math.sin(m) <= x1 and z0 <= sz + r * math.cos(m) <= z1:
+            if out and abs(out[-1][1] - a) < 1e-9:
+                out[-1] = (out[-1][0], b)
+            else:
+                out.append((a, b))
+    return out
+
+
+def _clip(ends: tuple[tuple[float, float], tuple[float, float]],
+          rect: tuple[tuple[float, float], tuple[float, float]]) -> tuple[float, float] | None:
+    """The part (t0, t1 of 0..1) of the segment ``ends`` inside ``rect`` (Liang-Barsky), or None."""
+    (ax, az), (bx, bz) = ends
+    (x0, x1), (z0, z1) = rect
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-(bx - ax), ax - x0), (bx - ax, x1 - ax), (-(bz - az), az - z0), (bz - az, z1 - az)):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                return None
+            continue
+        t = q / p
+        if p < 0.0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+    return (t0, t1) if t0 <= t1 else None
+
+
+def _slum_fits(district: str, ends: tuple[tuple[float, float], tuple[float, float]]) -> bool:
+    """Whether a card's quad (its ends in plan) lies wholly in its district or, for SLUM_STRIP_OF, in the district and
+    SLUM_STRIP together (Ruling 16)."""
+    rects = [SLUM_DISTRICTS[district]] + ([SLUM_STRIP] if district in SLUM_STRIP_OF else [])
+    reach = 0.0
+    for t0, t1 in sorted(c for r in rects if (c := _clip(ends, r)) is not None):
+        if t0 > reach + 1e-9:
+            return False
+        reach = max(reach, t1)
+    return reach >= 1.0 - 1e-9
+
+
+def _slum() -> dict[str, Any]:
+    """決めたこと 13 (Task 11): the slum's cards, district by district, each from its own stream ``slum-<district>``.
+
+    Rows run from the district's nearest point to SITE_CENTRE outwards, each an arc about SITE_CENTRE (SLUM_ROW_GAP).
+    Along each stretch of a row's arc inside the district, cards stand facing SITE_CENTRE, each of a kind drawn by
+    SLUM_WEIGHTS (never its neighbour's), its picture's height from the catalogue and mirrored or not: the first where
+    its quad first fits (``_slum_fits``), each next one on the arc so far on from the card before that the two cross in
+    plan SLUM_REACH of the narrower picture's half width from their centres, or nearer when its quad would not fit
+    there; a stretch ends with the first card that fits nowhere. Each card's picture foot is SLUM_SINK under the ground
+    ring at its quad's lower end. Its occluder (``open_sky``, Ruling 16) is the box round the stretch of the card from
+    crossing to crossing (to its own end at a row's ends), SLUM_BLOCK of its picture's height high."""
+    sx, sz = SITE_CENTRE
+    names = cards.ATLASES["slum-a"]
+    out, occluders = [], []
+    for district, rect in SLUM_ROWS.items():
+        rng, n = stream(f"slum-{district}"), 0
+        (x0, x1), (z0, z1) = rect
+        near = math.hypot(min(max(sx, x0), x1) - sx, min(max(sz, z0), z1) - sz)
+        far = max(math.hypot(x - sx, z - sz) for x in (x0, x1) for z in (z0, z1))
+        r, row, last = near + rng.uniform(*SLUM_ROW_GAP[0]) / 2, 0, None
+        while r < far:
+            f = (r - near) / (far - near)
+            share = SLUM_REACH[0] + (SLUM_REACH[1] - SLUM_REACH[0]) * f
+            stretch: list[tuple[dict[str, Any], float]] = []           # (card, picture half width) along the arc
+            for part, (a, b) in enumerate(_arc_in(rect, r)):
+                prev = None
+                while True:
+                    kinds = [k for k in names if k != last]
+                    kind = rng.choices(kinds, [SLUM_WEIGHTS[k] for k in kinds])[0]
+                    _, lo, hi = cards.CARDS[kind].size
+                    size, mirror = round(rng.uniform(lo, hi), 2), rng.random() < 0.5
+                    half = cards.extent(kind, size)[0] / 2
+                    if prev is None:
+                        step = math.degrees(0.25 * half / r)
+                        tries = [a + k * step for k in range(int((b - a) / step) + 1)]
+                    else:
+                        step = 2.0 * math.degrees(math.atan(share * min(prev[1], half) / r))
+                        tries = [prev[0]["bearing"] + step * (1.0 - k / 8) for k in range(8)]
+                    card = None
+                    for t in tries:
+                        x, z = round(sx + r * math.sin(math.radians(t)), 3), round(sz + r * math.cos(math.radians(t)), 3)
+                        yaw = round(bearing_from((x, z), sx, sz), 5)
+                        if t <= b and _slum_fits(district, cards.ends(kind, x, z, size, yaw, mirror)):
+                            card = {"kind": kind, "district": district, "row": row, "stretch": part,
+                                    "bearing": round(t, 5), "x": x, "z": z, "size": size, "yaw": yaw, "mirror": mirror}
+                            break
+                    if card is None:
+                        break
+                    prev, last = (card, half), kind
+                    stretch.append(prev)
+                stretch.append((None, 0.0))                             # a stretch ends: no crossing past it
+            for i, (c, half) in enumerate(stretch):
+                if c is None:
+                    continue
+                before, after = stretch[i - 1] if i else (None, 0.0), stretch[i + 1]
+                back = r * math.tan(math.radians(c["bearing"] - before[0]["bearing"]) / 2) if before[0] else half
+                on = r * math.tan(math.radians(after[0]["bearing"] - c["bearing"]) / 2) if after[0] else half
+                ends = cards.ends(c["kind"], c["x"], c["z"], c["size"], c["yaw"], c["mirror"])
+                ground = min(ring_height(math.hypot(x, z)) for x, z in ends)
+                c.update(id=f"slum-{district}-{n:04d}", bottom=round(ground - SLUM_SINK, 3))
+                n += 1
+                out.append(c)
+                t = math.radians(c["bearing"])
+                ux, uz = math.cos(t), -math.sin(t)                     # along the arc, towards growing bearings
+                pa, pb = (c["x"] - back * ux, c["z"] - back * uz), (c["x"] + on * ux, c["z"] + on * uz)
+                top = c["bottom"] + SLUM_BLOCK.get(c["kind"], SLUM_BLOCK_SHARE) * c["size"]
+                occluders.append({"id": c["id"], "open_sky": True,
+                                  "min": [round(min(pa[0], pb[0]), 3), c["bottom"], round(min(pa[1], pb[1]), 3)],
+                                  "max": [round(max(pa[0], pb[0]), 3), round(top, 3), round(max(pa[1], pb[1]), 3)]})
+            row += 1
+            gap = [g0 + (g1 - g0) * f for g0, g1 in zip(*SLUM_ROW_GAP)]
+            r += rng.uniform(*gap)
+    return {"districts": {k: [list(x), list(z)] for k, (x, z) in SLUM_DISTRICTS.items()},
+            "strip": [list(SLUM_STRIP[0]), list(SLUM_STRIP[1])], "cards": out, "occluders": occluders}
+
+
 def _dojo() -> dict[str, Any]:
     """Task 7 (決めたこと 9): the plan of Oka Dojo for the sector ``dojo``. ``ground`` is the ground ring's height at the
     lot's highest corner (it rises 4 cm across the lot); the walls' footings and the courtyard reach below the ring. The
@@ -2214,14 +2383,17 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
     occluders += _forest_occluders(forest["cards"])
     dojo = _dojo()
     occluders += dojo["occluders"]                    # Ruling 8: Oka Dojo's wall and main hall
+    slum = _slum()
+    occluders += slum["occluders"]                    # 決めたこと 13, Ruling 16: the slum's cards (open sky over them)
     return {
         "seed": SEED, "far_clip": far_clip, "ground_radius": GROUND_RADIUS, "site_ground": SITE_GROUND,
         "masses": masses, "levee": levee, "backdrop": backdrop,
-        "occluders": [{"id": o["id"], "min": o["min"], "max": o["max"]} for o in occluders],
+        "occluders": [{"id": o["id"], "min": o["min"], "max": o["max"], **({"open_sky": True} if o.get("open_sky") else {})}
+                      for o in occluders],                                    # Ruling 16: open_sky kept
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
         "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
-        "yarol": _yarol(), "dojo": dojo, "hanayashiki": _hanayashiki(),
+        "yarol": _yarol(), "slum": slum, "dojo": dojo, "hanayashiki": _hanayashiki(),
     }
 
 
@@ -2305,18 +2477,51 @@ def ray_hit_distance(origin, direction, box_min, box_max) -> float | None:
     return max(t0, 0.0)
 
 
+def _by_bearing(v: Sequence[float], occluders: list[dict[str, Any]], bearings: list[int]) -> list[list[dict[str, Any]]]:
+    """For each of ``bearings`` (sorted, in 0..360) the occluders whose plan a ray from ``v`` on that bearing can
+    cross, whatever its elevation: those whose corners' bearings from ``v`` span it (all of them when ``v`` stands on
+    the plan). Only narrows down which boxes a ray is tested against (``sightline_failures``)."""
+    out: list[list[dict[str, Any]]] = [[] for _ in bearings]
+    for o in occluders:
+        (x0, _, z0), (x1, _, z1) = o["min"], o["max"]
+        if x0 - 1e-6 <= v[0] <= x1 + 1e-6 and z0 - 1e-6 <= v[2] <= z1 + 1e-6:
+            for hits in out:
+                hits.append(o)
+            continue
+        mid = bearing_from((v[0], v[2]), (x0 + x1) / 2, (z0 + z1) / 2)
+        offs = [(bearing_from((v[0], v[2]), x, z) - mid + 180.0) % 360.0 - 180.0 for x in (x0, x1) for z in (z0, z1)]
+        lo, span = (mid + min(offs) - 1e-6) % 360.0, max(offs) - min(offs) + 2e-6
+        for start, stop in ((lo, min(lo + span, 360.0)), (0.0, lo + span - 360.0)):
+            for i in range(bisect.bisect_left(bearings, start), bisect.bisect_right(bearings, stop)):
+                out[i].append(o)
+    return out
+
+
 def sightline_failures(data: dict[str, Any], *, step_deg: int = 5, elevations: tuple[float, ...] = (0.0, 3.0)) -> list[dict]:
-    """Every ray from every viewpoint must hit an occluder inside the ground ring (Spec 8.1)."""
-    boxes = [(o["min"], o["max"]) for o in data["occluders"]]
+    """Every ray from every viewpoint must hit an occluder inside the ground ring (Spec 8.1), so the ground disc's edge
+    never shows. r13 Ruling 16: across the river the user asked for a low slum under open sky. A ray over the horizon
+    may pass over it: it counts as closed when the horizon ray (elevation 0) from the same viewpoint on the same bearing
+    first meets, inside the ring, an occluder marked ``open_sky`` (the slum's cards, the forest)."""
+    bearings = list(range(0, 360, step_deg))
     failures = []
     for v in data["viewpoints"]:
-        for az in range(0, 360, step_deg):
-            for el in elevations:
-                a, e = math.radians(az), math.radians(el)
+        for az, near in zip(bearings, _by_bearing(v, data["occluders"], bearings)):
+            a = math.radians(az)
+
+            def first(el: float) -> tuple[float, dict[str, Any]] | None:
+                e = math.radians(el)
                 d = (math.cos(e) * math.sin(a), math.sin(e), math.cos(e) * math.cos(a))
-                hits = [t for lo, hi in boxes if (t := ray_hit_distance(v, d, lo, hi)) is not None]
-                if not hits or min(hits) > data["ground_radius"]:
-                    failures.append({"view": v, "az": az, "el": el})
+                hits = [(t, o) for o in near if (t := ray_hit_distance(v, d, o["min"], o["max"])) is not None]
+                hit = min(hits, key=lambda h: h[0], default=None)
+                return hit if hit is not None and hit[0] <= data["ground_radius"] else None
+
+            horizon = first(0.0)
+            for el in elevations:
+                if (horizon if el == 0.0 else first(el)) is not None:
+                    continue
+                if el > 0.0 and horizon is not None and horizon[1].get("open_sky"):
+                    continue
+                failures.append({"view": v, "az": az, "el": el})
     return failures
 
 

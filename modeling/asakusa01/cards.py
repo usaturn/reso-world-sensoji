@@ -52,10 +52,22 @@ CARDS: dict[str, Card] = {
     "momiji": Card("park", "portrait", ("height", 8.0, 12.0)),            # モミジ
     "willow": Card("park", "portrait", ("height", 10.0, 15.0)),           # ヤナギ
     "park-treeline": Card("park", "wide", ("height", 20.0, 30.0)),        # 木立の帯
+    # r13 決めたこと 13: the slum across the river, the user's images of 2026-10-22 (docs_draft/slum/): seven low
+    # buildings, ruins and shacks in wide strips and the shack tower upright (``layout._slum``, sector ``southbank``).
+    "low-apartment": Card("slum", "wide", ("height", 14.0, 18.0)),        # 低いアパート
+    "low-shops": Card("slum", "wide", ("height", 9.0, 12.0)),             # 低い商店
+    "ruin-frame": Card("slum", "wide", ("height", 16.0, 20.0)),           # 骨組みの廃墟
+    "ruin-collapsed": Card("slum", "wide", ("height", 12.0, 16.0)),       # 崩れかけの廃墟
+    "shacks": Card("slum", "wide", ("height", 6.0, 9.0)),                 # 小屋の集まり
+    "barracks": Card("slum", "wide", ("height", 6.0, 8.0)),               # バラック
+    "container-homes": Card("slum", "wide", ("height", 8.0, 11.0)),       # コンテナの住まい
+    "shack-tower": Card("slum", "portrait", ("height", 25.0, 35.0)),      # 小屋の塔
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing order
     "park-a": ("zelkova", "ginkgo", "camphor", "black-pine", "sakura", "momiji", "willow", "park-treeline"),
+    "slum-a": ("low-apartment", "low-shops", "ruin-frame", "ruin-collapsed", "shacks", "barracks", "container-homes",
+               "shack-tower"),
 }
 
 

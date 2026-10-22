@@ -1,15 +1,15 @@
 """Sector ``backdrop``: far scenery without colliders (Spec 4.2).
 
-Box groups (rings, slum, north bank, Rokku; r11 the river ends and the riverside blocks; r13a the park's rim)
-become one mesh per group; the landmarks (Tokyo Tower, central district, church, mosque) are one mesh each (r13a:
+Box groups (rings, north bank, Rokku; r11 the river ends and the riverside blocks; r13a the park's rim) become one
+mesh per group (r13 決めたこと 13: none stands across the river any more, so the ``slum`` group is empty and left out;
+the slum is image cards in the sector ``southbank``); the landmarks (Tokyo Tower, central district, church, mosque) are one mesh each (r13a:
 Hanayashiki left for its own sector ``hanayashiki``). r13a's Shinjuku Imperial Park is four: its ground, its pond, its
 trees and its treeline (image cards). The Sky Tree is a Meshy model (#93,
 ``skytree``) in place of stage 1's procedural trunk and decks.
 
 Stage 6 dresses the boxes (Spec 4.2, 5.1-1) while keeping their layout footprints: baked window bands
-(``far_*`` materials), a roof cap, plant rooms, masts with an aviation light and setbacks on the high-rises,
-broken crowns on the high-rises across the river, neon on the slum blocks that face the river and water tanks
-on the mid-rise. Every fitting stays on its own box's roof, below the box's ``headroom`` (the layout keeps
+(``far_*`` materials), a roof cap, plant rooms, masts with an aviation light and setbacks on the high-rises and
+water tanks on the mid-rise. Every fitting stays on its own box's roof, below the box's ``headroom`` (the layout keeps
 the Tokyo Tower corridor and the Sky Tree over the Hozomon clear), and draws from a string seed of its box.
 
 Wave 2 hangs the giant LED adverts (Spec 4.2 全周, 5.1-1): one sprite-sheet screen (``far_ads.py``) on the wall
@@ -26,7 +26,7 @@ from modeling.asakusa01 import SEED
 from modeling.asakusa01 import cards, far_ads
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import shapes
-from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, PARK_PATH_LIFT, RIVER_Z,
+from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, PARK_PATH_LIFT,
                                       SKYTREE, lawn_y, park_edge_z)
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR, PROXY
@@ -37,9 +37,6 @@ ROOF_HEADROOM = 40.0           # roof fittings rise at most this far above a box
 CAP = 1.2                      # roof slab (parapet) on top of a high-rise
 SETBACK_MIN_H = 140.0          # only towers taller than this may step back
 TOWER_FACADES = (("far_glass", 0.45), ("far_ribbon", 0.35), ("far_grid", 0.2))
-BROKEN_SHARE = 0.6             # high-rises across the river with a broken crown
-NEON_SHARE = 0.35              # slum blocks with a neon sign on the face towards the river
-NEON_ROWS_Z = -260.0           # ... among those whose north face is no farther south than this
 TANK_SHARE = 0.4               # mid-rise blocks with a water tank on the roof
 
 # Wave 2: the towers that carry a giant advert, and its sheet. They hang only where the whole screen is seen from the
@@ -48,9 +45,14 @@ TANK_SHARE = 0.4               # mid-rise blocks with a water tank on the roof
 # from across the river. r11 (R-12): the seven on the ring-a towers inside Mayoigamori's footprint went with their
 # towers (not moved); ring-a-054, cut back to the west of the south road, keeps its advert. r12 (決めたこと 6): the
 # forest, now as tall as the towers, hides ring-b-029 (east of it) and ring-a-054 (west of it) from every viewpoint;
-# their adverts went (the user accepted fewer adverts).
+# their adverts went (the user accepted fewer adverts). r13 決めたこと 13: no tower stands across the river any more, so
+# ring-b-072's advert went with it; three hang on high-rises north of the river instead, east and west of the site,
+# which the promenade sees (its points out to the lookouts count as walkable since 決めたこと 3): ring-a-019 from X 100,
+# ring-a-063 from the west lookout, ring-b-078 from X -100. They show the three sheets no screen used.
 ADS: tuple[tuple[str, str], ...] = (
-    ("ring-b-072", "far_ad_tall_2"),
+    ("ring-a-019", "far_ad_wide_1"),
+    ("ring-a-063", "far_ad_tall_3"),
+    ("ring-b-078", "far_ad_wide_2"),
 )
 # Stage 7 (D): the Rokku blocks (layout ``led``) show a big LED screen on the face towards the site (Spec 4.2 東の
 # 大型 LED 画面). Stage 1 left a bare ``led`` panel there, a blank white plane from the levee; the screens hang like
@@ -143,22 +145,6 @@ def tower_parts(b: dict[str, Any], material: str | None = None) -> list[g.MeshDa
     return parts + _roof(b["id"], rng, x0, x1, z0, z1, y1, b.get("headroom", ROOF_HEADROOM))
 
 
-def broken_parts(b: dict[str, Any]) -> list[g.MeshData]:
-    """A high-rise across the river with its top floors gone: the shell stops short and two or three of its
-    four quarters still stand to a ragged height."""
-    rng = _rng("broken", b)
-    (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
-    cut = y1 - rng.uniform(12.0, 24.0)
-    parts = _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, cut, "far_slum")
-    xm, zm = x0 + (x1 - x0) * rng.uniform(0.35, 0.65), z0 + (z1 - z0) * rng.uniform(0.35, 0.65)
-    quarters = ((x0, xm, z0, zm), (xm, x1, z0, zm), (x0, xm, zm, z1), (xm, x1, zm, z1))
-    for k in sorted(rng.sample(range(4), rng.choice((2, 3)))):
-        qx0, qx1, qz0, qz1 = quarters[k]
-        parts.extend(_slab(f"{b['id']}-stub-{k}", qx0, qx1, qz0, qz1, cut, rng.uniform(cut + 3.0, y1),
-                           "far_slum"))
-    return parts
-
-
 def midrise_parts(b: dict[str, Any], cap: bool = False) -> list[g.MeshData]:
     """A mid-rise block with window bands; with ``cap`` a roof slab and the high-rise roof fittings, else a water
     tank on some roofs."""
@@ -177,40 +163,16 @@ def midrise_parts(b: dict[str, Any], cap: bool = False) -> list[g.MeshData]:
     return parts
 
 
-def slum_parts(b: dict[str, Any]) -> list[g.MeshData]:
-    """A slum block; some of those near the river carry a red or cyan neon sign on their north face (it stands
-    5 cm proud of the wall, so a neighbour flush against that face hides it instead of being cut by it)."""
-    rng = _rng("slum", b)
-    (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
-    parts = _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_slum")
-    if z1 > NEON_ROWS_Z and rng.random() < NEON_SHARE:
-        upright = rng.random() < 0.5
-        if upright:
-            sw, sh = rng.uniform(1.2, 2.0), rng.uniform(5.0, 10.0)
-        else:
-            sw, sh = rng.uniform(3.0, 8.0), rng.uniform(1.2, 2.8)
-        sw, sh = min(sw, x1 - x0 - 1.0), min(sh, y1 - y0 - 6.0)
-        sx = rng.uniform(x0 + sw / 2 + 0.5, x1 - sw / 2 - 0.5)
-        sy = rng.uniform(y0 + 4.0 + sh / 2, y1 - 1.0 - sh / 2)
-        material = "neon_red" if rng.random() < 0.7 else "led"
-        parts.append(g.box(f"{b['id']}-neon", (sx, sy, z1 - 0.1), (sw, sh, 0.3), material))
-    return parts
-
-
 RIVERFRONT_FINE_X = 500.0          # riverfront blocks with their centre inside |X| < this get the windowed mid-rise build
 
 
 def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
-    if group in ("ring-a", "ring-b"):
-        if b["max"][2] < RIVER_Z[0]:                        # across the river: the slum's own high-rises
-            return broken_parts(b) if _rng("south", b).random() < BROKEN_SHARE else tower_parts(b, "far_slum")
+    if group in ("ring-a", "ring-b"):                   # r13 決めたこと 13: none across the river any more
         return tower_parts(b)
     if group == "named":                                # r13a: Oka Dojo left the group for its own sector
         return midrise_parts(b, cap=True)
     if group in ("northbank", "corridor-far"):
         return midrise_parts(b)
-    if group == "slum":
-        return slum_parts(b)
     if group in ("river-ends", "park-rim"):             # r11: the rows closing the river's ends; r13a: the park's rim
         return tower_parts(b)
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
@@ -481,6 +443,8 @@ def backdrop_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             out.extend(park_assemblies(item))
             continue
         if item["kind"] == "boxes":
+            if not item["boxes"]:                       # r13 決めたこと 13: the slum's boxes, all across the river
+                continue
             parts = []
             for b in item["boxes"]:
                 own = _far_parts(item["id"], b)

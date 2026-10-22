@@ -4,14 +4,18 @@ Phase A holds one object, the bar Yarol (``southbank-yarol``, one assembly, one 
 X -432 to -408, Z -186 to -172 before the turn: a dark armoured 14 m box with a roof edge, pipes up its corners and along its sides, the
 storefront image (``yarol``, 16 m wide) 0.15 m off the north wall and the blue neon sign (``yarol_neon``, 14 x 3.5 m)
 over the roof edge (above the card), both facing yaw 35 degrees (Ruling 7), so the promenade sees them nearly face-on.
-Every part is in world coordinates, the turn baked in. Phase B
-adds the slum cards to this sector.
+Every part is in world coordinates, the turn baked in.
+
+r13 決めたこと 13 (Task 11): the low slum across the river, one object per district (``southbank-slum-<district>``, one
+mesh each): the layout's cards (``layout._slum``), each one quad of the ``slum-a`` atlas facing the site. Each object
+backs its cards' ``open_sky`` occluders.
 """
 from __future__ import annotations
 
 import math
 from typing import Any
 
+from modeling.asakusa01 import cards
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.sectors import register
 
@@ -74,6 +78,18 @@ def _north_parts(y: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
+def slum_assemblies(slum: dict[str, Any]) -> list[g.Assembly]:
+    """One object per district: its cards (single quads, ``cards.placed``), in the layout's order."""
+    out = []
+    for district in slum["districts"]:
+        own = [c for c in slum["cards"] if c["district"] == district]
+        parts = [cards.placed(c, cross=False) for c in own]
+        out.append(g.Assembly("southbank-slum", f"southbank-slum-{district}", "southbank", (0.0, 0.0, 0.0), parts,
+                              {"sheets": [p.name for p in parts], "occludes": [c["id"] for c in own]}))
+    return out
+
+
 @register("southbank")
 def southbank_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
-    return [g.Assembly("southbank-yarol", "southbank-yarol", "southbank", (0.0, 0.0, 0.0), yarol_parts(data["yarol"]), {})]
+    return [g.Assembly("southbank-yarol", "southbank-yarol", "southbank", (0.0, 0.0, 0.0), yarol_parts(data["yarol"]), {}),
+            *slum_assemblies(data["slum"])]

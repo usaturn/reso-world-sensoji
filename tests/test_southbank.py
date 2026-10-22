@@ -1,9 +1,10 @@
-"""Sector ``southbank`` (r13 決めたこと 8): the bar Yarol stands in its lot on the ground, faces north and clears the forest."""
+"""Sector ``southbank`` (r13 決めたこと 8): the bar Yarol stands in its lot on the ground, faces north and clears the forest.
+決めたこと 13 (Task 11): the low slum across the river, image cards in three districts, and no tower there any more."""
 import math
 from functools import cache
 
+from modeling.asakusa01 import cards, layout
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01 import layout
 from modeling.asakusa01.sectors import resource_report, sector_assemblies
 
 
@@ -18,7 +19,8 @@ def _parts():
 
 
 def test_one_assembly_one_mesh():
-    assert [a.name for a in _data()[1]] == ["southbank-yarol"]
+    # Yarol, then one object (one mesh) per slum district (決めたこと 13).
+    assert [a.name for a in _data()[1]] == ["southbank-yarol", *(f"southbank-slum-{d}" for d in layout.SLUM_DISTRICTS)]
 
 
 def test_building_in_its_lot_on_the_ground():
@@ -84,6 +86,111 @@ def test_no_forest_card_crosses_the_building():
 
 
 def test_triangles_stay_small():
-    report = resource_report(_data()[1], "southbank")
+    report = resource_report(_data()[1][:1], "southbank")
     assert report["triangles"] <= 2000
     print("southbank triangles", report["triangles"])
+
+
+# --------------------------------------------------------------------------- 決めたこと 13: the slum across the river
+
+
+def _slum_cards():
+    return _data()[0]["slum"]["cards"]
+
+
+def _in(rect, x, z, pad=0.0):
+    (x0, x1), (z0, z1) = rect
+    return x0 - pad <= x <= x1 + pad and z0 - pad <= z <= z1 + pad
+
+
+def _along(c, steps=40):
+    """Points along a card's quad in plan, end to end (``cards.ends``)."""
+    (ax, az), (bx, bz) = cards.ends(c["kind"], c["x"], c["z"], c["size"], c["yaw"], c["mirror"])
+    return [(ax + (bx - ax) * k / steps, az + (bz - az) * k / steps) for k in range(steps + 1)]
+
+
+def test_no_tower_stands_across_the_river_but_the_river_ends():
+    # 決めたこと 13: south of the river only the low slum (the river ends' columns stay until Task 12 replaces them).
+    for item in _data()[0]["backdrop"]:
+        for b in item.get("boxes", []):
+            assert b["max"][2] >= layout.RIVER_Z[0] or b["id"].startswith("river-end-"), b["id"]
+
+
+def test_slum_cards_stand_in_their_districts_clear_of_the_forest_yarol_and_the_road():
+    # A card's centre stands in its district (the behind district's also in the strip), its whole quad in that district
+    # or (Ruling 16) in the strip between Hiruko and the behind district south of the south road's end; never on the
+    # forest, Yarol's lot or the south road.
+    data = _data()[0]
+    forest = (data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"])
+    road = (data["roadway"]["south_road"]["x"], data["roadway"]["south_road"]["z"])
+    for c in _slum_cards():
+        own = layout.SLUM_DISTRICTS[c["district"]]
+        assert _in(layout.SLUM_ROWS[c["district"]], c["x"], c["z"]), c["id"]     # behind: its rows run on over the strip
+        for x, z in _along(c):
+            assert _in(own, x, z) or (c["district"] in ("hiruko", "behind") and _in(layout.SLUM_STRIP, x, z)), c["id"]
+            assert not _in(forest, x, z) and not _in(layout.YAROL_LOT, x, z), c["id"]
+            assert not _in(road, x, z, layout.ROAD_VERGE), c["id"]
+
+
+def test_slum_cards_have_their_catalogue_heights_face_the_site_and_stand_in_the_ground():
+    # Every kind of the user's eight pictures, at its catalogue height, facing SITE_CENTRE, its picture's foot sunk a
+    # little into the ground ring along the whole card.
+    sx, sz = layout.SITE_CENTRE
+    kinds = set()
+    for c in _slum_cards():
+        kinds.add(c["kind"])
+        _, lo, hi = cards.CARDS[c["kind"]].size
+        assert lo <= c["size"] <= hi, c["id"]
+        m = cards.placed(c, cross=False)
+        n = g.face_normal([m.vertices[i] for i in m.faces[0]])
+        to = (sx - c["x"], sz - c["z"])
+        assert (n[0] * to[0] + n[2] * to[1]) / math.hypot(*to) > math.cos(math.radians(0.5)), c["id"]
+        ground = min(layout.ring_height(math.hypot(x, z)) for x, z in _along(c, 4))
+        assert ground - 1.0 <= c["bottom"] <= ground - 0.1, c["id"]
+        assert min(v[1] for v in m.vertices) < ground, c["id"]
+    assert kinds == set(cards.ATLASES["slum-a"])
+
+
+def test_slum_rows_cross_their_neighbours_and_close_up_with_distance():
+    # Neighbours along a row (a stretch of its arc inside the district) cross in plan inside both pictures (no slit
+    # between them from anywhere), and the rows close up with distance: the far half of a district has narrower gaps
+    # between rows and more overlap between neighbours.
+    rows = {}
+    for c in _slum_cards():
+        rows.setdefault((c["district"], c["row"], c["stretch"]), []).append(c)
+    sx, sz = layout.SITE_CENTRE
+    for district in layout.SLUM_DISTRICTS:
+        radii, reach = [], []
+        for (d, _, k), row in sorted(rows.items()):
+            if d != district:
+                continue
+            row.sort(key=lambda c: c["bearing"])
+            radius = math.hypot(row[0]["x"] - sx, row[0]["z"] - sz)
+            if not radii or radius > radii[-1] + 1e-3:          # a row's later stretches stand on the same arc
+                radii.append(radius)
+            for a, b in zip(row, row[1:]):
+                (pa, qa), (pb, qb) = cards.ends(a["kind"], a["x"], a["z"], a["size"], a["yaw"], a["mirror"]), \
+                    cards.ends(b["kind"], b["x"], b["z"], b["size"], b["yaw"], b["mirror"])
+                ha, hb = cards.extent(a["kind"], a["size"])[0] / 2, cards.extent(b["kind"], b["size"])[0] / 2
+                ua = ((qa[0] - pa[0]) / math.dist(pa, qa), (qa[1] - pa[1]) / math.dist(pa, qa))
+                ub = ((qb[0] - pb[0]) / math.dist(pb, qb), (qb[1] - pb[1]) / math.dist(pb, qb))
+                den = ua[0] * ub[1] - ua[1] * ub[0]
+                assert abs(den) > 1e-9, (a["id"], b["id"])
+                dx, dz = b["x"] - a["x"], b["z"] - a["z"]
+                ta, tb = (dx * ub[1] - dz * ub[0]) / den, (dx * ua[1] - dz * ua[0]) / den   # the crossing from each centre
+                assert abs(ta) < ha and abs(tb) < hb, (a["id"], b["id"])
+                reach.append((radius, max(abs(ta) / ha, abs(tb) / hb)))
+        assert radii == sorted(radii) and len(radii) > 10, district
+        mid = (radii[0] + radii[-1]) / 2
+        gaps = [(r0, r1 - r0) for r0, r1 in zip(radii, radii[1:])]
+        near = [d for r, d in gaps if r < mid]
+        far = [d for r, d in gaps if r >= mid]
+        assert sum(far) / len(far) < sum(near) / len(near), district
+        assert (sum(s for r, s in reach if r >= mid) / sum(r >= mid for r, _ in reach)
+                < sum(s for r, s in reach if r < mid) / sum(r < mid for r, _ in reach)), district
+
+
+def test_slum_triangle_budget():
+    report = resource_report(_data()[1][1:], "southbank")
+    print("slum cards", len(_slum_cards()), "triangles", report["triangles"], report["triangles_per_object"])
+    assert report["triangles"] <= 20_000

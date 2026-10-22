@@ -185,24 +185,30 @@ SITE_CENTRE = (0.0, -5.0)
 FOREST_GROUND_LIFT = 0.4           # the forest floor over the ground ring
 CARD_SINK = 0.3                    # a card's foot is sunk this far into the floor
 # r12 (決めたこと 5): the rows of layers 1-3, each laid west to east inside its own Z band: name -> (layer, band, the
-# kinds it may draw or None for every kind of its layer). Ruling 8: the ground flowers stand on the bank, a row of
-# their own between the front rows and the water.
+# kinds it may draw or None for every kind of its layer). Ruling 8 (r11), r12 Ruling 8: the ground flowers stand only
+# on the bank, a row of their own between the front rows and the water; the front rows draw the other plants.
+FOREST_GROUND_FLOWERS = ("rafflesia", "hydnora", "stapelia")
+FOREST_FRONT_PLANTS = tuple(k for k, v in mayoiga.KINDS.items() if 1 in v.layers and k not in FOREST_GROUND_FLOWERS)
 FOREST_ROWS: dict[str, tuple[int, tuple[float, float], tuple[str, ...] | None]] = {
-    "bank": (1, (-170.0, -152.0), ("rafflesia", "hydnora", "stapelia")),
-    "l1a": (1, (-188.0, -160.0), None), "l1b": (1, (-202.0, -188.0), None), "l1c": (1, (-216.0, -202.0), None),
+    "bank": (1, (-170.0, -152.0), FOREST_GROUND_FLOWERS),
+    "l1a": (1, (-188.0, -160.0), FOREST_FRONT_PLANTS), "l1b": (1, (-202.0, -188.0), FOREST_FRONT_PLANTS),
+    "l1c": (1, (-216.0, -202.0), FOREST_FRONT_PLANTS),
     "l2a": (2, (-255.0, -222.0), None), "l2b": (2, (-288.0, -255.0), None), "l2c": (2, (-320.0, -288.0), None),
     "l3a": (3, (-440.0, -350.0), None), "l3b": (3, (-520.0, -440.0), None),
 }
-# r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths east of the one
-# before it, so neighbours overlap by 35-55 %.
+# r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths from the one
+# before it in plan, east of it, so neighbours overlap by 35-55 %. Its depth is drawn in its band no farther from the
+# one before than FOREST_ROW_DEPTH of that step (final review: small ground flowers in the bank's 18 m band).
 FOREST_ROW_STEP = (0.45, 0.65)
+FOREST_ROW_DEPTH = 0.9
 FOREST_L4_Z = (-720.0, -680.0)
 FOREST_L4_OVERLAP = 0.15           # share of a layer-4 card's angular width (from SITE_CENTRE) over the one before it
 CARD_WEIGHTS = {2: {"tree": 2.0, "banyan": 2.0}}   # Ruling 2: otherwise every kind of a layer is as likely
 PELICAN_HANG = (40.0, 70.0)        # Ruling 2: the pelican flower's vine hangs, its foot this high over the floor (r12)
-# r12 Ruling 6: a hanging pelican-flower's quad tops out at least PELICAN_UNDER under the lowest content top of the
-# layer-2 trees that cover it as seen from SITE_CENTRE. It is lowered first (its foot no lower than PELICAN_MIN_HANG
-# over the floor), then shrunk.
+# r12 Ruling 6: seen from SITE_CENTRE, a hanging pelican-flower's quad tops out under the layer-2 trees that cover it,
+# PELICAN_UNDER (at its own distance) under the lowest of their content top edges, so no cut top of a vine shows
+# against the sky (final review #1: by elevation, not by height). It is lowered first (its foot no lower than
+# PELICAN_MIN_HANG over the floor), then shrunk.
 PELICAN_UNDER = 10.0
 PELICAN_MIN_HANG = 20.0
 # Spec 12.7: from every viewpoint a card is seen within 20 degrees of face on. Near cards well east or west of the
@@ -644,49 +650,54 @@ def _forest_occluders(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
-    """The Mayoigamori cards (Spec 12.3 マヨイガモリ, 12.6; 決めたこと 10, Rulings 2 and 8; r12 決めたこと 5, Rulings 3
-    to 7), all drawn from the stream ``forest``. Layers 1 to 3 are the rows of FOREST_ROWS (``row`` is the row's name),
-    each laid west to east: its first card's west end on the footprint's west edge, each next card FOREST_ROW_STEP of
-    the two half widths east of the one before (so they overlap), its last card the one whose east end reaches the east
-    edge. A card is left out unless every viewpoint sees it face on, at the back of its band at the latest (its slot
-    keeps its place in the row). No card has the kind of its neighbour in its row (r12 Ruling 1). Layer 4 (``row``
-    "l4") lays treeline cards side by side, each over the one before it as seen from SITE_CENTRE, from the footprint's
-    west edge to its east edge. A treeline strip keeps its depth in its band and shrinks to fit the footprint (Ruling
-    4); a card whose quad would reach into an air lane's clearance is shortened under it (Rulings 3 and 5); a hanging
-    pelican-flower is lowered, then shrunk, under the layer-2 trees behind it (Ruling 6: the trees' rows are laid
-    first). A card that shrinks is placed again at its new size, so it still overlaps the card before it."""
+    """The Mayoigamori cards (Spec 12.3 マヨイガモリ, 12.6; 決めたこと 10, Rulings 2 and 8; r12 決めたこと 5, Rulings 3 to 7), all
+    drawn from the stream ``forest``. Layers 1 to 3 are the rows of FOREST_ROWS (``row`` is the row's name), each
+    laid west to east: its first card's west end on the footprint's west edge, each next card FOREST_ROW_STEP of the
+    two half widths from the one before in plan, east of it (so they overlap; FOREST_ROW_DEPTH keeps their depths
+    close enough), its last card the one whose east end reaches the east edge. A card is left out unless every
+    viewpoint sees it face on, at the back of its band at the latest (its slot keeps its place in the row). No card
+    has the kind of its neighbour in its row (r12 Ruling 1). Layer 4 (``row`` "l4") lays treeline cards side by
+    side, each over the one before it as seen from SITE_CENTRE, from the footprint's west edge to its east edge. A
+    treeline strip keeps its depth in its band and shrinks to fit the footprint (Ruling 4); a card whose quad would
+    reach into an air lane's clearance is shortened under it (Rulings 3 and 5); a hanging pelican-flower is lowered,
+    then shrunk, under the layer-2 trees behind it (Ruling 6: the trees' rows are laid first). A card that shrinks
+    is placed again at its new size, so it still overlaps the card before it."""
     rng, cards, views = stream("forest"), [], _viewpoints()
-    lanes, trees = _air_lanes(backdrop), []          # trees: (west angle, east angle, content top) of layer 2
+    lanes, trees = _air_lanes(backdrop), []          # trees: (west angle, east angle, top, distance) of layer 2
     sx, sz = SITE_CENTRE
+    eye = GROUND_TOP + EYE                           # the eye at SITE_CENTRE
 
     def pick(layer: int, avoid: set[str | None], only: tuple[str, ...] | None = None) -> str:
         names, weights = _card_kinds(layer, only)
         keep = [i for i, k in enumerate(names) if k not in avoid]
         return rng.choices([names[i] for i in keep], [weights[i] for i in keep])[0]
 
-    def face_on(x: float, z: float, half: float, band: tuple[float, float]) -> tuple[float, float] | None:
-        """The card kept inside the footprint and stepped back (south, inside its band) until every viewpoint sees it
-        within CARD_FACE_ON_DEG of face on (Spec 12.7); None if not even the back of its band does."""
+    def face_on(centre: Callable[[float, float], float], z: float, half: float,
+                band: tuple[float, float]) -> tuple[float, float] | None:
+        """The card, its centre where ``centre(half, z)`` puts it, kept inside the footprint and stepped back (south,
+        inside its band) until every viewpoint sees it within CARD_FACE_ON_DEG of face on (Spec 12.7); None if not
+        even the back of its band does."""
         while True:
-            cx, cz = _inside(x, z, half)
+            cx, cz = _inside(centre(half, z), z, half)
             if _turn(cx, cz, views) <= CARD_FACE_ON_DEG:
                 return cx, cz
             if z <= band[0]:
                 return None
             z = max(z - CARD_STEP_BACK, band[0])
 
-    def west_edge(z: float, half: float) -> float:
+    def west_edge(half: float, z: float) -> float:
         """The centre's X that puts the west end of a card at depth ``z`` on the footprint's west edge."""
         x = FOREST_X[0]
         for _ in range(8):
             x = FOREST_X[0] + 0.01 + half * math.cos(math.radians(bearing_from((x, z), *SITE_CENTRE)))
         return x
 
-    def after(x: float, half: float, g: float, hw: float) -> float:
-        """The centre's X of a row's card ``hw`` half wide after the slot at ``x`` (``half`` wide), ``g`` its step."""
-        return x + g * (half + hw)
+    def after(x: float, z: float, half: float, g: float, hw: float, zz: float) -> float:
+        """The centre's X of a row's card ``hw`` half wide at depth ``zz`` that stands ``g`` of the two half widths
+        from the slot before it (at ``x``, ``z``, ``half`` wide) in plan, east of it."""
+        return x + math.sqrt(max((g * (half + hw)) ** 2 - (zz - z) ** 2, 0.0))
 
-    def over(edge: float, z: float, hw: float) -> float:
+    def over(edge: float, hw: float, z: float) -> float:
         """Layer 4: the centre's X at depth ``z`` that puts the west end of a card ``hw`` half wide FOREST_L4_OVERLAP
         of its own angular width over the angle ``edge`` (from SITE_CENTRE) of the east end of the card before it."""
         phi = edge
@@ -722,22 +733,24 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
         return scale
 
     def under_trees(card: dict[str, Any]) -> float | None:
-        """Ruling 6: the highest a hanging card's quad may top out, PELICAN_UNDER under the lowest content top of the
-        layer-2 trees that cover it as seen from SITE_CENTRE; None if no tree does."""
+        """Ruling 6: the highest a hanging card's quad may top out, PELICAN_UNDER under the lowest top edge of the
+        layer-2 trees that cover it as seen from SITE_CENTRE; None if no tree does. A tree's top edge at the height T
+        and (its far end's) distance D hides up to eye + (T - eye) d / D at the card's distance d."""
         west, east = span(card)
-        tops = [top for a, b, top in trees if a < east and b > west]
-        return min(tops) - PELICAN_UNDER if tops else None
+        d = math.hypot(card["x"] - sx, card["z"] - sz)
+        caps = [eye + (top - eye) * d / far for a, b, top, far in trees if a < east and b > west]
+        return min(caps) - PELICAN_UNDER if caps else None
 
     def place(layer: int, row: str, kind: str, size: tuple[float, float], z: float, band: tuple[float, float],
-              hang: float | None, mirror: bool, centre: Callable[[float], float]) -> dict[str, Any] | None:
-        """The card of the drawn ``size`` at depth ``z``, its centre where ``centre(half width)`` puts it. A strip
+              hang: float | None, mirror: bool, centre: Callable[[float, float], float]) -> dict[str, Any] | None:
+        """The card of the drawn ``size`` at depth ``z``, its centre where ``centre(half width, z)`` puts it. A strip
         keeps its depth and shrinks to fit the footprint (Ruling 4), any other card steps back for the face-on rule;
         then a card that reaches into an air lane shrinks (Rulings 3, 5), a hanging card over the trees behind it is
         lowered and then shrinks (Ruling 6), and a card that shrank is placed again. None unless every viewpoint sees
         it face on."""
         def fits(s: float) -> bool:
             """Whether the strip at ``s`` times its size, placed where ``centre`` puts it, fits the footprint."""
-            return _fit_strip(centre(s * w / 2), z, s * w / 2)[1] >= s * w / 2 - 1e-3
+            return _fit_strip(centre(s * w / 2, z), z, s * w / 2)[1] >= s * w / 2 - 1e-3
 
         w, h = size
         for _ in range(32):
@@ -748,11 +761,11 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
                     for _ in range(40):
                         lo, hi = ((lo + hi) / 2, hi) if fits((lo + hi) / 2) else (lo, (lo + hi) / 2)
                     w, h, shrunk = w * lo, h * lo, True
-                x, half = _fit_strip(centre(w / 2), z, w / 2)
+                x, half = _fit_strip(centre(w / 2, z), z, w / 2)
                 w, h = 2 * half, h * 2 * half / w
                 spot = (x, z) if _turn(x, z, views) <= CARD_FACE_ON_DEG else None
             else:
-                spot = face_on(centre(w / 2), z, w / 2, band)
+                spot = face_on(centre, z, w / 2, band)
             if spot is None:
                 return None
             card = make(layer, row, kind, *spot, w, h, hang, mirror)
@@ -777,27 +790,35 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
         layer = card["layer"]
         cards.append(dict(card, id=f"forest-l{layer}-{sum(c['layer'] == layer for c in cards):03d}"))
         if layer == 2:
-            trees.append((*span(card), card["bottom"] + card["height"]))
+            far = max(math.hypot(x - sx, z - sz) for x, z in _ends(card["x"], card["z"], card["width"] / 2))
+            trees.append((*span(card), card["bottom"] + card["height"], far))
 
     # Ruling 6: the trees' rows first, so a hanging pelican-flower in layer 1 can be fitted under them.
     for name in sorted(FOREST_ROWS, key=lambda n: FOREST_ROWS[n][0] != 2):
         layer, band, only = FOREST_ROWS[name]
-        x, half, last, placed = None, 0.0, None, None      # the slot before (x, half width), the card before
+        x, z0, half, last, placed = None, 0.0, 0.0, None, None   # the slot before (x, z, half width), the card before
         for _ in range(256):
             kind = pick(layer, {last}, only)
             size = _card_size(rng, kind)
-            z = rng.uniform(*band)
-            centre = partial(west_edge, z) if x is None else partial(after, x, half, rng.uniform(*FOREST_ROW_STEP))
+            if x is None:
+                centre, z = west_edge, rng.uniform(*band)
+            else:
+                g = rng.uniform(*FOREST_ROW_STEP)
+                reach = FOREST_ROW_DEPTH * g * (half + size[0] / 2)
+                lo, hi = max(band[0], z0 - reach), min(band[1], z0 + reach)
+                u = rng.random()
+                z = lo + u * (hi - lo) if lo < hi else min(max(z0, band[0]), band[1])
+                centre = partial(after, x, z0, half, g)
             hang = rng.uniform(*PELICAN_HANG) if kind == "pelican-flower" else None
             card = place(layer, name, kind, size, z, band, hang, rng.random() < 0.5, centre)
             if card is not None and placed is not None and card["x"] <= placed:
                 break                          # pulled back off the east edge west of the card before: that one ends
             if card is not None:
                 add(card)
-                last, placed, x, half = kind, card["x"], card["x"], card["width"] / 2
+                last, placed, x, z0, half = kind, card["x"], card["x"], card["z"], card["width"] / 2
                 end = _ends(card["x"], card["z"], half)[1][0]
             else:
-                x, half = centre(size[0] / 2), size[0] / 2
+                x, z0, half = centre(size[0] / 2, z), z, size[0] / 2
                 end = _ends(x, z, half)[1][0]
             if end >= FOREST_X[1] - 0.02:
                 break
@@ -812,10 +833,10 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
         last = pick(4, {last})
         size = _card_size(rng, last)
         z = rng.uniform(*FOREST_L4_Z)
-        centre = partial(west_edge, z) if edge is None else partial(over, edge, z)
+        centre = west_edge if edge is None else partial(over, edge)
         card = place(4, "l4", last, size, z, FOREST_L4_Z, None, rng.random() < 0.5, centre)
         if card is None:
-            raise RuntimeError(f"layer-4 card at {centre(size[0] / 2)}, {z} is not seen face on")
+            raise RuntimeError(f"layer-4 card at {centre(size[0] / 2, z)}, {z} is not seen face on")
         add(card)
         _, (ex, ez) = _ends(card["x"], card["z"], card["width"] / 2)
         if ex >= FOREST_X[1] - 0.02:

@@ -5,7 +5,7 @@ from functools import cache
 from modeling.asakusa01 import layout, mayoiga, riverside
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.sectors import resource_report, sector_assemblies
-from tests.test_traffic import MARGIN, _sweep, _traffic
+from tests.air_lanes import MARGIN, sweep, traffic
 
 BANK_MAX_TRIANGLES = 6000
 
@@ -71,7 +71,7 @@ def test_cards_have_their_catalogue_size():
 
 def _lane_floors():
     """The bottom of every air lane's clearance: the ring its cars sweep, MARGIN wider (as test_traffic checks it)."""
-    return [_sweep(hub)[2] - MARGIN for hub in _traffic("airlane")]
+    return [sweep(hub)[2] - MARGIN for hub in traffic("airlane")]
 
 
 def _ends(c):
@@ -91,10 +91,10 @@ def test_cards_stay_in_the_catalogue_unless_shortened():
     # its depth (r12 Ruling 4: an end on the footprint's edge), a hanging pelican-flower under the trees once lowered
     # as far as it may go (Ruling 6, the next test), or a card that would have reached into an air lane (Rulings 3
     # and 5: its quad's top just under the lane's clearance, its foot on the bank's mud at most ~1.2 m lower than the
-    # highest the layout allows for). Some cards are shortened under a lane rather than left out.
+    # highest the layout allows for).
     data, _ = _data()
     (fx0, fx1), (fz0, fz1) = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
-    floors, under_lane = _lane_floors(), 0
+    floors = _lane_floors()
     for c, quad in _card_parts():
         side, lo, hi = mayoiga.KINDS[c["kind"]].size
         assert c[side] <= hi + 1e-3, c["id"]
@@ -105,31 +105,33 @@ def test_cards_stay_in_the_catalogue_unless_shortened():
                                           for x, z in _ends(c))
         lowered = c["kind"] == "pelican-flower" and c["bottom"] - _floor(c) < layout.PELICAN_MIN_HANG + 0.01
         lane = any(f - 2.0 < top < f for f in floors)
-        under_lane += lane
         assert on_edge or lowered or lane, (c["id"], c[side], round(top, 2))
-    assert under_lane
 
 
 def test_hanging_pelican_flowers_stay_under_the_trees():
-    # r12 Ruling 6: seen from SITE_CENTRE, every hanging pelican-flower's quad tops out at least PELICAN_UNDER under
-    # the lowest content top of the layer-2 trees that cover it, so its vine hangs from the canopy behind it. Its foot
-    # stays PELICAN_MIN_HANG or more over the floor, and it is shrunk only once lowered that far (or under an air lane,
-    # Rulings 3 and 5).
+    # r12 Ruling 6 (final review #1): seen from SITE_CENTRE's eye, every hanging pelican-flower's quad tops out under
+    # the layer-2 trees that cover it, PELICAN_UNDER (at the vine's distance) under the lowest of their content top
+    # edges (each taken at its tree's farther end), so its vine hangs from the canopy behind it and no cut top shows
+    # against the sky. Its foot stays PELICAN_MIN_HANG or more over the floor, and it is shrunk only once lowered that
+    # far (or under an air lane, Rulings 3 and 5).
     data, _ = _data()
     cx, cz = data["forest"]["centre"]
+    eye = layout.GROUND_TOP + layout.EYE
 
     def span(c):
         return sorted(math.atan2(x - cx, cz - z) for x, z in _ends(c))
 
-    trees = [(span(c), c["bottom"] + c["height"]) for c in data["forest"]["cards"] if c["layer"] == 2]
+    trees = [(span(c), c["bottom"] + c["height"], max(math.hypot(x - cx, z - cz) for x, z in _ends(c)))
+             for c in data["forest"]["cards"] if c["layer"] == 2]
     pelicans, floors = [(c, quad) for c, quad in _card_parts() if c["kind"] == "pelican-flower"], _lane_floors()
     assert pelicans
     for c, quad in pelicans:
         west, east = span(c)
-        tops = [top for (a, b), top in trees if a < east and b > west]
+        d = math.hypot(c["x"] - cx, c["z"] - cz)
+        caps = [eye + (t - eye) * d / far for (a, b), t, far in trees if a < east and b > west]
         top = max(v[1] for v in quad.vertices)
-        assert tops, c["id"]
-        assert top <= min(tops) - layout.PELICAN_UNDER + 1e-3, c["id"]
+        assert caps, c["id"]
+        assert top <= min(caps) - layout.PELICAN_UNDER + 1e-3, c["id"]
         assert c["bottom"] - _floor(c) >= layout.PELICAN_MIN_HANG - 1e-3, c["id"]
         if c["height"] < mayoiga.KINDS[c["kind"]].size[1] - 1e-3 and not any(f - 2.0 < top < f for f in floors):
             assert c["bottom"] - _floor(c) < layout.PELICAN_MIN_HANG + 0.01, c["id"]

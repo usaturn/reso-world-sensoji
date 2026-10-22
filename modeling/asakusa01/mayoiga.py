@@ -30,7 +30,8 @@ class Kind(NamedTuple):
 
 
 # r12 決めたこと 4: the plants stand as tall as the city's towers (the front plants 50-90 m, the big trees 120-180 m, the
-# treeline strips 150-220 m). r12 Ruling 7: layer 2 holds the trees only (tree, banyan, titan-arum).
+# treeline strips 150-220 m). r12 Ruling 7: layer 2 holds the trees only (tree, banyan, titan-arum). r12 Ruling 8: the
+# ground flowers (rafflesia, hydnora, stapelia) stay 15-30 m, a low fringe on the bank in front of the plants.
 KINDS: dict[str, Kind] = {
     "tree": Kind("blender", "hero", (2,), ("height", 130.0, 180.0)),
     "pitcher": Kind("blender", "hero", (1,), ("height", 60.0, 90.0)),
@@ -42,9 +43,9 @@ KINDS: dict[str, Kind] = {
     "cape-sundew": Kind("user", "hero", (1,), ("height", 50.0, 75.0)),
     "bat-flower": Kind("user", "hero", (1,), ("height", 50.0, 80.0)),
     "pelican-flower": Kind("user", "hero", (1,), ("height", 60.0, 90.0)),    # the whole hanging vine
-    "rafflesia": Kind("user", "hero", (1,), ("width", 50.0, 75.0)),
-    "hydnora": Kind("user", "hero", (1,), ("height", 45.0, 65.0)),
-    "stapelia": Kind("user", "hero", (1,), ("height", 45.0, 65.0)),
+    "rafflesia": Kind("user", "hero", (1,), ("width", 18.0, 28.0)),
+    "hydnora": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
+    "stapelia": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
     "treeline-a": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
     "treeline-b": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
 }

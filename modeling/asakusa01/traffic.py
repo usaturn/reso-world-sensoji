@@ -3,8 +3,8 @@
 * ``airlane-tree-low`` / ``-high``: rings of air cars round the Sky Tree's trunk, one turning each way, above the
   Hozomon's shoulder as seen from V2. They are 1.4 km away, so their cars are twice the size and cut down hardest.
 * ``airlane-ring-in`` / ``-out``: a two-way ring of air cars round the whole site, 100 m up. Its north arc
-  crosses the sky over the Hondo in front of the Sky Tree (V2), its south arc the sky over Mayoigamori (V6; r12: the
-  forest is shortened under it).
+  crosses the sky over the Hondo in front of the Sky Tree (V2); its south arc flies among Mayoigamori's tree crowns
+  (V6; r12: the forest stands round it, shortened under it, so the cars pass in and out of sight).
 * ``skydrone-NN``: advertising drones with an LED panel below, drifting by the signs (the gates' fronts, over
   Nakamise, in the precinct).
 

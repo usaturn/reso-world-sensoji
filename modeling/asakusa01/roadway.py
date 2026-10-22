@@ -215,7 +215,7 @@ def bridge_road_parts(road: dict[str, Any]) -> list[g.MeshData]:
     return sh.parts("part")
 
 
-# --------------------------------------------------------------------------- parked cars and camera poles
+# --------------------------------------------------------------------------- camera poles
 
 
 def pole_parts(data: dict[str, Any]) -> list[g.MeshData]:

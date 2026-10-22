@@ -1,13 +1,15 @@
 """Sector ``forest`` (r11, Spec 12.3 マヨイガモリ, 12.4, 12.6; 決めたこと 10-12): Mayoigamori across the black river.
 
-Seven assemblies, every part in world coordinates (rotation baked in):
+An assembly per layer and atlas of image cards and one for the bank, every part in world coordinates (rotation
+baked in):
 
 * ``forest-l1-a`` ... ``forest-l4``: the image cards of one layer (layer 1 holds the bank's ground flowers too), one
-  mesh per layer and atlas (``-a``/``-b``; layers 3 and 4 hold treeline strips of both atlases, so those two meshes
-  carry both materials). A card is one 4-vertex quad with explicit UVs: the whole atlas slot is the quad, scaled evenly
-  so the plant's content box (``mayoiga.content``) gets the card's width and height, with the content's foot at the
-  card's ``bottom`` (Ruling 11) and its horizontal middle at (x, z). The quad faces along ``yaw`` (the materials draw
-  only their front); ``mirror`` swaps U. ``forest-l4`` lists the layer-4 occluders (Ruling 3).
+  mesh per layer and atlas (``-a``/``-b``; r12: layer 2's trees all sit in atlas a, so it has ``forest-l2-a`` only;
+  layers 3 and 4 hold treeline strips of both atlases, so those two meshes carry both materials). A card is one
+  4-vertex quad with explicit UVs: the whole atlas slot is the quad, scaled evenly so the plant's content box
+  (``mayoiga.content``) gets the card's width and height, with the content's foot at the card's ``bottom`` (Ruling 11)
+  and its horizontal middle at (x, z). The quad faces along ``yaw`` (the materials draw only their front); ``mirror``
+  swaps U. ``forest-l4`` lists the layer-4 occluders (Ruling 3).
 * ``forest-bank``: the muddy bank at the water's edge (X over the footprint, Z -170 to -150): a mud band in 10 x 2 m
   cells that starts at the water level on its north edge and rises with noise to 1.2 m over the water, flattened rocks
   and roots that reach out over the water.

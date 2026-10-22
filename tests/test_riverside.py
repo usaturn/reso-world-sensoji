@@ -198,15 +198,18 @@ def _promenade_assemblies(data):
 
 def test_promenade_fittings_stand_on_the_promenade_and_match_their_colliders():
     # r13a (決めたこと 3): the lookout rails, benches and lamps at both ends and the fence along the north edge sit on the
-    # promenade, and every collider (2.5 m high, so nobody climbs it) covers exactly the footprint of its visible rail.
+    # promenade north of the parapet (final review M-2: no face of theirs lies in the parapet's planes), every lookout
+    # collider (2.5 m high, so nobody climbs it) covers exactly the footprint of its visible rail, and a fence's collider
+    # runs from the fence's south face FENCE_COLLIDER_THICK northwards, away from the promenade (M-4).
     data = build_layout()
     cols = {c["id"]: c for c in data["colliders"]}
-    end, (z0, z1) = layout.PROMENADE_END_X, layout.PROMENADE_Z
+    end, z1 = layout.PROMENADE_END_X, layout.PROMENADE_Z[1]
+    inner = data["levee"]["parapet"]["max"][2]                  # the parapet's inner (north) face
     asm = _promenade_assemblies(data)
     assert set(asm) == {"promenade-lookout-w", "promenade-lookout-e", "promenade-fence-w", "promenade-fence-e"}
     for name, a in asm.items():
         lo, hi = g.bounds(a.parts)
-        assert lo[1] >= PROMENADE_TOP - 1e-6 and lo[2] >= z0 - 1e-6 and hi[2] <= z1 + 1e-6, name
+        assert lo[1] >= PROMENADE_TOP - 1e-6 and lo[2] >= inner - 1e-6 and hi[2] <= z1 + 1e-6, name
     for side, sign in (("w", -1), ("e", 1)):
         lookout = asm[f"promenade-lookout-{side}"]
         rail = next(p for p in lookout.parts if p.name == "rail")
@@ -214,14 +217,14 @@ def test_promenade_fittings_stand_on_the_promenade_and_match_their_colliders():
         assert sum(p.name.startswith("bench-seat") for p in lookout.parts) == 2
         lo, hi = g.bounds([rail])
         assert hi[1] - PROMENADE_TOP == pytest.approx(layout.FENCE_HEIGHT)
-        assert (lo[2], hi[2]) == pytest.approx((z0, z1))
+        assert (lo[2], hi[2]) == pytest.approx((inner, z1))
         assert sign * (lo[0] if sign > 0 else hi[0]) == pytest.approx(end)          # the rail stands just outside the walk
         _match(cols[f"col-lookout-{side}"], lo, hi)
         fence = next(p for p in asm[f"promenade-fence-{side}"].parts if p.name == "fence-rail")
         flo, fhi = g.bounds([fence])
         assert sorted(abs(v) for v in (flo[0], fhi[0])) == pytest.approx([layout.FENCE_START_X, end])
         assert fhi[2] == pytest.approx(z1) and fhi[1] - PROMENADE_TOP == pytest.approx(layout.FENCE_HEIGHT)
-        _match(cols[f"col-fence-n-{side}"], flo, fhi)
+        _match(cols[f"col-fence-n-{side}"], flo, (fhi[0], fhi[1], flo[2] + layout.FENCE_COLLIDER_THICK))
 
 
 def _match(col, lo, hi):
@@ -230,6 +233,18 @@ def _match(col, lo, hi):
     assert [low[0], low[2]] == pytest.approx([lo[0], lo[2]], abs=2e-3)
     assert [low[0] + size[0], low[2] + size[2]] == pytest.approx([hi[0], hi[2]], abs=2e-3)
     assert low[1] == pytest.approx(PROMENADE_TOP) and size[1] == pytest.approx(layout.BARRIER_COLLIDER_HEIGHT)
+
+
+def test_the_parapet_collider_is_as_high_as_the_rails():
+    # Final review M-3: the parapet is seen 1.1 m high, but its collider rises BARRIER_COLLIDER_HEIGHT over the promenade
+    # like the lookout rails and the fence, so nobody climbs over it into the river along the 876 m promenade.
+    data = build_layout()
+    col = next(c for c in data["colliders"] if c["id"] == "col-parapet")
+    p = data["levee"]["parapet"]
+    low = [col["center"][i] - col["size"][i] / 2 for i in range(3)]
+    assert (low[2], low[2] + col["size"][2]) == pytest.approx((p["min"][2], p["max"][2]), abs=2e-3)
+    assert low[1] == pytest.approx(PROMENADE_TOP) and col["size"][1] == pytest.approx(layout.BARRIER_COLLIDER_HEIGHT)
+    assert p["max"][1] - p["min"][1] < col["size"][1]
 
 
 # --------------------------------------------------------------------------- r13 決めたこと 14: the river's far ends

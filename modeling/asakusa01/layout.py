@@ -36,8 +36,10 @@ PARAPET_THICK, PARAPET_HEIGHT = 0.3, 1.1
 PROMENADE_END_X = 438.0            # r13a (決めたこと 3): walkable out to the lookouts, 2 m short of the west bridge (X -440)
 FENCE_HEIGHT = 1.1                 # waist high so the view stays open (Tokyo Tower corridor); lookout rails match
 FENCE_THICK = 0.1                  # the north fence stands in the promenade's last 10 cm (Z -9.6 .. -9.5)
+FENCE_COLLIDER_THICK = 0.5         # final review M-4: its collider reaches from its south face this far north (off the walk)
 FENCE_START_X = 40.0               # the fence runs from the site's edge out to the lookouts, both sides
-LOOKOUT_RAIL_THICK = 0.3           # the rail closing each end, just outside the walkable X range
+LOOKOUT_RAIL_THICK = 0.3           # the rail closing each end, just outside the walkable X range, from the parapet's
+                                   # inner face (final review M-2: nothing of it lies in the parapet's faces) to the fence
 BARRIER_COLLIDER_HEIGHT = 2.5      # the collider is taller than the visible rail or fence so it cannot be climbed
 LEVEE_TOP_THICK = 0.04             # the paved top (``levee-top``) is a slab this thick over the body
 PROMENADE_VIEW_X = (100.0, 250.0, 436.0)   # r13a: sightline checks from the promenade (not in ``_viewpoints``)
@@ -661,7 +663,7 @@ def _levee() -> dict[str, Any]:
         "parapet": _box("levee-parapet", "parapet", *LEVEE_X, z0, z0 + PARAPET_THICK, top, top + PARAPET_HEIGHT),
         "treads": treads,
         # r13a (決めたこと 3): a rail closes each end of the promenade; a fence runs along its north edge outside the site.
-        "lookouts": [_box(f"lookout-{s}", "lookout", *x, z0, z1, top, top + FENCE_HEIGHT)
+        "lookouts": [_box(f"lookout-{s}", "lookout", *x, z0 + PARAPET_THICK, z1, top, top + FENCE_HEIGHT)
                      for s, x in (("w", (-end - edge, -end)), ("e", (end, end + edge)))],
         "fences": [_box(f"fence-n-{s}", "fence", *x, z1 - FENCE_THICK, z1, top, top + FENCE_HEIGHT)
                    for s, x in (("w", (-end, -FENCE_START_X)), ("e", (FENCE_START_X, end)))],
@@ -2059,12 +2061,15 @@ def _colliders(masses: list[dict[str, Any]], levee: dict[str, Any]) -> list[dict
     walk = (-PROMENADE_END_X, PROMENADE_END_X)
     add("col-promenade", [walk[0], 0.0, PROMENADE_Z[0]], [walk[1], PROMENADE_TOP, PROMENADE_Z[1]])
     add("col-site-ground", list(SITE_GROUND["min"]), list(SITE_GROUND["max"]))
+    # Final review M-3: the parapet's collider is as high as the rails' (the parapet is seen PARAPET_HEIGHT high), so
+    # nobody climbs over into the river; M-4: a fence's collider is FENCE_COLLIDER_THICK deep, grown north off the walk.
     p = levee["parapet"]
-    add("col-parapet", [walk[0], p["min"][1], p["min"][2]], [walk[1], p["max"][1], p["max"][2]])
+    add("col-parapet", [walk[0], p["min"][1], p["min"][2]], [walk[1], p["min"][1] + BARRIER_COLLIDER_HEIGHT, p["max"][2]])
     for t in levee["treads"]:
         add(f"col-{t['id']}", t["min"], t["max"])
     for b in levee["lookouts"] + levee["fences"]:
-        add(f"col-{b['id']}", b["min"], [b["max"][0], b["min"][1] + BARRIER_COLLIDER_HEIGHT, b["max"][2]])
+        z1 = b["min"][2] + FENCE_COLLIDER_THICK if b["kind"] == "fence" else b["max"][2]
+        add(f"col-{b['id']}", b["min"], [b["max"][0], b["min"][1] + BARRIER_COLLIDER_HEIGHT, z1])
     for m in masses:
         if m["kind"] == "gate":
             cx, hw = centre_x(m), m["opening"]["half_width"]

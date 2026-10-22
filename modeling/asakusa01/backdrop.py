@@ -193,7 +193,11 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
         return midrise_parts(b)
     if group == "slum":
         return slum_parts(b)
-    (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]                 # the dojo (until r11 Task 9, its groups) stays plain
+    if group == "river-ends":                           # r11: the high-rise rows closing the river's two ends
+        return tower_parts(b)
+    (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
+    if group in ("riverfront-w", "riverfront-e", "north-road"):     # r11: one mid-rise slab each (12 triangles)
+        return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_midrise")]
     return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "city" if group == "named" else "rail")]
 
 

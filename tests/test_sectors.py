@@ -94,11 +94,40 @@ def test_main_buildings_triangle_budget():
     assert sum(resource_report(sector_assemblies(data, s), s)["triangles"] for s in BUILDINGS) <= 100_000
 
 
+def _r11_backdrop_names(data):
+    """Names of the backdrop assemblies of the r11 groups (their layout dicts carry ``"r11": True``)."""
+    return {f"backdrop-{item['id']}" for item in data["backdrop"] if item.get("r11")}
+
+
 def test_backdrop_triangle_budget():
+    # Spec 12.5: the old backdrop (everything but the r11 groups) stays at 50k; r11 has its own frame below.
     data = build_layout()
+    r11 = _r11_backdrop_names(data)
     report = resource_report(sector_assemblies(data, "backdrop"), "backdrop")
-    assert report["triangles"] <= 50_000
+    old = sum(n for name, n in report["triangles_per_object"].items() if name not in r11)
+    assert old <= 50_000
     assert report["triangles_per_object"]["backdrop-skytree"] <= 15_000
+
+
+def test_r11_backdrop_frame():
+    # Decision 17: roadway, bridge, forest, the four r11 backdrop groups and river-flotsam fit 45,616 triangles
+    # (the build report's count, before build.py refines wear materials).
+    data = build_layout()
+    r11 = _r11_backdrop_names(data)
+    assert r11 == {"backdrop-river-ends", "backdrop-riverfront-w", "backdrop-riverfront-e", "backdrop-north-road"}
+    parts = {}
+    for sector in ("roadway", "bridge", "forest"):
+        parts[sector] = resource_report(sector_assemblies(data, sector), sector)["triangles"]
+    per_object = resource_report(sector_assemblies(data, "backdrop"), "backdrop")["triangles_per_object"]
+    for name in sorted(r11):
+        parts[name] = per_object[name]
+    flotsam = [a for a in sector_assemblies(data, "riverside") if a.name == "river-flotsam"]
+    parts["river-flotsam"] = resource_report(flotsam, "riverside")["triangles"]
+    total = sum(parts.values())
+    print(f"r11 frame: {total} / 45616 {parts}")
+    assert total <= 45_616
+    ends = next(item for item in data["backdrop"] if item["id"] == "river-ends")
+    assert parts["backdrop-river-ends"] > 12 * len(ends["boxes"])         # towers (cap, roof fittings), not one slab each
 
 
 def _area(m, f):

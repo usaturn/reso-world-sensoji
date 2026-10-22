@@ -3,6 +3,8 @@ import json
 import math
 from collections import deque
 
+import pytest
+
 from modeling.asakusa01 import layout
 from modeling.asakusa01.layout import (FAR_FRACTION, GROUND_TOP, PROMENADE_END_X, PROMENADE_TOP, SITE_Z0, SITE_Z1,
                                        STEP_RISE, build_layout, place_far, ring_height, sightline_failures,
@@ -100,7 +102,34 @@ def _reachable_outside(data, cell=0.25, radius=0.25, bounds=(-60.0, 60.0, -20.0,
 
 
 def test_visitors_cannot_walk_out_of_the_site():
-    assert _reachable_outside(build_layout()) == []
+    # r13a: the promenade is walkable from the west bridge's end to the same distance east (X +-438), so the fill covers it;
+    # the lookout rails at both ends and the fence along its north edge must keep everyone on it.
+    assert _reachable_outside(build_layout(), bounds=(-460.0, 460.0, -20.0, 160.0)) == []
+
+
+def test_promenade_is_clear_to_walk_from_end_to_end():
+    # A 2 m lane down the middle of the promenade meets no blocking collider between the two lookouts, and the walkable
+    # collider and the parapet reach both lookouts.
+    data = build_layout()
+    end = PROMENADE_END_X
+    lane = (-end + 1.0, end - 1.0, -13.0, -11.0)
+    for c in data["colliders"]:
+        (cx, _, cz), (sx, _, sz) = c["center"], c["size"]
+        if c["id"].startswith(WALKABLE) or c["id"] == "col-parapet":
+            continue
+        assert not (cx - sx / 2 < lane[1] and cx + sx / 2 > lane[0] and cz - sz / 2 < lane[3] and cz + sz / 2 > lane[2]), c["id"]
+    for cid in ("col-promenade", "col-parapet"):
+        c = next(c for c in data["colliders"] if c["id"] == cid)
+        assert c["center"][0] - c["size"][0] / 2 == pytest.approx(-end)
+        assert c["center"][0] + c["size"][0] / 2 == pytest.approx(end)
+
+
+def test_every_sightline_is_closed_from_along_the_promenade():
+    # r13a: from the promenade out to both lookouts (kept out of ``viewpoints`` so the forest's face-on test ignores them).
+    data = build_layout()
+    data["viewpoints"] = layout.promenade_viewpoints()
+    assert {round(abs(v[0])) for v in data["viewpoints"]} == {100, 250, 436}
+    assert sightline_failures(data) == []
 
 
 def test_each_placement_group_draws_from_its_own_stream(monkeypatch):

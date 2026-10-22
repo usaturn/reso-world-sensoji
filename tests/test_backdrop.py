@@ -364,3 +364,22 @@ def test_far_boxes_keep_clear_of_the_skytree():
             if _overlap(foot, [(b["min"][0], b["min"][2]), (b["max"][0], b["min"][2]),
                                (b["max"][0], b["max"][2]), (b["min"][0], b["max"][2])])]
     assert not hits, hits
+
+
+def test_riverfront_blocks_near_the_promenade_have_windows_and_a_roof():
+    # r13a (決めたこと 3): riverfront blocks within X +-500 are mid-rises with a window facade and a roof slab, not a
+    # single plain slab; farther ones stay slabs. Every block keeps its position.
+    data = build_layout()
+    assemblies = {a.name: a for a in sector_assemblies(data, "backdrop")}
+    near = far = 0
+    for gid in ("riverfront-w", "riverfront-e"):
+        item = next(i for i in data["backdrop"] if i["id"] == gid)
+        names = {p.name for p in assemblies[f"backdrop-{gid}"].parts}
+        for b in item["boxes"]:
+            has_cap = f"{b['id']}-cap" in names
+            if abs((b["min"][0] + b["max"][0]) / 2) < 500.0:
+                near += has_cap
+                assert has_cap, b["id"]
+            else:
+                far += has_cap
+    assert near >= 1 and far == 0

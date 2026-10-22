@@ -184,6 +184,9 @@ def slum_parts(b: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
+RIVERFRONT_FINE_X = 500.0          # riverfront blocks with their centre inside |X| < this get the windowed mid-rise build
+
+
 def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
     if group in ("ring-a", "ring-b"):
         if b["max"][2] < RIVER_Z[0]:                        # across the river: the slum's own high-rises
@@ -198,6 +201,8 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
     if group == "river-ends":                           # r11: the high-rise rows closing the river's two ends
         return tower_parts(b)
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
+    if group in ("riverfront-w", "riverfront-e") and abs(x0 + x1) < 2 * RIVERFRONT_FINE_X:
+        return midrise_parts(b, cap=True)               # r13a (決めたこと 3): finer blocks (windows, roof) near the promenade
     if group in ("riverfront-w", "riverfront-e", "north-road"):     # r11: one mid-rise slab each (12 triangles)
         return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_midrise")]
     return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "city" if group == "named" else "rail")]

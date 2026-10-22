@@ -73,14 +73,80 @@ def levee_parts(data: dict[str, Any]) -> list[g.MeshData]:
     # fills the gap): the west piece keeps the layout name, the east piece gets an "-e" suffix.
     x0, x1 = data["bridge"]["x"]
     parts = []
-    for key in ("body", "parapet"):
+    for key in ("body", "top", "parapet"):
         b = lv[key]
         west = {**b, "max": [x0, *b["max"][1:]]}
         east = {**b, "id": f"{b['id']}-e", "min": [x1, *b["min"][1:]]}
-        parts += [_solid(west, "levee"), _solid(east, "levee")]
+        # r13a: the top is the baked ``promenade`` paving, a slab over the body; sides and the parapet stay ``levee``
+        material = "promenade" if key == "top" else "levee"
+        parts += [_solid(west, material), _solid(east, material)]
     parts += [_solid(t, "levee") for t in lv["treads"]]
-    parts += [_solid(b, "rail") for b in lv["barriers"]]
     return parts
+
+
+# --------------------------------------------------------------------------- r13a: the promenade's lookouts and fence
+
+RAIL_POSTS_EVERY = 1.4             # posts along a lookout rail
+FENCE_POSTS_EVERY = 2.5            # posts along the north fence (決めたこと 3)
+BENCH_AT = (3.0, 8.0)              # the benches stand this far in from each end, on the north half, facing the river
+BENCH_Z = -10.9
+LAMP_AT = (1.5, -10.2)             # the street lamp: distance in from the end, Z
+
+
+def _rails(name: str, x0: float, x1: float, z0: float, z1: float, y: float, along: str, every: float) -> list[g.MeshData]:
+    """A railing standing on ``y``: a top bar named ``name``, a mid bar and posts every ``every`` m along ``along`` (X or Z)."""
+    h, bar = layout.FENCE_HEIGHT, 0.06
+    top = _box(name, (x0, y + h - bar, z0), (x1, y + h, z1), "rail")
+    mid = _box(f"{name}-mid", (x0, y + 0.5, z0), (x1, y + 0.5 + bar, z1), "rail")
+    r = min(x1 - x0, z1 - z0, 0.1) / 2
+    lo, hi = ((x0, x1) if along == "X" else (z0, z1))
+    lo, hi = lo + r, hi - r                              # the end posts stay inside the railing's footprint
+    n = max(1, round((hi - lo) / every))
+    posts = []
+    for k in range(n + 1):
+        t = lo + (hi - lo) * k / n
+        px, pz = (t, (z0 + z1) / 2) if along == "X" else ((x0 + x1) / 2, t)
+        posts.append(_box(f"{name}-post-{k}", (px - r, y, pz - r), (px + r, y + h - bar, pz + r), "rail"))
+    return [top, mid, *posts]
+
+
+def _bench(k: int, x: float, y: float) -> list[g.MeshData]:
+    """A park bench at (x, BENCH_Z) facing the river (south): a black seat and back, rail legs."""
+    w, d = 1.8, 0.5
+    parts = [_box(f"bench-seat-{k}", (x - w / 2, y + 0.42, BENCH_Z - d / 2), (x + w / 2, y + 0.48, BENCH_Z + d / 2), "wa_black"),
+             _box(f"bench-back-{k}", (x - w / 2, y + 0.55, BENCH_Z + d / 2 - 0.05), (x + w / 2, y + 0.95, BENCH_Z + d / 2),
+                  "wa_black")]
+    for side, lx in (("a", x - w / 2 + 0.1), ("b", x + w / 2 - 0.1)):
+        parts.append(_box(f"bench-leg-{k}{side}", (lx - 0.04, y, BENCH_Z - d / 2 + 0.05), (lx + 0.04, y + 0.42, BENCH_Z + d / 2 - 0.05),
+                          "rail"))
+    return parts
+
+
+def _lamp(x: float, y: float) -> list[g.MeshData]:
+    """A street lamp: a rail pole with a glowing head (an emissive material only, no Light component)."""
+    z = LAMP_AT[1]
+    return [g.cylinder("lamp-base", (x, y + 0.15, z), 0.14, 0.3, 10, "rail"),
+            g.cylinder("lamp-pole", (x, y + 2.2, z), 0.05, 4.0, 10, "rail"),
+            _box("lamp-head", (x - 0.25, y + 4.2, z - 0.15), (x + 0.25, y + 4.45, z + 0.15), "glow_white")]
+
+
+def promenade_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
+    """Per end a lookout (the closing rail, two benches, a lamp) and, per side, the fence along the north edge."""
+    lv, y = data["levee"], layout.PROMENADE_TOP
+    out = []
+    for rail in lv["lookouts"]:
+        side, sign = rail["id"][-1], (-1.0 if rail["id"].endswith("w") else 1.0)
+        lo, hi = rail["min"], rail["max"]
+        parts = _rails("rail", lo[0], hi[0], lo[2], hi[2], y, "Z", RAIL_POSTS_EVERY)
+        for k, d in enumerate(BENCH_AT):
+            parts += _bench(k, sign * (layout.PROMENADE_END_X - d), y)
+        parts += _lamp(sign * (layout.PROMENADE_END_X - LAMP_AT[0]), y)
+        out.append(_assembly(f"promenade-lookout-{side}", parts))
+    for fence in lv["fences"]:
+        lo, hi = fence["min"], fence["max"]
+        out.append(_assembly(f"promenade-fence-{fence['id'][-1]}",
+                             _rails("fence-rail", lo[0], hi[0], lo[2], hi[2], y, "X", FENCE_POSTS_EVERY)))
+    return out
 
 
 def _assembly(name: str, parts: list[g.MeshData], **meta: Any) -> g.Assembly:
@@ -285,6 +351,7 @@ def riverside_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
         _assembly("ground-ring", ring_parts(data)),
         _assembly("river-water", water_parts(data)),
         _assembly("levee", levee_parts(data)),
+        *promenade_assemblies(data),
         _assembly("site-ground", [_solid({"id": "site-ground", **data["site_ground"]}, "wa_paving")]),
         *river_adverts(data),
         *river_flotsam(data),

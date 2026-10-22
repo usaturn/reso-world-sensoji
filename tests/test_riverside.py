@@ -3,10 +3,12 @@ showing whole sprite frames towards the levee, and the forest across the river (
 import math
 
 import numpy as np
+import pytest
 
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import riverside, signs
-from modeling.asakusa01.layout import RIVER_Z, build_layout
+from modeling.asakusa01 import layout
+from modeling.asakusa01.layout import PROMENADE_TOP, RIVER_Z, build_layout
 from modeling.asakusa01.materials import MATERIALS
 from tests.test_wa import _paired_edges
 
@@ -172,3 +174,59 @@ def test_levee_is_cut_where_the_bridge_crosses_it():
     ends = [g.bounds([p]) for p in parts if p.name.startswith("levee-body")]
     assert min(lo[0] for lo, _ in ends) == data["levee"]["body"]["min"][0]
     assert max(hi[0] for _, hi in ends) == data["levee"]["body"]["max"][0]
+
+
+def test_levee_top_is_paved_and_covers_the_promenade_surface():
+    # r13a: the top face is its own part in the baked ``promenade`` material, flush with the walking surface, over the
+    # body's whole length except the bridge cut.
+    data = build_layout()
+    x0, x1 = data["bridge"]["x"]
+    tops = [p for p in riverside.levee_parts(data) if p.name.startswith("levee-top")]
+    assert tops and {p.material for p in tops} == {"promenade"}
+    bounds = [g.bounds([p]) for p in tops]
+    assert all(abs(hi[1] - PROMENADE_TOP) < 1e-9 for _, hi in bounds)
+    assert all(hi[0] <= x0 or lo[0] >= x1 for lo, hi in bounds)
+    body = data["levee"]["body"]
+    assert min(lo[0] for lo, _ in bounds) == body["min"][0] and max(hi[0] for _, hi in bounds) == body["max"][0]
+    assert all(lo[2] == body["min"][2] and hi[2] == body["max"][2] for lo, hi in bounds)
+    assert not any(p.material == "promenade" for p in riverside.levee_parts(data) if not p.name.startswith("levee-top"))
+
+
+def _promenade_assemblies(data):
+    return {a.name: a for a in riverside.promenade_assemblies(data)}
+
+
+def test_promenade_fittings_stand_on_the_promenade_and_match_their_colliders():
+    # r13a (決めたこと 3): the lookout rails, benches and lamps at both ends and the fence along the north edge sit on the
+    # promenade, and every collider (2.5 m high, so nobody climbs it) covers exactly the footprint of its visible rail.
+    data = build_layout()
+    cols = {c["id"]: c for c in data["colliders"]}
+    end, (z0, z1) = layout.PROMENADE_END_X, layout.PROMENADE_Z
+    asm = _promenade_assemblies(data)
+    assert set(asm) == {"promenade-lookout-w", "promenade-lookout-e", "promenade-fence-w", "promenade-fence-e"}
+    for name, a in asm.items():
+        lo, hi = g.bounds(a.parts)
+        assert lo[1] >= PROMENADE_TOP - 1e-6 and lo[2] >= z0 - 1e-6 and hi[2] <= z1 + 1e-6, name
+    for side, sign in (("w", -1), ("e", 1)):
+        lookout = asm[f"promenade-lookout-{side}"]
+        rail = next(p for p in lookout.parts if p.name == "rail")
+        assert {p.name.split("-")[0] for p in lookout.parts} >= {"rail", "bench", "lamp"}
+        assert sum(p.name.startswith("bench-seat") for p in lookout.parts) == 2
+        lo, hi = g.bounds([rail])
+        assert hi[1] - PROMENADE_TOP == pytest.approx(layout.FENCE_HEIGHT)
+        assert (lo[2], hi[2]) == pytest.approx((z0, z1))
+        assert sign * (lo[0] if sign > 0 else hi[0]) == pytest.approx(end)          # the rail stands just outside the walk
+        _match(cols[f"col-lookout-{side}"], lo, hi)
+        fence = next(p for p in asm[f"promenade-fence-{side}"].parts if p.name == "fence-rail")
+        flo, fhi = g.bounds([fence])
+        assert sorted(abs(v) for v in (flo[0], fhi[0])) == pytest.approx([layout.FENCE_START_X, end])
+        assert fhi[2] == pytest.approx(z1) and fhi[1] - PROMENADE_TOP == pytest.approx(layout.FENCE_HEIGHT)
+        _match(cols[f"col-fence-n-{side}"], flo, fhi)
+
+
+def _match(col, lo, hi):
+    size = [col["size"][i] for i in range(3)]
+    low = [col["center"][i] - size[i] / 2 for i in range(3)]
+    assert [low[0], low[2]] == pytest.approx([lo[0], lo[2]], abs=2e-3)
+    assert [low[0] + size[0], low[2] + size[2]] == pytest.approx([hi[0], hi[2]], abs=2e-3)
+    assert low[1] == pytest.approx(PROMENADE_TOP) and size[1] == pytest.approx(layout.BARRIER_COLLIDER_HEIGHT)

@@ -15,7 +15,7 @@ from typing import Any
 
 from modeling.asakusa01 import fittings, plaza, signage
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01.layout import ring_height
+from modeling.asakusa01.layout import ROAD_VERGE, ring_height
 from modeling.asakusa01.sectors import register
 
 PAINT = 0.005                    # paint stands this far above its carriageway
@@ -105,9 +105,9 @@ def street_parts(data: dict[str, Any]) -> list[g.MeshData]:
     r = data["roadway"]
     (z0, z1), (x0, x1), top, kerb_top = r["street"]["z"], r["street"]["x"], r["street"]["top"], r["street"]["kerb_top"]
     parts = [g.mesh("asphalt", [(x0, top, z0), (x1, top, z0), (x1, top, z1), (x0, top, z1)], [(0, 3, 2, 1)], "asphalt")]
-    for name, (a, b) in (("kerb-n", (z1, z1 + 0.2)), ("kerb-s", (z0 - 0.2, z0))):
-        for side, (kx0, kx1) in (("w", (-25.0, -12.0)), ("e", (12.0, 25.0))):
-            parts.append(_box(f"{name}-{side}", (kx0, FOOT, a), (kx1, kerb_top, b), "kerb"))
+    parts.append(_box("kerb-n", (-25.0, FOOT, z1), (25.0, kerb_top, z1 + 0.2), "kerb"))   # unbroken before the gate
+    for side, (kx0, kx1) in (("w", (-25.0, -12.0)), ("e", (12.0, 25.0))):               # the levee steps interrupt it
+        parts.append(_box(f"kerb-s-{side}", (kx0, FOOT, z0 - 0.2), (kx1, kerb_top, z0), "kerb"))
     zc, y = (z0 + z1) / 2, top + PAINT
     paint = _Sheets()
 
@@ -187,8 +187,9 @@ def far_parts(data: dict[str, Any], span: Sequence[float]) -> list[g.MeshData]:
     z0, z1 = far["z"]
     n0, n1 = far["north_walk"]
     s0, s1 = far["south_walk"]
-    xs = _cuts(span[0], span[1], (-460.0, -440.0))
-    skip = (-460.0 - 1e-6, -440.0 + 1e-6)           # the bridge starts at Z -8 here: no south walk over it
+    bx0, bx1 = data["bridge"]["x"]
+    xs = _cuts(span[0], span[1], (bx0, bx1))
+    skip = (bx0 - 1e-6, bx1 + 1e-6)           # the bridge starts at Z -8 here: no south walk over it
     zc = (z0 + z1) / 2
     sh = _Sheets()
     for xa, xb in zip(xs, xs[1:]):
@@ -201,7 +202,7 @@ def far_parts(data: dict[str, Any], span: Sequence[float]) -> list[g.MeshData]:
         if not (skip[0] <= xa and xb <= skip[1]):
             sh.add("kerb", [(xa, road_y(xa, z0), z0), (xb, road_y(xb, z0), z0), (xb, walk_y(xb, z0), z0),
                             (xa, walk_y(xa, z0), z0)], (0.0, 0.0, 1.0))
-    for a, b in _dashes(span[0], span[1], DASH_FAR, [(-462.0, -438.0)]):
+    for a, b in _dashes(span[0], span[1], DASH_FAR, [(bx0 - ROAD_VERGE, bx1 + ROAD_VERGE)]):
         sh.add("road_mark", [(a, road_y(a, zc - LINE_W / 2) + PAINT, zc - LINE_W / 2),
                              (b, road_y(b, zc - LINE_W / 2) + PAINT, zc - LINE_W / 2),
                              (b, road_y(b, zc + LINE_W / 2) + PAINT, zc + LINE_W / 2),

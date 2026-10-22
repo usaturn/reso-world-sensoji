@@ -73,3 +73,17 @@ def test_far_cars_keep_to_the_left():
             centre[part] = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
         east_bound = centre["body"][0] > centre["cabin"][0]
         assert (centre["body"][1] > -5.0) == east_bound, n
+
+
+def test_plaza_kerb_runs_unbroken_in_front_of_the_gate():
+    data = layout.build_layout()
+    street = next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-street")
+    z1 = data["roadway"]["street"]["z"][1]
+    spans = sorted((lo[0], hi[0]) for lo, hi in (g.bounds([p]) for p in street.parts if p.material == "kerb")
+                   if abs(lo[2] - z1) < 1e-6)
+    assert spans and spans[0][0] <= -25.0 + 1e-6
+    reach = spans[0][1]
+    for a, b in spans[1:]:
+        assert a <= reach + 1e-6
+        reach = max(reach, b)
+    assert reach >= 25.0 - 1e-6

@@ -241,13 +241,19 @@ DOJO_BANNERS = ((-14.0, -7.0, 7.0, 14.0), 1.2)      # X from the gate's axis, Z 
 # under the roof DOJO_HALL_ROOF[0] either side of the ridge, as long as the ridge, up to DOJO_HALL_ROOF[1].
 DOJO_WALL_CORE = (0.2, 3.0)
 DOJO_HALL_BODY, DOJO_HALL_ROOF = 5.4, (3.0, 11.5, 10.4)   # body top; roof core's half depth, half length, top
-# 決めたこと 12 (Task 10): the garden's trees are crossed image cards (``cards``), smaller than the park's: cherries of
-# DOJO_SAKURA_H and black pines of DOJO_PINE_H (the picture's height). Kind, x, z, height, yaw; the foot is sunk
-# DOJO_TREE_SINK under the courtyard's top.
+# 決めたこと 12 (Task 10; Ruling 15: about 14) the garden's trees are crossed image cards (``cards``), smaller than the
+# park's: cherries of DOJO_SAKURA_H along the east and west walls and south of the pond, black pines of DOJO_PINE_H in
+# the garden east of the path, south of the annex and north-west of the pond (the picture's height). Kind, x, z,
+# height, yaw (near 45 degrees, so the two quads' plan bounds stay small); the foot is sunk DOJO_TREE_SINK under the
+# courtyard's top.
 DOJO_SAKURA_H, DOJO_PINE_H, DOJO_TREE_SINK = (8.0, 11.0), (7.0, 10.0), 0.25
-DOJO_TREES = (("sakura", -51.0, 165.5, 10.0, 25.0), ("sakura", -50.6, 200.0, 9.0, 60.0),
-              ("sakura", -94.6, 203.5, 9.5, 15.0), ("black-pine", -62.5, 178.0, 8.0, 40.0),
-              ("black-pine", -82.0, 164.5, 7.5, 70.0), ("black-pine", -52.0, 182.0, 7.0, 5.0))
+DOJO_TREES = (("sakura", -50.0, 162.5, 10.0, 40.0), ("sakura", -50.0, 172.0, 9.5, 50.0),
+              ("sakura", -50.0, 181.5, 10.0, 45.0), ("sakura", -50.0, 191.0, 9.0, 35.0),
+              ("sakura", -50.0, 201.0, 10.0, 55.0), ("sakura", -94.8, 194.0, 9.5, 42.0),
+              ("sakura", -94.8, 204.0, 10.0, 48.0), ("sakura", -82.5, 167.5, 9.0, 38.0),
+              ("black-pine", -62.5, 178.0, 8.0, 44.0), ("black-pine", -58.5, 163.0, 7.5, 52.0),
+              ("black-pine", -67.5, 173.0, 7.0, 36.0), ("black-pine", -57.5, 181.5, 7.0, 47.0),
+              ("black-pine", -81.0, 161.0, 7.5, 41.0), ("black-pine", -94.5, 185.0, 7.0, 53.0))
 # r13 決めたこと 10 (Task 8): Hanayashiki (sector ``hanayashiki``), the old amusement park east of the temple rebuilt
 # as a neon amusement deck on a concrete podium in place of stage 1's wheel and coaster; backdrop (not walkable), seen
 # from the air and over the precinct's east buildings. Its lot stays the far scenery's reserve (no far box is generated
@@ -357,34 +363,38 @@ PARK_APRON = ((-378.0, 62.0), (380.0, 800.0))
 PARK_PATH_W, PARK_PATH_LIFT, PARK_PATH_STEP, PARK_LOOP_OFF = 6.0, 0.1, 20.0, 10.0
 PARK_PATHS = ((-408.0, 15.0), (120.0, 25.0))   # the two paths north: where they leave the avenue, their sway east-west
 PARK_STONE_GAP = (18.0, 30.0)
-# r13 決めたこと 12 (Task 10): the park's trees are crossed image cards (``cards``), drawn from the stream ``park-cards``
-# (Task 4's interim trees and their stream ``park-trees`` are gone). First PARK_WILLOWS willows on the lawn between the
-# pond's shore and its loop path, PARK_WILLOW_IN beyond the shore along the pond's spokes, spread round the shore; then
-# groves (radius PARK_GROVE_R, one tree per PARK_GROVE_AREA, PARK_GROVE_GAP apart beyond their radii, each of one kind
-# mix of PARK_GROVE_MIX) until PARK_GROVE_TREES stand in them; then lone trees (PARK_LONE_MIX) on the open lawn,
-# PARK_LONE_OFF beyond every grove's radius, PARK_CARD_TREES in all. Two trunks stand at least PARK_CROWN_GAP (in a
-# grove) or PARK_LONE_GAP (a lone tree) of the sum of their pictures' half widths apart. A trunk keeps PARK_TRUNK_CLEAR
-# off the paths' gravel and (but for a willow) off the loop path's outer edge; a card's quads end PARK_CARD_EDGE inside
-# the park and clear of the treeline; its foot is sunk PARK_CARD_SINK into the ground.
-PARK_CARD_TREES, PARK_GROVE_TREES, PARK_WILLOWS = 300, 220, 24
+# r13 決めたこと 12 (Task 10; Ruling 15: a lush park) the park's trees are crossed image cards (``cards``), drawn from the
+# stream ``park-cards`` (Task 4's interim trees and their stream ``park-trees`` are gone). First PARK_WILLOWS willows on
+# the lawn between the pond's shore and its loop path, PARK_WILLOW_IN beyond the shore along the pond's spokes, spread
+# round the shore. Then the woods: discs (radius PARK_GROVE_R, each of one kind mix of PARK_GROVE_MIX, centres at least
+# PARK_GROVE_APART of their two radii apart, none across the loop path) until they cover PARK_WOOD_SHARE of the lawn's
+# sample points (a PARK_CELL grid off the paths and the pond); trees stand in them in clumps of PARK_CLUMP trees spread
+# PARK_CLUMP_SPREAD (sigma, metres) round a point of a disc, until PARK_WOOD_TREES stand in the woods. Then lone trees
+# (PARK_LONE_MIX) on the open lawn, PARK_LONE_OFF beyond every disc, PARK_CARD_TREES in all. Two trunks stand at least
+# PARK_CROWN_GAP (in the woods: the crowns overlap) or PARK_LONE_GAP (a lone tree) of the sum of their pictures' half
+# widths apart. A trunk keeps PARK_TRUNK_CLEAR off the paths' gravel and (but for a willow) off the loop path's outer
+# edge; a card's quads end PARK_CARD_EDGE inside the park and clear of the treeline; its foot is sunk PARK_CARD_SINK.
+PARK_CARD_TREES, PARK_WOOD_TREES, PARK_WILLOWS = 1200, 1100, 40
 PARK_WILLOW_IN = (3.5, 6.0)
-PARK_GROVE_R, PARK_GROVE_AREA, PARK_GROVE_GAP, PARK_LONE_OFF = (22.0, 45.0), 200.0, 40.0, 20.0
+PARK_WOOD_SHARE, PARK_GROVE_R, PARK_GROVE_APART = 0.6, (45.0, 100.0), 0.8
+PARK_CLUMP, PARK_CLUMP_SPREAD, PARK_LONE_OFF = (4, 9), 9.0, 15.0
 PARK_GROVE_MIX: tuple[tuple[float, dict[str, float]], ...] = (     # (weight of the grove's mix, kind weights)
-    (4.0, {"zelkova": 4.0, "camphor": 3.0, "ginkgo": 2.0}),           # the broadleaved woods
+    (5.0, {"zelkova": 4.0, "camphor": 3.0, "ginkgo": 2.0, "momiji": 0.5}),     # the broadleaved woods
     (1.5, {"ginkgo": 5.0, "zelkova": 1.0}),
-    (2.5, {"sakura": 5.0, "momiji": 1.0}),                           # the cherry groves
-    (1.5, {"black-pine": 5.0, "sakura": 1.0}),
-    (1.5, {"momiji": 4.0, "sakura": 1.0, "black-pine": 1.0}),
+    (2.0, {"sakura": 5.0, "momiji": 1.0, "zelkova": 1.0}),                    # the cherry groves
+    (1.0, {"black-pine": 5.0, "sakura": 1.0}),
+    (1.0, {"momiji": 4.0, "sakura": 1.0, "camphor": 1.0}),
 )
 PARK_LONE_MIX = {"zelkova": 3.0, "camphor": 3.0, "ginkgo": 2.0, "sakura": 2.0, "black-pine": 1.0, "momiji": 1.0}
-PARK_CROWN_GAP, PARK_LONE_GAP = 0.6, 1.1
+PARK_CROWN_GAP, PARK_LONE_GAP = 0.55, 1.1
 PARK_TRUNK_CLEAR, PARK_CARD_EDGE, PARK_CARD_SINK = 3.0, 2.0, 0.3
 # The treeline (決めたこと 12): ``park-treeline`` strips along the park's south edge (the avenue's north walk) and its
-# north edge, drawn from the stream ``park-treeline``. Each faces SITE_CENTRE, set in from the edge so both its ends
-# stand PARK_LINE_IN inside the park; the next one stands PARK_LINE_STEP of its picture's width further along the edge.
-# A strip that would come within PARK_TRUNK_CLEAR of a path's gravel moves on PARK_LINE_RETRY at a time until it is
-# past the path (the path runs through the gap).
-PARK_LINE_STEP, PARK_LINE_IN, PARK_LINE_RETRY = (0.55, 0.8), 3.0, 4.0
+# north edge, drawn from the stream ``park-treeline``. Each faces SITE_CENTRE, but turns at most PARK_LINE_TURN off
+# square to its edge (Ruling 15: near the south edge's ends the site lies almost along the edge), set in from the edge
+# so both its ends stand PARK_LINE_IN inside the park; the next one stands PARK_LINE_STEP of its picture's width further
+# along the edge. A strip that would come within PARK_TRUNK_CLEAR of a path's gravel moves on PARK_LINE_RETRY at a time
+# until it is past the path (the path runs through the gap).
+PARK_LINE_STEP, PARK_LINE_IN, PARK_LINE_RETRY, PARK_LINE_TURN = (0.55, 0.8), 3.0, 4.0, 30.0
 # The r12 interim park's disc (centre, radius + PARK_CLEAR): _settle still leaves out the boxes on it, so every far box
 # outside the new park's bounds stays as it was (決めたこと 9).
 R12_PARK = (-320.0, 420.0, 180.0 + PARK_CLEAR)
@@ -1570,10 +1580,24 @@ def _segments_apart(a: Sequence[float], b: Sequence[float], c: Sequence[float], 
                _segment_distance(pts[2], pts[0], pts[1]), _segment_distance(pts[3], pts[0], pts[1]))
 
 
+def _turned(bearing: float, face: float, most: float) -> float:
+    """``bearing`` (degrees) turned back to within ``most`` degrees of ``face``."""
+    off = (bearing - face + 180.0) % 360.0 - 180.0
+    return (face + max(-most, min(most, off))) % 360.0
+
+
+def line_face(edge: str) -> float:
+    """The bearing square to the park's ``edge`` ("south" or "north") towards the site: a treeline strip there faces
+    within PARK_LINE_TURN of it."""
+    return math.degrees(math.atan2(AVENUE_SLOPE, -1.0)) % 360.0 if edge == "south" else 180.0
+
+
 def _line_strip(size: float, mirror: bool, edge: str, x: float) -> tuple[float, float, float] | None:
     """決めたこと 12: a treeline strip of picture height ``size`` whose foot stands on the park's ``edge`` ("south" or
-    "north") near ``x``, facing SITE_CENTRE: moved along the edge until both its ends are PARK_LINE_IN inside the
-    park's west and east edges, and in from ``edge`` until they are PARK_LINE_IN inside it. Its centre and yaw."""
+    "north") near ``x``, facing SITE_CENTRE as far as PARK_LINE_TURN off ``line_face`` allows: moved along the edge
+    until both its ends are PARK_LINE_IN inside the park's west and east edges, and in from ``edge`` until they are
+    PARK_LINE_IN inside it. Its centre and yaw."""
+    face = line_face(edge)
     if edge == "south":
         inward = (-AVENUE_SLOPE / AVENUE_ACROSS, 1.0 / AVENUE_ACROSS)
 
@@ -1594,7 +1618,7 @@ def _line_strip(size: float, mirror: bool, edge: str, x: float) -> tuple[float, 
     for _ in range(40):
         ex, ez = on_edge(x)
         cx, cz = ex + inward[0] * inset, ez + inward[1] * inset
-        yaw = bearing_from((cx, cz), *SITE_CENTRE)
+        yaw = _turned(bearing_from((cx, cz), *SITE_CENTRE), face, PARK_LINE_TURN)
         ends = cards.ends("park-treeline", cx, cz, size, yaw, mirror)
         xs = [e[0] for e in ends]
         dx = max(PARK_X[0] + PARK_LINE_IN - min(xs), 0.0) - max(max(xs) - (PARK_X[1] - PARK_LINE_IN), 0.0)
@@ -1660,16 +1684,51 @@ def _park_treeline(park: dict[str, Any], limits: Sequence[Callable[[float, float
     return out
 
 
+class _Grid:
+    """Points or segments in plan bucketed on a square grid of ``cell`` metres, for nearness tests within ``reach``."""
+
+    def __init__(self, cell: float, reach: float) -> None:
+        self.cell, self.reach, self.items = cell, reach, {}
+
+    def _keys(self, x0: float, x1: float, z0: float, z1: float):
+        c = self.cell
+        return ((i, j) for i in range(math.floor(x0 / c), math.floor(x1 / c) + 1)
+                for j in range(math.floor(z0 / c), math.floor(z1 / c) + 1))
+
+    def add(self, a: Sequence[float], b: Sequence[float], value: Any) -> None:
+        """Keep ``value`` for the segment ``a``-``b`` (a point when ``a`` is ``b``) in every cell within ``reach``."""
+        r = self.reach
+        for k in self._keys(min(a[0], b[0]) - r, max(a[0], b[0]) + r, min(a[1], b[1]) - r, max(a[1], b[1]) + r):
+            self.items.setdefault(k, []).append((a, b, value))
+
+    def near(self, x: float, z: float) -> list[tuple[Any, Any, Any]]:
+        """The items kept within ``reach`` of the cell of (x, z) (a superset of those within ``reach`` of it)."""
+        return self.items.get((math.floor(x / self.cell), math.floor(z / self.cell)), [])
+
+
+def _park_lawn(clear: Callable[[float, float], bool]) -> list[tuple[float, float]]:
+    """The lawn's sample points: a PARK_CELL grid PARK_CELL inside the park where ``clear`` holds (off the paths'
+    gravel and outside the pond's loop path)."""
+    return [(x, z) for x in range(int(PARK_X[0]) + 10, int(PARK_X[1]), int(PARK_CELL))
+            for z in range(int(park_edge_z(PARK_X[0])) + 10, int(PARK_Z1), int(PARK_CELL))
+            if _park_inside(x, z) >= PARK_CELL and clear(x, z)]
+
+
 def _park_cards(park: dict[str, Any], treeline: list[dict[str, Any]],
                 limits: Sequence[Callable[[float, float, float], float | None]] = ()) -> list[dict[str, Any]]:
-    """決めたこと 12: the park's PARK_CARD_TREES trees as crossed cards (``cards.placed``), willows by the pond, groves and
-    lone trees on the open lawn (see PARK_CARD_TREES), all from the stream ``park-cards``. A tree that would rise into
-    a view limit (``_under_limits``) does not stand there."""
-    rng, trees, placed = stream("park-cards"), [], []      # placed: (x, z, picture's half width) of each tree
+    """決めたこと 12, Ruling 15: the park's PARK_CARD_TREES trees as crossed cards (``cards.placed``): willows by the pond,
+    clumps in the woods covering PARK_WOOD_SHARE of the lawn, lone trees on the open lawn (see PARK_CARD_TREES), all
+    from the stream ``park-cards``. A tree that would rise into a view limit (``_under_limits``) does not stand
+    there."""
+    rng, trees = stream("park-cards"), []
     pond = park["pond"]
     shore, inner, outer = pond["shore"], pond["loop"][0], pond["loop"][1]
-    paths = _boxed([(a, b) for path in park["paths"] for a, b in zip(path, path[1:])])
-    strips = _boxed([cards.ends(s["kind"], s["x"], s["z"], s["size"], s["yaw"], s["mirror"]) for s in treeline])
+    path_segs = [(a, b) for path in park["paths"] for a, b in zip(path, path[1:])]
+    paths, strips, placed = _Grid(50.0, PARK_PATH_W / 2 + PARK_TRUNK_CLEAR), _Grid(50.0, 13.0), _Grid(25.0, 0.0)
+    for a, b in path_segs:
+        paths.add(a, b, None)
+    for c in treeline:
+        strips.add(*cards.ends(c["kind"], c["x"], c["z"], c["size"], c["yaw"], c["mirror"]), None)
     stones = [(x, z, r) for x, _, z, r, _ in park["stones"]]
     ox0, ox1 = min(x for x, _ in outer) - PARK_TRUNK_CLEAR, max(x for x, _ in outer) + PARK_TRUNK_CLEAR
     oz0, oz1 = min(z for _, z in outer) - PARK_TRUNK_CLEAR, max(z for _, z in outer) + PARK_TRUNK_CLEAR
@@ -1678,29 +1737,39 @@ def _park_cards(park: dict[str, Any], treeline: list[dict[str, Any]],
         _, lo, hi = cards.CARDS[kind].size
         return rng.uniform(lo, hi), rng.uniform(0.0, 360.0), rng.random() < 0.5
 
+    def spaced(x: float, z: float, half: float, gap: float) -> bool:
+        return all(math.dist((x, z), p) >= gap * (half + ph)
+                   for i in (-1, 0, 1) for j in (-1, 0, 1)
+                   for p, _, ph in placed.near(x + 25.0 * i, z + 25.0 * j))
+
+    def clear(x: float, z: float, willow: bool = False) -> bool:
+        """Off the paths' gravel and (but for a willow) outside the loop path, PARK_TRUNK_CLEAR off both."""
+        if any(_segment_distance((x, z), a, b) < PARK_PATH_W / 2 + PARK_TRUNK_CLEAR for a, b, _ in paths.near(x, z)):
+            return False
+        return willow or not (ox0 < x < ox1 and oz0 < z < oz1 and _inside_ring(outer, (x, z), PARK_TRUNK_CLEAR))
+
     def fits(kind: str, x: float, z: float, size: float, yaw: float, mirror: bool, willow: bool = False) -> bool:
         ends = [*cards.ends(kind, x, z, size, yaw, mirror), *cards.ends(kind, x, z, size, yaw + 90.0, not mirror)]
-        if min(_park_inside(*e) for e in ends) < PARK_CARD_EDGE:
+        if min(_park_inside(*e) for e in ends) < PARK_CARD_EDGE or not clear(x, z, willow):
             return False
-        if _close(paths, (x, z), (x, z), PARK_PATH_W / 2 + PARK_TRUNK_CLEAR):
-            return False
-        if not willow and ox0 < x < ox1 and oz0 < z < oz1 and _inside_ring(outer, (x, z), PARK_TRUNK_CLEAR):
-            return False
-        if _close(strips, (x, z), (x, z), max(math.dist((x, z), e) for e in ends) + 1.0):
+        near_pond = ox0 < x < ox1 and oz0 < z < oz1
+        reach = max(math.dist((x, z), e) for e in ends) + 1.0
+        if any(_segment_distance((x, z), a, b) < reach for a, b, _ in strips.near(x, z)):
             return False
         if _under_limits(kind, [ends[:2], ends[2:]], park_ground_y(park, x, z) - PARK_CARD_SINK, size, limits) < size:
             return False
-        return all(math.dist((x, z), (sx, sz)) >= r + 1.0 for sx, sz, r in stones)
+        return not near_pond or all(math.dist((x, z), (sx, sz)) >= r + 1.0 for sx, sz, r in stones)
 
-    def add(kind: str, x: float, z: float, size: float, yaw: float, mirror: bool, gap: float) -> bool:
+    def plant(kind: str, x: float, z: float, gap: float, willow: bool = False) -> bool:
+        size, yaw, mirror = draw(kind)
         half = cards.extent(kind, size)[0] / 2
-        if any(math.dist((x, z), (px, pz)) < gap * (half + ph) for px, pz, ph in placed):
+        if not spaced(x, z, half, gap) or not fits(kind, x, z, size, yaw, mirror, willow):
             return False
         x, z = round(x, 2), round(z, 2)
-        trees.append({"id": f"park-tree-{len(trees):03d}", "kind": kind, "x": x, "z": z,
+        trees.append({"id": f"park-tree-{len(trees):04d}", "kind": kind, "x": x, "z": z,
                       "bottom": round(park_ground_y(park, x, z) - PARK_CARD_SINK, 3), "size": round(size, 3),
                       "yaw": round(yaw, 2), "mirror": mirror})
-        placed.append((x, z, half))
+        placed.add((x, z), (x, z), half)
         return True
 
     # willows on the lawn between the shore and the loop path, spread round the shore
@@ -1718,51 +1787,54 @@ def _park_cards(park: dict[str, Any], treeline: list[dict[str, Any]],
             sx, sz = shore[a][0] + (shore[b][0] - shore[a][0]) * f, shore[a][1] + (shore[b][1] - shore[a][1]) * f
             ix, iz = inner[a][0] + (inner[b][0] - inner[a][0]) * f, inner[a][1] + (inner[b][1] - inner[a][1]) * f
             t = rng.uniform(*PARK_WILLOW_IN) / PARK_LOOP_OFF
-            x, z = sx + (ix - sx) * t, sz + (iz - sz) * t
-            size, yaw, mirror = draw("willow")
-            if fits("willow", x, z, size, yaw, mirror, willow=True) and add("willow", x, z, size, yaw, mirror,
-                                                                            PARK_CROWN_GAP):
+            if plant("willow", sx + (ix - sx) * t, sz + (iz - sz) * t, PARK_CROWN_GAP, willow=True):
                 break
-    # groves until PARK_GROVE_TREES stand in them
-    groves: list[tuple[float, float, float]] = []
-    in_groves, z_lo = 0, park_edge_z(PARK_X[0])
+    # the woods: discs until they cover PARK_WOOD_SHARE of the lawn, then clumps of trees in them
+    lawn = _park_lawn(clear)
+    covered: set[tuple[float, float]] = set()
+    woods: list[tuple[float, float, float, list[str], list[float]]] = []
+    z_lo = park_edge_z(PARK_X[0])
     for _ in range(20_000):
-        if in_groves >= PARK_GROVE_TREES:
+        if len(covered) >= PARK_WOOD_SHARE * len(lawn):
             break
         r = rng.uniform(*PARK_GROVE_R)
         gx, gz = rng.uniform(*PARK_X), rng.uniform(z_lo, PARK_Z1)
-        if _park_inside(gx, gz) < r / 2 or _inside_ring(outer, (gx, gz), r / 2):
+        if _park_inside(gx, gz) < 0.0 or _inside_ring(outer, (gx, gz), r):
             continue
-        if any(math.dist((gx, gz), (ox, oz)) < r + orad + PARK_GROVE_GAP for ox, oz, orad in groves):
+        if any(math.dist((gx, gz), (ox, oz)) < PARK_GROVE_APART * (r + orad) for ox, oz, orad, _, _ in woods):
             continue
-        groves.append((gx, gz, r))
-        weights = rng.choices(PARK_GROVE_MIX, weights=[w for w, _ in PARK_GROVE_MIX])[0][1]
-        kinds, kw = list(weights), list(weights.values())
-        want, got = min(round(math.pi * r * r / PARK_GROVE_AREA), PARK_GROVE_TREES - in_groves), 0
-        for _ in range(want * 25):
-            if got == want:
-                break
-            a, d = rng.uniform(0.0, math.tau), r * math.sqrt(rng.random())
-            x, z = gx + d * math.sin(a), gz + d * math.cos(a)
-            kind = rng.choices(kinds, weights=kw)[0]
-            size, yaw, mirror = draw(kind)
-            if fits(kind, x, z, size, yaw, mirror) and add(kind, x, z, size, yaw, mirror, PARK_CROWN_GAP):
-                got += 1
-        in_groves += got
+        mix = rng.choices(PARK_GROVE_MIX, weights=[w for w, _ in PARK_GROVE_MIX])[0][1]
+        woods.append((gx, gz, r, list(mix), list(mix.values())))
+        covered |= {p for p in lawn if math.dist(p, (gx, gz)) <= r}
     else:
-        raise ValueError(f"only {in_groves} of {PARK_GROVE_TREES} grove trees found room")
+        raise ValueError(f"the woods cover only {len(covered)} of {len(lawn)} lawn points")
+    in_woods, area = 0, [r * r for _, _, r, _, _ in woods]
+    for _ in range(20_000):
+        if in_woods >= PARK_WOOD_TREES:
+            break
+        gx, gz, r, kinds, kw = rng.choices(woods, weights=area)[0]
+        a, d = rng.uniform(0.0, math.tau), r * math.sqrt(rng.random())
+        cx, cz = gx + d * math.sin(a), gz + d * math.cos(a)
+        want = rng.randint(*PARK_CLUMP)
+        got = 0
+        for _ in range(want * 4):
+            if got == want or in_woods + got >= PARK_WOOD_TREES:
+                break
+            x, z = cx + rng.gauss(0.0, PARK_CLUMP_SPREAD), cz + rng.gauss(0.0, PARK_CLUMP_SPREAD)
+            if math.dist((x, z), (gx, gz)) <= r and plant(rng.choices(kinds, weights=kw)[0], x, z, PARK_CROWN_GAP):
+                got += 1
+        in_woods += got
+    else:
+        raise ValueError(f"only {in_woods} of {PARK_WOOD_TREES} trees found room in the woods")
     # lone trees on the open lawn
     kinds, kw = list(PARK_LONE_MIX), list(PARK_LONE_MIX.values())
     for _ in range(50_000):
         if len(trees) >= PARK_CARD_TREES:
             return trees
         x, z = rng.uniform(*PARK_X), rng.uniform(z_lo, PARK_Z1)
-        if any(math.dist((x, z), (gx, gz)) < gr + PARK_LONE_OFF for gx, gz, gr in groves):
+        if any(math.dist((x, z), (gx, gz)) < gr + PARK_LONE_OFF for gx, gz, gr, _, _ in woods):
             continue
-        kind = rng.choices(kinds, weights=kw)[0]
-        size, yaw, mirror = draw(kind)
-        if fits(kind, x, z, size, yaw, mirror):
-            add(kind, x, z, size, yaw, mirror, PARK_LONE_GAP)
+        plant(rng.choices(kinds, weights=kw)[0], x, z, PARK_LONE_GAP)
     raise ValueError(f"only {len(trees)} of {PARK_CARD_TREES} park trees found room")
 
 

@@ -239,7 +239,7 @@ def test_garden_keeps_its_pieces_apart():
     assert all(_distance(((path[0][0]), z), rim) >= 2.0 for z in (path[0][2] + k for k in range(int(path[1][2] - path[0][2]))))
     for t in d["trees"]:
         canopy = g.bounds([_part(t["id"])])
-        assert all(_plan_apart(canopy, b, 0.3) for b in (hall, annex, gate)), t["id"]
+        assert all(_plan_apart(canopy, b, 0.3) for b in (hall, annex, gate, path)), t["id"]
         assert _distance((t["x"], t["z"]), rim) >= cards.extent(t["kind"], t["size"])[0] / 2, t["id"]
     for i, (x, z) in enumerate(d["lanterns"]):
         lo, hi = _bounds_named(f"lantern-{i}-")
@@ -274,15 +274,20 @@ def test_sheets_are_the_water_and_the_cards():
 
 
 def test_trees_are_crossed_cherry_and_pine_cards_inside_the_wall():
-    # 決めたこと 12: the garden's trees are crossed image cards (two upright quads at right angles) of cherries 8-11 m and
-    # black pines 7-10 m (the picture's height), standing on the courtyard (their foot a little under its top), every
-    # quad inside the wall's inner face.
+    # 決めたこと 12, Ruling 15: about 14 garden trees, crossed image cards (two upright quads at right angles) of cherries
+    # 8-11 m and black pines 7-10 m (the picture's height), standing on the courtyard (their foot a little under its
+    # top), every quad inside the wall's inner face, every trunk off the garden's pieces (path, pond rim, bridge,
+    # stepping stones, lanterns, rocks).
     d = _dojo()
     (xw, xe), (zs, zn) = d["wall"]["x"], d["wall"]["z"]
     inner = max(WALL_THICK) / 2 + 0.3
     ranges = {"sakura": layout.DOJO_SAKURA_H, "black-pine": layout.DOJO_PINE_H}
     trees = _parts("dojo-trees")
-    assert len(trees) == len(d["trees"]) == 6 and {t["kind"] for t in d["trees"]} == set(ranges)
+    assert len(trees) == len(d["trees"]) and 12 <= len(trees) <= 16 and {t["kind"] for t in d["trees"]} == set(ranges)
+    pieces = [g.bounds([p]) for p in _parts("dojo-garden") if p.name != "court"]
+    for t in d["trees"]:
+        trunk = ((t["x"] - 0.5, 0.0, t["z"] - 0.5), (t["x"] + 0.5, 0.0, t["z"] + 0.5))
+        assert all(_plan_apart(trunk, b) for b in pieces), t["id"]
     for t in d["trees"]:
         m = _part(t["id"])
         normals = [g.face_normal([m.vertices[i] for i in f]) for f in m.faces]

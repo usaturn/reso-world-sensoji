@@ -10,13 +10,13 @@ from modeling.asakusa01 import PROJECT_ROOT, cards, far_ads
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.backdrop import ADS, AD_PROUD, FACES, ROKKU_SCREENS, ROOF_HEADROOM, SKYTREE_ASSET, facing
 from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, CORRIDOR_CLEAR_DEG,
-                                       CORRIDOR_HALF_DEG, EYE,
-                                       PROMENADE_TOP, SITE_CENTRE, SKYTREE, SKYTREE_BASE, TOWER_VIEW, bearing_from,
-                                       build_layout)
+                                       CORRIDOR_HALF_DEG, EYE, PARK_LINE_TURN, PROMENADE_TOP, SITE_CENTRE, SKYTREE,
+                                       SKYTREE_BASE, TOWER_VIEW, bearing_from, build_layout, line_face)
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
 
+PARK_CARDS = ("backdrop-park-trees", "backdrop-park-treeline")     # Ruling 15: their own budget line
 PART = re.compile(r"^(.+?)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|led|ad|stub-\d)(-top)?$")
 
 
@@ -558,37 +558,52 @@ def test_park_trees_stand_on_the_lawn_clear_of_the_pond_and_the_paths():
         assert y is not None and y - 1.0 <= foot < y, (t.name, x, z, foot, y)
 
 
-def test_park_trees_have_their_catalogue_sizes_in_groves_and_on_open_lawn():
-    # 決めたこと 12: about 300 trees of the seven kinds at the catalogue's sizes (the picture's height); willows only by
-    # the pond (none beyond the loop path); the trees stand in groves (most have three neighbours within 25 m) and
-    # leave open lawn (at least half the park's lawn has no trunk within 30 m).
+def test_park_trees_have_their_catalogue_sizes_in_woods_and_on_open_lawn():
+    # 決めたこと 12, Ruling 15 (a lush park): about 1,200 trees of the seven kinds at the catalogue's sizes (the picture's
+    # height). Willows stand by the pond (30 or more, and nothing else inside the loop path). The trees stand in clumps
+    # whose crowns overlap (most have a neighbour nearer than their two half widths, and three within 20 m); about 60%
+    # of the lawn is wooded (a trunk within 20 m) and the rest open; round the pond the lawn is partly open.
     data = build_layout()
     item, parts = _park_parts(data)
     kinds = {t["id"]: t["kind"] for t in item["trees"]}
     trees = parts["backdrop-park-trees"].parts
-    assert 280 <= len(trees) <= 320
+    assert 1150 <= len(trees) <= 1250
     assert set(kinds.values()) == {"zelkova", "ginkgo", "camphor", "black-pine", "sakura", "momiji", "willow"}
-    trunks = []
+    trunks, halves = [], []
     for t in trees:
         kind = kinds[t.name]
-        (_, cy0, _, cy1) = cards.content(kind)
+        (cx0, cy0, cx1, cy1) = cards.content(kind)
         _, lo, hi = cards.CARDS[kind].size
-        for _, _, y0, y1 in _quads(t):
+        for a, b, y0, y1 in _quads(t):
             assert lo - 1e-6 <= (cy1 - cy0) * (y1 - y0) <= hi + 1e-6, (t.name, kind)
         trunks.append(_trunk(t, kind)[0])
+        halves.append((cx1 - cx0) * math.dist(a, b) / 2)
     outer = item["pond"]["loop"][1]
     near = [k for k, t in zip(kinds.values(), trunks) if _ring_inside(outer, t)]
-    assert near and set(near) == {"willow"}
-    grouped = sum(sum(math.dist(a, b) < 25.0 for b in trunks) - 1 >= 3 for a in trunks)
-    assert grouped >= 0.6 * len(trunks), grouped
+    assert len(near) >= 30 and set(near) == {"willow"}
+    xz, half = np.array(trunks), np.array(halves)
+    gaps = np.hypot(xz[:, None, 0] - xz[None, :, 0], xz[:, None, 1] - xz[None, :, 1])
+    np.fill_diagonal(gaps, np.inf)
+    overlap = (gaps < half[:, None] + half[None, :]).any(axis=1).mean()
+    grouped = ((gaps < 20.0).sum(axis=1) >= 3).mean()
+    assert overlap >= 0.7 and grouped >= 0.65, (overlap, grouped)
     x0, x1 = item["polygon"][0][0], item["polygon"][1][0]
-    points = [(x, z) for x in np.arange(x0, x1, 20.0) for z in np.arange(80.0, 1250.0, 20.0)
-              if _in_park(item, x, z, 20.0) and not _ring_inside(outer, (x, z))]
-    open_ = sum(all(math.dist(p, t) > 30.0 for t in trunks) for p in points)
-    assert open_ >= 0.5 * len(points), (open_, len(points))
-    report = resource_report([a for a in parts.values() if a.name in ("backdrop-park-trees", "backdrop-park-treeline")],
-                             "backdrop")
-    print("park cards triangles", report["triangles_per_object"])
+    points = np.array([(x, z) for x in np.arange(x0, x1, 20.0) for z in np.arange(80.0, 1250.0, 20.0)
+                       if _in_park(item, x, z, 20.0) and not _ring_inside(outer, (x, z))])
+    nearest = np.hypot(points[:, None, 0] - xz[None, :, 0], points[:, None, 1] - xz[None, :, 1]).min(axis=1)
+    wooded = (nearest <= 20.0).mean()
+    assert 0.5 <= wooded <= 0.7, wooded
+    by_pond = np.array([min(math.dist(p, q) for q in outer) < 50.0 for p in points])
+    assert 0.25 <= (nearest[by_pond] > 20.0).mean() <= 0.85
+    print(f"park woods: {wooded:.2f} of the lawn has a trunk within 20 m; crowns overlap for {overlap:.2f}")
+
+
+def test_park_cards_budget():
+    # Ruling 15: the park's trees and treeline have their own budget line (outside the old backdrop's 50k).
+    data = build_layout()
+    report = resource_report([a for a in sector_assemblies(data, "backdrop") if a.name in PARK_CARDS], "backdrop")
+    print("park cards triangles", report["triangles"], report["triangles_per_object"])
+    assert report["triangles"] <= 6_000
 
 
 def _from_site(p):
@@ -597,10 +612,11 @@ def _from_site(p):
 
 
 def test_park_treeline_lines_the_south_and_north_edges_facing_the_site():
-    # 決めたこと 12: single upright cards of the treeline, 20-30 m (the picture), facing the site's centre, both ends
-    # inside the park. Seen from the site's centre, the strips along the avenue's walk and along the north edge run
-    # from the park's west corner to its east corner (but for its last metres) without a gap, but where a path leaves
-    # the park through it or where V7's corridor to Tokyo Tower passes (a strip there may be left out).
+    # 決めたこと 12: single upright cards of the treeline, 20-30 m (the picture), facing the site's centre but turned at
+    # most PARK_LINE_TURN off square to their edge (Ruling 15), both ends inside the park. Seen from the site's centre,
+    # the strips along the avenue's walk and along the north edge run from the park's west corner to its east corner
+    # (but for its last metres) without a gap, but where a path leaves the park through it or where V7's corridor to
+    # Tokyo Tower passes (a strip there may be left out).
     data = build_layout()
     item, parts = _park_parts(data)
     tower = next(i for i in data["backdrop"] if i["id"] == "tokyo-tower")["position"]
@@ -618,9 +634,12 @@ def test_park_treeline_lines_the_south_and_north_edges_facing_the_site():
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         assert abs(n[1]) < 1e-9
         facing = math.degrees(math.atan2(n[0], n[2]))
-        assert abs((facing - bearing_from(mid, *SITE_CENTRE) + 180.0) % 360.0 - 180.0) < 0.5, m.name
         south = mid[1] - (AVENUE_Z0 + AVENUE_SLOPE * mid[0] + AVENUE_HALF * AVENUE_ACROSS) < 60.0
         assert south or 1250.0 - mid[1] < 30.0, m.name
+        face = line_face("south" if south else "north")              # square to the edge, towards the site
+        to_site = (bearing_from(mid, *SITE_CENTRE) - face + 180.0) % 360.0 - 180.0
+        turn = (facing - face + 180.0) % 360.0 - 180.0
+        assert abs(turn - max(-PARK_LINE_TURN, min(PARK_LINE_TURN, to_site))) < 0.5, (m.name, turn, to_site)
         edges["south" if south else "north"].append(sorted((a, b), key=_from_site))
     (sw, se, ne, nw) = [tuple(p) for p in item["polygon"]]
     for edge, (west, east) in (("south", (sw, se)), ("north", (nw, ne))):

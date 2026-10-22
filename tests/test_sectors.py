@@ -100,11 +100,13 @@ def _r11_backdrop_names(data):
 
 
 def test_backdrop_triangle_budget():
-    # Spec 12.5: the old backdrop (everything but the r11 groups) stays at 50k; r11 has its own frame below.
+    # Spec 12.5: the old backdrop (everything but the r11 groups) stays at 50k; r11 has its own frame below. r13a
+    # Ruling 15: the park's trees and treeline have their own line too (test_backdrop.test_park_cards_budget).
+    from tests.test_backdrop import PARK_CARDS
     data = build_layout()
     r11 = _r11_backdrop_names(data)
     report = resource_report(sector_assemblies(data, "backdrop"), "backdrop")
-    old = sum(n for name, n in report["triangles_per_object"].items() if name not in r11)
+    old = sum(n for name, n in report["triangles_per_object"].items() if name not in r11 and name not in PARK_CARDS)
     assert old <= 50_000
     assert report["triangles_per_object"]["backdrop-skytree"] <= 15_000
 

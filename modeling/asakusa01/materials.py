@@ -188,6 +188,9 @@ MATERIALS: dict[str, MaterialSpec] = {
     "forest_a": MaterialSpec((1.0, 1.0, 1.0), image="forest-a", tile=1.0, unlit="Cutout", cutoff=0.5),
     "forest_b": MaterialSpec((1.0, 1.0, 1.0), image="forest-b", tile=1.0, unlit="Cutout", cutoff=0.5),
     "forest_c": MaterialSpec((1.0, 1.0, 1.0), image="forest-c", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 8: the bar Yarol's storefront and its roof neon (unlit and bright, so the neon reads as light).
+    "yarol": MaterialSpec((1.0, 1.0, 1.0), image="yarol", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "yarol_neon": MaterialSpec((1.0, 1.0, 1.0), image="yarol-neon", tile=1.0, unlit="Cutout", cutoff=0.5),
 }
 
 

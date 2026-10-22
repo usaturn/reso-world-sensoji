@@ -212,6 +212,12 @@ FOREST_ROWS: dict[str, tuple[int, tuple[float, float], tuple[str, ...] | None]] 
 BANK_ROW = (1, (-170.0, -152.0), BANK_PLANTS)
 # r13 決めたこと 7 (Yarol's lot, Task 6): no card of the forest reaches into it, seen in plan (the slot's whole quad).
 YAROL_LOT = ((-440.0, -400.0), (-200.0, -150.0))
+# r13 決めたこと 8 (Task 6): the bar Yarol east of the west bridge's south end. The building's box, its storefront card
+# (the image's aspect 1448 x 1086) and the roof neon (14 x 3.5 m), all facing north (+Z, toward the river and the site).
+YAROL_BUILDING = ((-432.0, -408.0), (-186.0, -172.0), 10.0)       # X range, Z range, height over the ground
+YAROL_LOT_PLOT = ((-434.0, -406.0), (-188.0, -170.0))             # the building plus a 2 m margin (card and neon stand in it)
+YAROL_FACADE = (16.0, 16.0 * 1086 / 1448, 0.2, 0.15)               # card width, height, bottom over the ground, off the wall
+YAROL_NEON = (14.0, 3.5, 0.4, 0.2)                                  # width, height, bottom over the roof edge, off the card
 # r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths from the one
 # before it in plan, east of it, so neighbours overlap by 35-55 %. Its depth is drawn in its band no farther from the
 # one before than FOREST_ROW_DEPTH of that step (final review: small ground flowers in the bank's 18 m band).
@@ -1643,6 +1649,21 @@ def _range_markers() -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- build / validate
 
 
+def _yarol() -> dict[str, Any]:
+    """Task 6: the lot, the ground height and the placements of the bar Yarol (sector ``southbank``)."""
+    (x0, x1), (z0, z1), height = YAROL_BUILDING
+    xc = (x0 + x1) / 2
+    ground = round(ring_height(math.hypot(xc, (z0 + z1) / 2)) + FOREST_GROUND_LIFT, 3)
+    fw, fh, fbottom, foff = YAROL_FACADE
+    nw, nh, nbottom, noff = YAROL_NEON
+    return {
+        "lot": {"x": list(YAROL_LOT_PLOT[0]), "z": list(YAROL_LOT_PLOT[1])}, "ground": ground,
+        "building": {"min": [x0, ground, z0], "max": [x1, ground + height, z1]},
+        "facade": {"x": xc, "z": z1 + foff, "width": fw, "height": round(fh, 3), "bottom": round(ground + fbottom, 3)},
+        "neon": {"x": xc, "z": z1 + foff + noff, "width": nw, "height": nh, "bottom": round(ground + height + nbottom, 3)},
+    }
+
+
 def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
     masses = _site_masses() + _fair_stalls() + _prop_rooms()
     levee = _levee()
@@ -1662,6 +1683,7 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
         "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
+        "yarol": _yarol(),
     }
 
 

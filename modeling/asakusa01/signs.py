@@ -433,10 +433,30 @@ def textures() -> dict[str, Image.Image]:
     out["army-emblem"] = army_emblem()                  # r11: the Kawato army's emblem and the road sign
     out["kaminarimon-dori"] = road_sign()
     out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, -b, -c)
+    out["yarol"] = Image.open(PROJECT_ROOT / "assets" / "landmarks" / "yarol.png").convert("RGBA")   # r13 決めたこと 8
+    out["yarol-neon"] = yarol_neon()
     return out
 
 
 # --------------------------------------------------------------------------- r11: emblem and road sign
+
+
+YAROL_NEON_SIZE = (2048, 512)                          # 14 m x 3.5 m of the roof sign
+
+
+def yarol_neon() -> Image.Image:
+    """r13 決めたこと 8: a blue neon "YAROL" on a transparent background (``glow``'s halo, alpha from its brightness)."""
+    w, h = YAROL_NEON_SIZE
+    layer = Image.new("RGB", (w, h), (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.rounded_rectangle((14, 14, w - 15, h - 15), radius=56, outline=(50, 130, 255), width=12)
+    f = fit("YAROL", "dela", (int(w * 0.84), int(h * 0.62)), 400)
+    centred(d, (0, 0, w, h), "YAROL", f, (70, 150, 255))
+    lit = glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 14)
+    alpha = lit.convert("L").point(lambda v: min(255, v * 3))
+    out = lit.convert("RGBA")
+    out.putalpha(alpha)
+    return out
 
 
 def army_emblem() -> Image.Image:

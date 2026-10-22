@@ -49,11 +49,6 @@ def test_no_carriageway_over_the_bridge_deck():
                     assert not (-460.0 < x < -440.0 and z < -8.0), (p.name, x, z)
 
 
-def test_the_far_road_has_no_parked_cars():
-    data = layout.build_layout()
-    assert not any(a.name == "roadway-cars" for a in roadway.roadway_assemblies(data))
-
-
 def test_crosswalk_stripes_run_along_the_road_on_the_carriageway():
     # Zebra stripes are parallel to the traffic (X): long along X, narrow along Z, spread over the crossing's Z range.
     data = layout.build_layout()

@@ -1,13 +1,15 @@
 """Sector ``forest`` (r11, Spec 12.3 マヨイガモリ, 12.4, 12.6; 決めたこと 10-12): Mayoigamori across the black river.
 
-Seven assemblies, every part in world coordinates (rotation baked in):
+An assembly per layer and atlas of image cards and one for the bank, every part in world coordinates (rotation
+baked in):
 
 * ``forest-l1-a`` ... ``forest-l4``: the image cards of one layer (layer 1 holds the bank's ground flowers too), one
-  mesh per layer and atlas (``-a``/``-b``; layers 3 and 4 hold treeline strips of both atlases, so those two meshes
-  carry both materials). A card is one 4-vertex quad with explicit UVs: the whole atlas slot is the quad, scaled evenly
-  so the plant's content box (``mayoiga.content``) gets the card's width and height, with the content's foot at the
-  card's ``bottom`` (Ruling 11) and its horizontal middle at (x, z). The quad faces along ``yaw`` (the materials draw
-  only their front); ``mirror`` swaps U. ``forest-l4`` lists the layer-4 occluders (Ruling 3).
+  mesh per layer and atlas (``-a``/``-b``; r12: layer 2's trees all sit in atlas a, so it has ``forest-l2-a`` only;
+  layers 3 and 4 hold treeline strips of both atlases, so those two meshes carry both materials). A card is one
+  4-vertex quad with explicit UVs: the whole atlas slot is the quad, scaled evenly so the plant's content box
+  (``mayoiga.content``) gets the card's width and height, with the content's foot at the card's ``bottom`` (Ruling 11)
+  and its horizontal middle at (x, z). The quad faces along ``yaw`` (the materials draw only their front); ``mirror``
+  swaps U. ``forest-l4`` lists the layer-4 occluders (Ruling 3).
 * ``forest-bank``: the muddy bank at the water's edge (X over the footprint, Z -170 to -150): a mud band in 10 x 2 m
   cells that starts at the water level on its north edge and rises with noise to 1.2 m over the water, flattened rocks
   and roots that reach out over the water.
@@ -22,18 +24,12 @@ from modeling.asakusa01 import layout, mayoiga
 from modeling.asakusa01.riverside import water_level
 from modeling.asakusa01.sectors import register
 
-CELL = (10.0, 2.0)                 # bank cell size along X and Z (the X step is stretched to fit the footprint)
-BANK_RISE = 1.2                    # the mud's highest point over the water
+CELL = layout.FOREST_BANK_CELL      # bank cell size along X and Z (the X step is stretched to fit the footprint)
+BANK_RISE = layout.FOREST_BANK_RISE  # the mud's highest point over the water
 EDGE_RISE = 0.2                    # the mud's north edge lies up to this far over the water
 ROCKS, ROOTS = 24, 30
 ROCK_SIDES, ROCK_LAT = 8, (-0.9, 0.0, 0.9)    # segments round a rock; its rings' latitudes (radians)
 ROOT_SIDES, ROOT_POINTS = 6, 5
-
-
-def _slot_size(kind: str) -> tuple[float, float]:
-    """The slot in px as (width, height)."""
-    left, top, right, bottom = mayoiga.slot_px(kind)
-    return right - left, bottom - top
 
 
 def card_bottom(card: dict[str, Any], bank: Bank) -> float:
@@ -46,26 +42,16 @@ def card_bottom(card: dict[str, Any], bank: Bank) -> float:
 
 
 def card_quad(card: dict[str, Any], bottom: float | None = None) -> g.MeshData:
-    """One card as a quad with explicit UVs (see the module doc); ``bottom`` overrides the card's."""
+    """One card as a quad with explicit UVs (``mayoiga.quad``; see the module doc); ``bottom`` overrides the card's."""
     kind = card["kind"]
     u0, v0, u1, v1 = mayoiga.uv_rect(kind)
-    cx0, cy0, cx1, cy1 = mayoiga.content(kind)
-    slot_w, slot_h = _slot_size(kind)
-    side, _, _ = mayoiga.KINDS[kind].size
-    per_px = card["height"] / ((cy1 - cy0) * slot_h) if side == "height" else card["width"] / ((cx1 - cx0) * slot_w)
-    w, h = slot_w * per_px, slot_h * per_px
-    mirror = card["mirror"]
-    mid = (1.0 - (cx0 + cx1) / 2) if mirror else (cx0 + cx1) / 2      # the content's middle, from the quad's left
-    yaw = math.radians(card["yaw"])
-    right = (-math.cos(yaw), math.sin(yaw))                            # to the viewer's right, looking at the front
-    y0 = (card["bottom"] if bottom is None else bottom) - cy0 * h
-    ends = [(card["x"] + right[0] * (s - mid * w), card["z"] + right[1] * (s - mid * w)) for s in (0.0, w)]
-    (lx, lz), (rx, rz) = ends
-    left_u, right_u = (u1, u0) if mirror else (u0, u1)
-    verts = ((lx, y0, lz), (rx, y0, rz), (rx, y0 + h, rz), (lx, y0 + h, lz))
+    (lx, lz), (rx, rz), y0, y1 = mayoiga.quad(card, card["bottom"] if bottom is None else bottom)
+    left_u, right_u = (u1, u0) if card["mirror"] else (u0, u1)
+    verts = ((lx, y0, lz), (rx, y0, rz), (rx, y1, rz), (lx, y1, lz))
     uv = ((left_u, v0), (right_u, v0), (right_u, v1), (left_u, v1))
     m = g.MeshData(card["id"], verts, ((0, 1, 2, 3),), "forest_" + mayoiga.atlas_of(kind)[-1], uv)
     n = g.face_normal([m.vertices[i] for i in m.faces[0]])
+    yaw = math.radians(card["yaw"])
     if n[0] * math.sin(yaw) + n[2] * math.cos(yaw) < 0.0:
         m = g.MeshData(m.name, m.vertices, ((3, 2, 1, 0),), m.material, m.uv)
     return m

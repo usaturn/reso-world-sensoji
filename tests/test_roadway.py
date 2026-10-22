@@ -36,7 +36,7 @@ def test_tunnel_fittings_keep_out_of_the_carriageway_clearance():
         for p in a.parts:
             lo, hi = g.bounds([p])
             in_road = lo[2] < -2.0 and hi[2] > -8.0 and lo[1] < 4.2
-            assert not in_road or p.name.startswith("barrier"), (a.name, p.name)
+            assert not in_road, (a.name, p.name)
 
 
 def test_no_carriageway_over_the_bridge_deck():
@@ -49,30 +49,28 @@ def test_no_carriageway_over_the_bridge_deck():
                     assert not (-460.0 < x < -440.0 and z < -8.0), (p.name, x, z)
 
 
-def test_far_cars_lie_along_the_road_inside_the_carriageway():
+def test_crosswalk_stripes_run_along_the_road_on_the_carriageway():
+    # Zebra stripes are parallel to the traffic (X): long along X, narrow along Z, spread over the crossing's Z range.
     data = layout.build_layout()
-    cars = next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-cars")
-    names = {p.name.rsplit("-", 1)[0] for p in cars.parts}
-    assert names
-    for n in names:
-        lo, hi = g.bounds([p for p in cars.parts if p.name.startswith(n + "-")])
-        assert -8.0 <= lo[2] and hi[2] <= -2.0, n
-        assert hi[0] - lo[0] > hi[2] - lo[2], n
-        assert hi[0] < -460.0 or lo[0] > -440.0, n
-
-
-def test_far_cars_keep_to_the_left():
-    # The cabin sits behind the middle of the body, so body centre minus cabin centre points to the car's front.
-    # Left-hand traffic: east-bound cars use the north lane (Z -3.5), west-bound cars the south lane (Z -6.5).
-    data = layout.build_layout()
-    cars = next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-cars")
-    for n in {p.name.rsplit("-", 1)[0] for p in cars.parts}:
-        centre = {}
-        for part in ("body", "cabin"):
-            lo, hi = g.bounds([p for p in cars.parts if p.name == f"{n}-{part}"])
-            centre[part] = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
-        east_bound = centre["body"][0] > centre["cabin"][0]
-        assert (centre["body"][1] > -5.0) == east_bound, n
+    street = next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-street")
+    cw = data["roadway"]["crosswalk"]
+    top = data["roadway"]["street"]["top"]
+    stripes = []                     # the paint is one mesh: take its faces one by one
+    for p in street.parts:
+        if p.material != "road_mark":
+            continue
+        for f in p.faces:
+            xs, ys, zs = zip(*(p.vertices[i] for i in f))
+            if cw["z"][0] - 1e-6 <= min(zs) and max(zs) <= cw["z"][1] + 1e-6 and cw["x"][0] - 1e-6 <= min(xs) \
+                    and max(xs) <= cw["x"][1] + 1e-6:
+                stripes.append(((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))))
+    assert len(stripes) >= 2
+    for lo, hi in stripes:
+        assert hi[0] - lo[0] > hi[2] - lo[2]
+        assert abs(lo[1] - (top + roadway.PAINT)) < 1e-6
+    zs = sorted((lo[2], hi[2]) for lo, hi in stripes)
+    assert zs[0][0] == cw["z"][0] and abs(zs[-1][1] - cw["z"][1]) < 1e-6
+    assert all(b0 >= a1 for (_, a1), (b0, _) in zip(zs, zs[1:]))
 
 
 def test_plaza_kerb_runs_unbroken_in_front_of_the_gate():

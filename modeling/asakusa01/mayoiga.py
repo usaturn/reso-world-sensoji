@@ -8,8 +8,10 @@ takes a 1024 x 1536 slot, filled left to right from the top left, four to a row;
 from __future__ import annotations
 
 import json
+import math
+from collections.abc import Mapping
 from functools import lru_cache
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from modeling.asakusa01 import PROJECT_ROOT
 
@@ -27,22 +29,25 @@ class Kind(NamedTuple):
     size: tuple[str, float, float]          # ("height" | "width", min m, max m) of the plant's content box (Spec 12.6)
 
 
+# r12 決めたこと 4: the plants stand as tall as the city's towers (the front plants 50-90 m, the big trees 120-180 m, the
+# treeline strips 150-220 m). r12 Ruling 7: layer 2 holds the trees only (tree, banyan, titan-arum). r12 Ruling 8: the
+# ground flowers (rafflesia, hydnora, stapelia) stay 15-30 m, a low fringe on the bank in front of the plants.
 KINDS: dict[str, Kind] = {
-    "tree": Kind("blender", "hero", (2,), ("height", 34.0, 42.0)),
-    "pitcher": Kind("blender", "hero", (1,), ("height", 12.0, 16.0)),
-    "flytrap": Kind("blender", "hero", (1,), ("height", 12.0, 17.0)),
-    "banyan": Kind("user", "hero", (2,), ("height", 35.0, 45.0)),
-    "titan-arum": Kind("user", "hero", (2,), ("height", 15.0, 20.0)),
-    "cobra-lily": Kind("user", "hero", (1,), ("height", 8.0, 12.0)),
-    "dolls-eyes": Kind("user", "hero", (1, 2), ("height", 6.0, 10.0)),
-    "cape-sundew": Kind("user", "hero", (1,), ("height", 6.0, 8.0)),
-    "bat-flower": Kind("user", "hero", (1, 2), ("height", 5.0, 8.0)),
-    "pelican-flower": Kind("user", "hero", (1, 2), ("height", 10.0, 14.0)),    # the whole hanging vine, flowers 3-5 m
-    "rafflesia": Kind("user", "hero", (1,), ("width", 6.0, 8.0)),
-    "hydnora": Kind("user", "hero", (1,), ("height", 3.0, 5.0)),
-    "stapelia": Kind("user", "hero", (1,), ("height", 3.0, 5.0)),
-    "treeline-a": Kind("blender", "strip", (3, 4), ("height", 38.0, 60.0)),
-    "treeline-b": Kind("blender", "strip", (3, 4), ("height", 38.0, 60.0)),
+    "tree": Kind("blender", "hero", (2,), ("height", 130.0, 180.0)),
+    "pitcher": Kind("blender", "hero", (1,), ("height", 60.0, 90.0)),
+    "flytrap": Kind("blender", "hero", (1,), ("height", 60.0, 90.0)),
+    "banyan": Kind("user", "hero", (2,), ("height", 120.0, 170.0)),
+    "titan-arum": Kind("user", "hero", (2,), ("height", 100.0, 140.0)),
+    "cobra-lily": Kind("user", "hero", (1,), ("height", 55.0, 85.0)),
+    "dolls-eyes": Kind("user", "hero", (1,), ("height", 50.0, 80.0)),
+    "cape-sundew": Kind("user", "hero", (1,), ("height", 50.0, 75.0)),
+    "bat-flower": Kind("user", "hero", (1,), ("height", 50.0, 80.0)),
+    "pelican-flower": Kind("user", "hero", (1,), ("height", 60.0, 90.0)),    # the whole hanging vine
+    "rafflesia": Kind("user", "hero", (1,), ("width", 18.0, 28.0)),
+    "hydnora": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
+    "stapelia": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
+    "treeline-a": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
+    "treeline-b": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # slot order inside each atlas (heroes first, the strip last)
@@ -86,3 +91,23 @@ def content(name: str) -> tuple[float, float, float, float]:
     w, h = card["slot"]
     x0, y0, x1, y1 = card["content"]                # pixels, origin at the slot's top left
     return (x0 / w, 1.0 - y1 / h, x1 / w, 1.0 - y0 / h)
+
+
+def quad(card: Mapping[str, Any], bottom: float) -> tuple[tuple[float, float], tuple[float, float], float, float]:
+    """A card's quad: its whole slot, scaled evenly so the plant's content box (``content``) gets the card's width and
+    height, the content's foot at ``bottom`` and its horizontal middle at the card's (x, z), standing across ``yaw``
+    (``mirror`` swaps it left to right). Returns the quad's left and right ends in plan (x, z), as seen from its front,
+    and its bottom and top heights (``forest.card_quad`` builds the mesh; layout keeps it clear of the air lanes)."""
+    kind = card["kind"]
+    cx0, cy0, cx1, cy1 = content(kind)
+    left, top, right, bottom_px = slot_px(kind)
+    slot_w, slot_h = right - left, bottom_px - top
+    per_px = (card["height"] / ((cy1 - cy0) * slot_h) if KINDS[kind].size[0] == "height"
+              else card["width"] / ((cx1 - cx0) * slot_w))
+    w, h = slot_w * per_px, slot_h * per_px
+    mid = (1.0 - (cx0 + cx1) / 2) if card["mirror"] else (cx0 + cx1) / 2      # the content's middle, from the left
+    yaw = math.radians(card["yaw"])
+    rx, rz = -math.cos(yaw), math.sin(yaw)                                     # to the viewer's right, from the front
+    y0 = bottom - cy0 * h
+    (lx, lz), (qx, qz) = [(card["x"] + rx * (s - mid * w), card["z"] + rz * (s - mid * w)) for s in (0.0, w)]
+    return (lx, lz), (qx, qz), y0, y0 + h

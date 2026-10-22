@@ -40,9 +40,6 @@ CAMPAIGNS: dict[str, Campaign] = {
     "far-ad-wide-3": Campaign("wide", (40, 0, 46), (255, 70, 210), "diamond", (
         ("CARLYLE", "カーライル"), ("CASINO", "カジノ"), ("777", "JACKPOT"), ("¥10億", "今夜の賞金"),
         ("카지노", "CASINO"), ("24H", "OPEN"), ("勝て", "WIN"), ("VIP", "グリーンエリア"))),
-    "far-ad-tall-1": Campaign("tall", (6, 16, 46), (90, 210, 255), "triangle", (
-        ("イワサキ", "IWASAKI"), ("守る力", "DEFENCE"), ("重工", "HEAVY IND."), ("盾", "SHIELD"),
-        ("イワサキ", "IWASAKI"), ("世界最大", "No.1"), ("軍需", "ARMS"), ("安心", "SAFETY"))),
     "far-ad-tall-2": Campaign("tall", (0, 34, 24), (120, 255, 150), "ring", (
         ("テラウェア", "TERRAWARE"), ("義体", "CYBER"), ("新型義手", "NEW ARM"), ("強く", "STRONG"),
         ("テラウェア", "TERRAWARE"), ("北米品質", "USA"), ("買収", "WE BUY"), ("未来", "FUTURE"))),

@@ -1,5 +1,6 @@
 """Sector ``roadway``: Kaminarimon-dori in front of the gate, the two tunnel mouths through the outer buildings, the
-far riverside road, the north and south roads by the bridge, parked far cars and camera poles (Spec 12.2, r11).
+far riverside road, the north and south roads by the bridge and camera poles (Spec 12.2, r11; r12 dropped the far cars
+and the tunnel barriers).
 
 Every name below is one object (one assembly, one mesh); rotations are baked into the vertices. Sheets (carriageways,
 walks, paint) are single-sided and face up, like the ground ring; paint stands 5 mm above its carriageway. The far road
@@ -31,11 +32,8 @@ TUNNEL_SIGN = (2.2, 0.55)        # road sign over a mouth: width, height
 CREST_R = 0.21                   # crest of 0.42 m across
 BEAM = (4.6, 5.1)                # lintel over a mouth, above the void's top (ground 0.1 + 4.5)
 FRAME_OUT, FRAME_W = 0.2, 0.4    # the frame stands this far off the wall; posts are this wide
-ARM_LEN, ARM_STEP, ARM_Y = 6.0, 0.5, 1.0
-BARRIER_OFF = 1.2                # barrier arm stands this far in front of the mouth
 POLE_H, POLE_EVERY = 3.6, 120.0
-CAR = (4.4, 1.7, 1.45)           # length, width, height of a parked car
-FAR_CARS = ((180.0, -3.5), (520.0, -6.5), (900.0, -3.5), (1300.0, -6.5))   # |x|, lane z
+CAR = (4.4, 1.7, 1.45)           # length, width, height of a car (the bridge traffic sizes its cars from it)
 
 
 def lift(r: float) -> float:
@@ -122,8 +120,8 @@ def street_parts(data: dict[str, Any]) -> list[g.MeshData]:
         strip(x0, x1, ez - LINE_W / 2, ez + LINE_W / 2)
     for s in r["stop_lines"]:
         strip(s["x"] - STOP_W / 2, s["x"] + STOP_W / 2, *s["z"])
-    for xa, xb in bars:
-        strip(xa, xb, *r["crosswalk"]["z"])
+    for za, zb in bars:                   # r12: stripes run along X, the traffic's direction
+        strip(*r["crosswalk"]["x"], za, zb)
     parts += paint.parts("mark")
     for k, (x, z) in enumerate(r["studs"]):
         parts.append(g.cylinder(f"stud-{k}", (x, top + STUD_H / 2, z), STUD_R, STUD_H, 8, "led"))
@@ -168,14 +166,6 @@ def tunnel_parts(data: dict[str, Any], tunnel: dict[str, Any]) -> list[g.MeshDat
     right = (0.0, 0.0, 1.0 if inward > 0 else -1.0)
     parts.append(plaza.crest("crest", plaza.flat((wall, (BEAM[0] + BEAM[1]) / 2, zc), right, normal), CREST_R, normal,
                              "wa_gold"))
-    bx = mouth + inward * BARRIER_OFF
-    pz = z0 - FRAME_W - 0.3                         # the post stands south of the kerb, off the carriageway
-    parts.append(_box("barrier-post", (bx - 0.125, FOOT, pz - 0.125), (bx + 0.125, ARM_Y + 0.4, pz + 0.125), "bollard"))
-    start = pz + 0.125
-    for k in range(int(round(ARM_LEN / ARM_STEP))):
-        parts.append(_box(f"barrier-arm-{k}", (bx - 0.05, ARM_Y - 0.06, start + k * ARM_STEP),
-                          (bx + 0.05, ARM_Y + 0.06, start + (k + 1) * ARM_STEP),
-                          "barrier_red" if k % 2 == 0 else "road_mark"))
     return parts
 
 
@@ -225,26 +215,7 @@ def bridge_road_parts(road: dict[str, Any]) -> list[g.MeshData]:
     return sh.parts("part")
 
 
-# --------------------------------------------------------------------------- parked cars and camera poles
-
-
-def car_parts(name: str, x: float, z: float, yaw_deg: float) -> list[g.MeshData]:
-    length, width, height = CAR
-    local = [g.box("under", (0.0, 0.2, 0.0), (length - 0.5, 0.3, width - 0.3), "rail"),
-             g.box("body", (0.0, 0.2 + 0.3, 0.0), (length, 0.55, width), "car_white"),
-             g.box("cabin", (-0.2, 0.2 + 0.3 + 0.275 + (height - 0.8) / 2, 0.0), (length * 0.5, height - 0.8, width - 0.2),
-                   "wa_black")]
-    y = road_y(x, z)
-    return [g.transformed(p, math.radians(yaw_deg), (x, y, z), name=f"{name}-{p.name}") for p in local]
-
-
-def far_cars(data: dict[str, Any]) -> list[g.MeshData]:
-    parts = []
-    for side, sx in (("w", -1.0), ("e", 1.0)):
-        for k, (ax, lane) in enumerate(FAR_CARS):
-            heading = 0.0 if lane > -5.0 else 180.0     # length along X, front at +X for 0; left-hand traffic: the north lane runs east
-            parts += car_parts(f"car-{side}{k}", sx * ax, lane, heading)
-    return parts
+# --------------------------------------------------------------------------- camera poles
 
 
 def pole_parts(data: dict[str, Any]) -> list[g.MeshData]:
@@ -273,6 +244,5 @@ def roadway_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             _assembly("roadway-far-e", "road", far_parts(data, east)),
             _assembly("roadway-north", "road", bridge_road_parts(r["north_road"])),
             _assembly("roadway-south", "road", bridge_road_parts(r["south_road"])),
-            _assembly("roadway-cars", "cars", far_cars(data)),
             _assembly("roadway-poles", "poles", pole_parts(data))]
     return out

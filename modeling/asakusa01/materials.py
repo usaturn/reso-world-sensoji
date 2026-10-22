@@ -130,8 +130,6 @@ MATERIALS: dict[str, MaterialSpec] = {
                                   sprite=(2, 4, 8, 4.5)),
     "far_ad_wide_3": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-wide-3", tile=1.0, unlit="Opaque",
                                   sprite=(2, 4, 8, 3.5)),
-    "far_ad_tall_1": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-tall-1", tile=1.0, unlit="Opaque",
-                                  sprite=(4, 2, 8, 5.0)),
     "far_ad_tall_2": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-tall-2", tile=1.0, unlit="Opaque",
                                   sprite=(4, 2, 8, 4.0)),
     "far_ad_tall_3": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-tall-3", tile=1.0, unlit="Opaque",
@@ -164,13 +162,13 @@ MATERIALS: dict[str, MaterialSpec] = {
     "offering_plaque": MaterialSpec((1.0, 1.0, 1.0), roughness=0.4, image="offering-plaque", tile=1.0),
     "offering_screen": MaterialSpec((1.0, 1.0, 1.0), image="offering-screen", tile=1.0, unlit="Opaque",
                                     sprite=(2, 1, 2, 2.5)),
-    # r11 roadway: asphalt on world-planar UVs, road paint, kerbs, bollards and the red barriers; ``glow_white`` lights
-    # the tunnel ceiling and the inside of the gate (``led`` stays the cyan of the stud and bollard rings).
+    # r11 roadway: asphalt on world-planar UVs, road paint, kerbs and bollards (r12 took the red barriers away);
+    # ``glow_white`` lights the tunnel ceiling and the inside of the gate (``led`` stays the cyan of the stud and
+    # bollard rings).
     "asphalt": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="asphalt", tile=4.0, projection="ground"),
     "road_mark": MaterialSpec((0.85, 0.85, 0.85), roughness=0.6),
     "kerb": MaterialSpec((0.45, 0.45, 0.45), roughness=0.85),
     "bollard": MaterialSpec((0.03, 0.03, 0.03), metallic=0.5, roughness=0.5),
-    "barrier_red": MaterialSpec((0.55, 0.04, 0.04), roughness=0.6),
     "glow_white": MaterialSpec((0.02, 0.02, 0.02), emission=(1.0, 1.0, 1.0), emission_strength=3.0),
     # r11 bridge and checkpoint: armour plate, hazard stripes, the white patrol car, the army emblem and the road sign.
     "armour": MaterialSpec((0.30, 0.30, 0.30), metallic=0.6, roughness=0.5),

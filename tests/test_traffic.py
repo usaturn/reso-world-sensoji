@@ -13,10 +13,14 @@ from modeling.asakusa01 import pipeline, traffic
 from modeling.asakusa01.layout import RANGE_MARKERS, build_layout
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
+from tests.air_lanes import MARGIN
+from tests.air_lanes import hung as _hung
+from tests.air_lanes import lane_hits as _lane_hits
+from tests.air_lanes import sweep as _sweep
+from tests.air_lanes import traffic as _traffic
 from tests.test_pipeline import _bundle
 from tests.test_wa import _paired_edges
 
-MARGIN = 3.0          # clearance round the ring a lane's vehicles sweep (m)
 SWAY_MARGIN = 0.5     # clearance round a drone's reach (m)
 DRIVES = {"airlane": "spin", "drone": "wiggle"}     # hub kinds
 
@@ -36,42 +40,9 @@ def _world():
     return parts
 
 
-def _traffic(kind=None):
-    return [a for a in sector_assemblies(build_layout(), "traffic") if kind is None or a.kind == kind]
-
-
-def _hung(hub):
-    """Everything hanging on ``hub``, as outlines about the hub's origin."""
-    return [g.transformed(p, 0.0, g.sub(a.origin, hub.origin))
-            for a in _traffic() if a.meta.get("parent") == hub.name for p in a.parts]
-
-
-def _sweep(hub):
-    """The ring a lane's cars sweep round its axis: the radii and world heights of all their outlines' corners."""
-    parts = _hung(hub)
-    rs = [math.hypot(v[0], v[2]) for p in parts for v in p.vertices]
-    ys = [v[1] + hub.origin[1] for p in parts for v in p.vertices]
-    return min(rs), max(rs), min(ys), max(ys)
-
-
 def _reach(hub):
     """How far from its pivot any point of a drone or its panel gets, whichever way the Wiggler turns it."""
     return max(math.dist((0.0, 0.0, 0.0), v) for p in _hung(hub) for v in p.vertices)
-
-
-def _lane_hits(axis, r1, r2, y1, y2, parts):
-    """Parts whose bounds reach into the ring ``r1``..``r2`` round the vertical axis through ``axis`` (x, z),
-    between the heights ``y1``..``y2``."""
-    hits = []
-    for name, _, lo, hi in parts:
-        if hi[1] < y1 or lo[1] > y2:
-            continue
-        nx, nz = min(max(axis[0], lo[0]), hi[0]), min(max(axis[1], lo[2]), hi[2])
-        near = math.hypot(nx - axis[0], nz - axis[1])
-        far = max(math.hypot(x - axis[0], z - axis[1]) for x in (lo[0], hi[0]) for z in (lo[2], hi[2]))
-        if near <= r2 and far >= r1:
-            hits.append(name)
-    return hits
 
 
 def _closest_on_triangle(p, a, b, c):
@@ -152,6 +123,19 @@ def test_the_clearance_checks_see_the_world():
     parts = _world()
     assert _lane_hits((0.0, 60.0), 0.0, 30.0, 0.0, 20.0, parts)
     assert _sphere_hits((0.0, 12.0, 10.5), 2.0, parts)
+    # r12 Ruling 5: a flat upright quad running diagonally past a ring is caught only where it really crosses it,
+    # though its bounds reach in either way; a box with the same bounds is caught.
+    def part(name, mesh):
+        return (name, mesh, *g.bounds([mesh]))
+
+    def quad(name, x0, z0, x1, z1):
+        return part(name, g.MeshData(name, ((x0, 0.0, z0), (x1, 0.0, z1), (x1, 10.0, z1), (x0, 10.0, z0)),
+                                     ((0, 1, 2, 3),), "rail"))
+
+    past = quad("past", 100.0, 0.0, 0.0, 100.0)          # nearest the axis at 70.7 m, its bounds' corner at 0 m
+    through = quad("through", 100.0, 0.0, 0.0, 40.0)      # crosses the ring of 40-50 m
+    box = part("box", g.box("box", (50.0, 5.0, 50.0), (100.0, 10.0, 100.0), "rail"))
+    assert _lane_hits((0.0, 0.0), 40.0, 50.0, 0.0, 20.0, [past, through, box]) == ["through", "box"]
 
 
 def test_lanes_keep_clear_of_the_world():

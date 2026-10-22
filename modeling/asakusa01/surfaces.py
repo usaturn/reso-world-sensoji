@@ -264,11 +264,11 @@ def mud(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray,
 def promenade(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """Granite pavers for the levee-top promenade (r13): 0.5 x 1.0 m slabs in running bond, dark joints, light grime."""
     u, v = _uv(size, metres)
-    rows = int(round(metres / 0.5))
+    rows = round(metres / 0.5)
     row = np.floor(v / 0.5).astype(np.int64) % rows
     offset = (row % 2) * 0.5
     col = np.floor((u / 1.0) + offset).astype(np.int64)
-    cols = int(round(metres / 1.0))
+    cols = round(metres / 1.0)
     paver_id = (row * cols + (col % cols)).astype(np.int64)
     tint = rng.random(rows * cols + 1).astype(np.float32)[paver_id]
     fu = (u / 1.0 + offset) % 1.0

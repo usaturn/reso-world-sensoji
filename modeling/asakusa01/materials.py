@@ -119,7 +119,6 @@ MATERIALS: dict[str, MaterialSpec] = {
     "far_midrise": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="midrise", tile=2 * STOREY),
     "far_slum": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="slum-block", tile=2 * STOREY),
     "far_arcology": MaterialSpec((1.0, 1.0, 1.0), metallic=0.4, roughness=0.35, surface="arcology", tile=24.0),
-    "far_roof": MaterialSpec((0.16, 0.16, 0.17), roughness=0.9),
     "far_plant": MaterialSpec((0.4, 0.41, 0.42), metallic=0.5, roughness=0.5),
     # Stage 6 wave 2: giant LED adverts on the far towers (``far_ads.py`` draws the sheets, ``backdrop.ADS`` places
     # them). Wide sheets step 2 x 4 frames of 2:1, tall sheets 4 x 2 frames of 1:2; the campaigns change frame at
@@ -166,7 +165,7 @@ MATERIALS: dict[str, MaterialSpec] = {
     # ``glow_white`` lights the tunnel ceiling and the inside of the gate (``led`` stays the cyan of the stud and
     # bollard rings).
     "asphalt": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="asphalt", tile=4.0, projection="ground"),
-    # r13a: baked surfaces for the promenade, flat roofs, the park lawn and paths, and the pond (drifts like ``water``).
+    # r13a: baked surfaces for the promenade, flat roofs (``far_roof`` replaces the plain-colour one: far caps and roofs), the park lawn and paths, and the pond (drifts like ``water``).
     "promenade": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="promenade", tile=4.0, projection="ground"),
     "far_roof": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="roof", tile=8.0, projection="ground"),
     "lawn": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="lawn", tile=8.0, projection="ground"),

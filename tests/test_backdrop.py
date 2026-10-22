@@ -405,3 +405,123 @@ def test_far_building_tops_are_roofs_and_their_walls_keep_the_facade():
             assert top.material == "far_roof" and len(top.faces) == 1
             assert {v[1] for v in top.vertices} == {max(v[1] for v in p.vertices)}
     assert boxes >= 100 and tops >= 100
+
+
+# --------------------------------------------------------------------------- r13a (Spec 13.3 新宿インペリアルパーク; 決めたこと 6)
+
+
+def _park_parts(data):
+    """The park's ground, pond and tree assemblies by name, and its layout item."""
+    item = next(i for i in data["backdrop"] if i["id"] == "park")
+    return item, {a.name: a for a in sector_assemblies(data, "backdrop") if a.name.startswith("backdrop-park")}
+
+
+def _faces_in_plan(m):
+    """Each face of ``m`` as its polygon in plan (x, z) with its plan bounds."""
+    out = []
+    for f in m.faces:
+        poly = [(m.vertices[i][0], m.vertices[i][2]) for i in f]
+        xs, zs = [x for x, _ in poly], [z for _, z in poly]
+        out.append((poly, (min(xs), max(xs), min(zs), max(zs))))
+    return out
+
+
+def _hits(poly, box, faces):
+    """Does the convex polygon ``poly`` (plan bounds ``box``) overlap any of ``faces`` (from _faces_in_plan)?"""
+    return any(box[0] < b[1] and b[0] < box[1] and box[2] < b[3] and b[2] < box[3] and _overlap(poly, f)
+               for f, b in faces)
+
+
+def _surface_y(faces3d, x, z):
+    """Height at (x, z) of the up-facing sheet given as (3D polygon, plan bounds) pairs, or None off it."""
+    for pts, (x0, x1, z0, z1) in faces3d:
+        if not (x0 - 1e-9 <= x <= x1 + 1e-9 and z0 - 1e-9 <= z <= z1 + 1e-9):
+            continue
+        a = pts[0]
+        for b, c in zip(pts[1:], pts[2:]):        # the fan the exporter triangulates the polygon into
+            det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
+            if abs(det) < 1e-12:
+                continue
+            l1 = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det
+            l2 = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det
+            if min(l1, l2, 1 - l1 - l2) >= -1e-9:
+                return l1 * a[1] + l2 * b[1] + (1 - l1 - l2) * c[1]
+    return None
+
+
+def test_the_pond_fits_its_range_under_the_lawn_and_over_the_ground():
+    # The pond (its water, stone bank and stones) stays inside POND_X x POND_Z; its water is one level, POND_DROP under
+    # the lawn at the shore, which meets the water's edge all round, and over the ground ring everywhere (no hole in
+    # the ring).
+    data = build_layout()
+    _, parts = _park_parts(data)
+    from modeling.asakusa01.layout import POND_DROP, POND_X, POND_Z, ring_height
+    pond = {p.name: p for p in parts["backdrop-park-pond"].parts}
+    for p in pond.values():
+        for x, _, z in p.vertices:
+            assert POND_X[0] <= x <= POND_X[1] and POND_Z[0] <= z <= POND_Z[1], (p.name, x, z)
+    water = pond["pond-water"]
+    (level,) = {y for _, y, _ in water.vertices}
+    assert all(level >= ring_height(math.hypot(x, z)) + 0.05 for x, _, z in water.vertices)
+    lawn = {(round(x, 6), round(z, 6)): y for x, y, z in next(p for p in parts["backdrop-park-ground"].parts
+                                                              if p.material == "lawn").vertices}
+    shore = [(round(x, 6), round(z, 6)) for x, _, z in water.vertices[1:]]       # the fan's rim, round its centre
+    assert len(shore) > 40
+    assert all(abs(lawn[s] - level - POND_DROP) < 1e-9 for s in shore)
+
+
+def test_park_sheets_face_up_over_the_ground_ring():
+    # The lawn, the paths, the water and the bank are single-sided sheets: every face looks up, and the lawn and paths
+    # stand at least PARK_LAWN_LIFT over the ground ring (its undulation never dips into the ring).
+    data = build_layout()
+    _, parts = _park_parts(data)
+    from modeling.asakusa01.layout import PARK_LAWN_LIFT, ring_height
+    sheets = [(a, p) for a in parts.values() for p in a.parts if p.name in a.meta.get("sheets", ())]
+    assert {p.material for _, p in sheets} == {"lawn", "gravel", "pond", "kerb"}
+    for a, p in sheets:
+        assert all(g.face_normal([p.vertices[i] for i in f])[1] > 0.2 for f in p.faces), p.name
+        if p.material in ("lawn", "gravel"):
+            assert all(y >= ring_height(math.hypot(x, z)) + PARK_LAWN_LIFT - 1e-9 for x, y, z in p.vertices), p.name
+
+
+def test_park_paths_and_trees_keep_off_the_pond_and_trees_off_the_paths():
+    # The gravel paths never run into the water; every tree's foot stays off the water, the stones and the paths,
+    # inside the park, and stands sunk a little into the ground under it (never floating over it).
+    data = build_layout()
+    item, parts = _park_parts(data)
+    pond = {p.name: p for p in parts["backdrop-park-pond"].parts}
+    water = _faces_in_plan(pond["pond-water"])
+    stones = [([(lo[0], lo[2]), (hi[0], lo[2]), (hi[0], hi[2]), (lo[0], hi[2])], (lo[0], hi[0], lo[2], hi[2]))
+              for lo, hi in (g.bounds([p]) for name, p in pond.items() if name.startswith("pond-stone"))]
+    assert stones
+    ground = {p.material: p for p in parts["backdrop-park-ground"].parts}
+    gravel = _faces_in_plan(ground["gravel"])
+    for poly, box in gravel:
+        assert not _hits(poly, box, water), poly
+    sheet = [([ground["lawn"].vertices[i] for i in f], b) for f, (_, b) in zip(ground["lawn"].faces,
+                                                                              _faces_in_plan(ground["lawn"]))]
+    park = [tuple(p) for p in item["polygon"]]
+    trees = [p for p in parts["backdrop-park-trees"].parts]
+    assert len(trees) > 100
+    for t in trees:
+        foot = min(v[1] for v in t.vertices)
+        base = [(x, z) for x, y, z in t.vertices if y == foot]
+        xs, zs = [x for x, _ in base], [z for _, z in base]
+        box = (min(xs), max(xs), min(zs), max(zs))
+        poly = [(box[0], box[2]), (box[1], box[2]), (box[1], box[3]), (box[0], box[3])]
+        assert not _hits(poly, box, water) and not _hits(poly, box, stones) and not _hits(poly, box, gravel), t.name
+        for x, z in poly:
+            inside = all((x1 - x0) * (z - z0) - (z1 - z0) * (x - x0) >= 0
+                         for (x0, z0), (x1, z1) in zip(park, park[1:] + park[:1]))
+            assert inside, (t.name, x, z)
+            y = _surface_y(sheet, x, z)
+            assert y is not None and y - 1.0 <= foot < y, (t.name, x, z, foot, y)
+
+
+def test_park_rim_towers_are_high_rises():
+    # 決めたこと 6: the rim's towers are built like the other high-rises (window bands, a roof cap, roof fittings), not
+    # as one plain slab each.
+    data = build_layout()
+    names = {p.name for a in sector_assemblies(data, "backdrop") if a.name == "backdrop-park-rim" for p in a.parts}
+    rim = next(i for i in data["backdrop"] if i["id"] == "park-rim")["boxes"]
+    assert rim and all(f"{b['id']}-cap" in names for b in rim)

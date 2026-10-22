@@ -146,6 +146,8 @@ def test_closed_shapes_are_outward():
         for a in sector_assemblies(data, s):
             by_name = {p.name: p for p in a.parts}
             for p in a.parts:
+                if p.name in a.meta.get("sheets", ()):
+                    continue                                    # r13a: the park's lawn, paths and water (test_backdrop)
                 if p.name.endswith("-top") and p.name[:-4] in by_name:
                     continue                                    # r13a: a box's roof quad, checked with its walls
                 if f"{p.name}-top" in by_name:                  # the walls and their roof quad close the box together

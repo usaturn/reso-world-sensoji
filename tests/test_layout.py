@@ -197,13 +197,13 @@ def test_validate_catches_overlapping_far_boxes_and_boxes_on_the_park():
     data = build_layout()
     ring = next(item for item in data["backdrop"] if item["id"] == "ring-a")["boxes"]
     ring[1]["min"], ring[1]["max"] = list(ring[0]["min"]), list(ring[0]["max"])    # stacked on its neighbour
-    park = next(item for item in data["backdrop"] if item["id"] == "park")
-    lost = next(item for item in data["backdrop"] if item["id"] == "northbank")["boxes"][0]
-    cx, _, cz = park["center"]
-    lost["min"][0], lost["max"][0], lost["min"][2], lost["max"][2] = cx - 5.0, cx + 5.0, cz - 5.0, cz + 5.0
+    lost, road = next(item for item in data["backdrop"] if item["id"] == "northbank")["boxes"][:2]
+    lost["min"][0], lost["max"][0], lost["min"][2], lost["max"][2] = -5.0, 5.0, 895.0, 905.0     # r13a: in the park
+    road["min"][0], road["max"][0], road["min"][2], road["max"][2] = 495.0, 505.0, 495.0, 505.0  # on the avenue
     issues = validate_layout(data)
     assert any("overlaps" in i and ring[0]["id"] in i and ring[1]["id"] in i for i in issues)
     assert f"{lost['id']} stands on the park" in issues
+    assert f"{road['id']} stands on the avenue" in issues
 
 
 def test_settle_cuts_a_later_far_box_back_or_leaves_it_out():
@@ -399,3 +399,103 @@ def test_layer_four_closes_the_forest_from_every_viewpoint():
         spans = sorted(sorted(math.degrees(math.atan2(x - vx, vz - z)) for x, z in e) for e in ends)
         gaps = [round(b[0] - a[1], 3) for a, b in zip(spans, spans[1:])]
         assert all(g < 0.0 for g in gaps), ((vx, vz), gaps)
+
+
+# --------------------------------------------------------------------------- r13a (Spec 13.3 北の道路・新宿インペリアルパーク)
+
+
+def _item(data, iid):
+    return next(item for item in data["backdrop"] if item["id"] == iid)
+
+
+def _convex_overlap(a, b):
+    """Separating axes: do two convex polygons in plan overlap (touching, within 1 um, is not overlapping)?"""
+    for poly in (a, b):
+        for (x0, z0), (x1, z1) in zip(poly, poly[1:] + poly[:1]):
+            n = (z1 - z0, x0 - x1)
+            pa, pb = [n[0] * x + n[1] * z for x, z in a], [n[0] * x + n[1] * z for x, z in b]
+            if max(pa) <= min(pb) + 1e-6 or max(pb) <= min(pa) + 1e-6:
+                return False
+    return True
+
+
+def _plan(b):
+    (x0, _, z0), (x1, _, z1) = b["min"], b["max"]
+    return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+
+def _avenue_band(avenue, half):
+    """The avenue's band ``half`` metres either side of its centre line, its ends square to X."""
+    (x0, x1), k = avenue["x"], math.hypot(1.0, avenue["slope"])
+
+    def z(x, off):
+        return avenue["z0"] + avenue["slope"] * x + off * k
+    return [(x0, z(x0, -half)), (x1, z(x1, -half)), (x1, z(x1, half)), (x0, z(x0, half))]
+
+
+def test_far_boxes_keep_off_the_avenue_and_the_park():
+    # r13a (決めたこと 5, 6): no far box of any group stands on the avenue's band (AVENUE_CLEAR either side of its centre
+    # line) or in the park, which reaches from the avenue's north walk to its north edge.
+    data = build_layout()
+    band = _avenue_band(data["roadway"]["avenue"], layout.AVENUE_CLEAR)
+    park = [tuple(p) for p in _item(data, "park")["polygon"]]
+    boxes = [b for item in data["backdrop"] for b in item.get("boxes", [])]
+    assert boxes
+    assert [b["id"] for b in boxes if _convex_overlap(band, _plan(b)) or _convex_overlap(park, _plan(b))] == []
+
+
+def test_clearing_the_avenue_and_the_park_leaves_every_other_far_box_as_it_was(monkeypatch):
+    # 決めたこと 9 (Spec 13.2): the boxes are cleared after they are generated and settled, so every box off the band and
+    # the park is the box generated without the clearing. Ruling 3: a box across the park's edge is cut back to the edge
+    # (inside its old footprint) or left out; a box on the band is left out.
+    data = build_layout()
+    monkeypatch.setattr(layout, "_clear_avenue_and_park", lambda boxes: boxes)
+    raw = build_layout()
+    band = _avenue_band(data["roadway"]["avenue"], layout.AVENUE_CLEAR)
+    park = [tuple(p) for p in _item(data, "park")["polygon"]]
+    kept = {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
+    raw_boxes = [b for item in raw["backdrop"] for b in item.get("boxes", [])]
+    assert set(kept) < {b["id"] for b in raw_boxes}
+    trimmed = 0
+    for b in raw_boxes:
+        on_band, on_park = _convex_overlap(band, _plan(b)), _convex_overlap(park, _plan(b))
+        if not (on_band or on_park):
+            assert kept.get(b["id"]) == b, b["id"]
+        elif b["id"] in kept:
+            k = kept[b["id"]]
+            assert not on_band, b["id"]
+            assert all(b["min"][i] <= k["min"][i] and k["max"][i] <= b["max"][i] for i in (0, 2)), b["id"]
+            assert _plan(k) != _plan(b), b["id"]
+            trimmed += 1
+    assert trimmed >= 1
+
+
+def test_far_boxes_close_the_north_over_the_park():
+    # Ruling 4: with the park cleared, the north is closed by the park's rim (and by the high-rises beyond the park's
+    # corners). At eye height the site's own buildings close the north whatever stands beyond the park, so this casts
+    # the sightline rays from every viewpoint and the promenade's against the far boxes alone.
+    data = build_layout()
+    far = {b["id"] for item in data["backdrop"] for b in item.get("boxes", [])}
+    data["occluders"] = [o for o in data["occluders"] if o["id"] in far]
+    data["viewpoints"] = data["viewpoints"] + layout.promenade_viewpoints()
+    assert [f for f in sightline_failures(data) if f["az"] >= 300 or f["az"] <= 60] == []
+
+
+def test_park_rim_keeps_off_the_skytree_and_under_the_view_limits():
+    # 決めたこと 6, Ruling 2: the rim's towers (those behind the Sky Tree too) keep SKYTREE_KEEP off its axis, like every
+    # far box, and stay under the V2 (Sky Tree over the Hozomon) and V7 (Tokyo Tower corridor) height limits.
+    data = build_layout()
+    rim = _item(data, "park-rim")["boxes"]
+    sky, tower = _item(data, "skytree"), _item(data, "tokyo-tower")
+    sx, sz = sky["position"][0], sky["position"][2]
+    limits = (layout.corridor_limit(layout.bearing_from(layout.TOWER_VIEW, tower["position"][0], tower["position"][2])),
+              layout.skytree_limit(sky, data["masses"]))
+    assert rim
+    for b in rim:
+        nx, nz = min(max(sx, b["min"][0]), b["max"][0]), min(max(sz, b["min"][2]), b["max"][2])
+        assert math.hypot(nx - sx, nz - sz) > layout.SKYTREE_KEEP, b["id"]
+        x, z = (b["min"][0] + b["max"][0]) / 2, (b["min"][2] + b["max"][2]) / 2
+        half = max(b["max"][0] - b["min"][0], b["max"][2] - b["min"][2]) / 2
+        for f in limits:
+            cap = f(x, z, half)
+            assert cap is None or b["max"][1] <= cap + 1e-6, b["id"]

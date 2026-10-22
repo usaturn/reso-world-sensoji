@@ -1,8 +1,9 @@
 """Sector ``backdrop``: far scenery without colliders (Spec 4.2).
 
-Box groups (rings, slum, north bank, Rokku, dojo; r11 the river ends and the riverside blocks) become one mesh per
-group; the landmarks (Tokyo Tower, central district, Hanayashiki, church, mosque, park) are one mesh each. The Sky Tree
-is a Meshy model (#93, ``skytree``) in place of stage 1's procedural trunk and decks.
+Box groups (rings, slum, north bank, Rokku, dojo; r11 the river ends and the riverside blocks; r13a the park's rim)
+become one mesh per group; the landmarks (Tokyo Tower, central district, Hanayashiki, church, mosque) are one mesh each.
+r13a's Shinjuku Imperial Park is three: its ground, its pond and its trees. The Sky Tree is a Meshy model (#93,
+``skytree``) in place of stage 1's procedural trunk and decks.
 
 Stage 6 dresses the boxes (Spec 4.2, 5.1-1) while keeping their layout footprints: baked window bands
 (``far_*`` materials), a roof cap, plant rooms, masts with an aviation light and setbacks on the high-rises,
@@ -24,7 +25,8 @@ from modeling.asakusa01 import SEED
 from modeling.asakusa01 import far_ads
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import shapes
-from modeling.asakusa01.layout import RIVER_Z, SKYTREE
+from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, PARK_PATH_LIFT,
+                                      PARK_TREE_HALF, RIVER_Z, SKYTREE, lawn_y, park_edge_z)
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR, PROXY
 from modeling.asakusa01.sectors import register
@@ -208,7 +210,7 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
         return midrise_parts(b)
     if group == "slum":
         return slum_parts(b)
-    if group == "river-ends":                           # r11: the high-rise rows closing the river's two ends
+    if group in ("river-ends", "park-rim"):             # r11: the rows closing the river's ends; r13a: the park's rim
         return tower_parts(b)
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
     if group in ("riverfront-w", "riverfront-e") and abs(x0 + x1) < 2 * RIVERFRONT_FINE_X:
@@ -347,20 +349,143 @@ def mosque_parts(item: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
-def park_parts(item: dict[str, Any]) -> list[g.MeshData]:
-    cx, cy, cz = item["center"]
-    rng = random.Random(SEED + 17)
-    parts = []
-    for i in range(item["trees"]):
-        a, d = rng.uniform(0, math.tau), item["radius"] * math.sqrt(rng.random())
-        x, z = cx + d * math.cos(a), cz + d * math.sin(a)
-        h = rng.uniform(10.0, 18.0)
-        parts.append(shapes.frustum(f"park-tree-{i}", (x, cy, z), (8.0, 8.0), (0.5, 0.5), h, "tree"))
-    return parts
+# --------------------------------------------------------------------------- r13a: Shinjuku Imperial Park
+
+
+def _up(pts: list[g.Vec3]) -> list[g.Vec3]:
+    """``pts`` wound so the face looks up (+Y)."""
+    return pts if g.face_normal(pts)[1] >= 0 else pts[::-1]
+
+
+def _south_cut(cell: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The grid cell ``cell`` (x, z corners round it) cut to the park's side of its south edge (Sutherland-Hodgman). A
+    cell's sides run along X or Z, so the crossing comes from the edge's own formula and neighbours share it exactly."""
+    def inside(p: tuple[float, float]) -> bool:
+        return p[1] >= park_edge_z(p[0]) - 1e-9
+
+    out = []
+    for p, q in zip(cell, cell[1:] + cell[:1]):
+        if inside(p):
+            out.append(p)
+        if inside(p) != inside(q):
+            if p[0] == q[0]:
+                out.append((p[0], park_edge_z(p[0])))
+            else:
+                out.append(((p[1] - AVENUE_Z0 - AVENUE_HALF * AVENUE_ACROSS) / AVENUE_SLOPE, p[1]))
+    return out
+
+
+def _plan_area(poly: list[tuple[float, float]]) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))) / 2
+
+
+def park_ground_parts(park: dict[str, Any]) -> list[g.MeshData]:
+    """The park's lawn and gravel paths (決めたこと 6), two single-sided sheets facing up. The lawn covers the park's grid
+    cells (those across the avenue's walk cut to it) at ``lawn_y``, but for the pond's apron: there, along each spoke
+    from the pond's middle, the terrace (lawn from the shore, the loop path) at the pond's terrace height, then lawn
+    ramping to the apron's edge, whose vertices are the grid's own. The two paths north lie PARK_PATH_LIFT over the
+    lawn, their ends along the avenue's walk and the park's north edge."""
+    xs, zs = park["grid"]
+    (ax0, ax1), (az0, az1) = park["apron"]
+    lawn, gravel = g.GridBuilder(), g.GridBuilder()
+
+    def face(builder: g.GridBuilder, pts: list[g.Vec3]) -> None:
+        builder.faces.append(tuple(builder.v(p) for p in _up(pts)))
+
+    def on_lawn(x: float, z: float, lift: float = 0.0) -> g.Vec3:
+        return x, lawn_y(park, x, z) + lift, z
+
+    for x0, x1 in zip(xs, xs[1:]):
+        for z0, z1 in zip(zs, zs[1:]):
+            if ax0 <= x0 and x1 <= ax1 and az0 <= z0 and z1 <= az1:
+                continue                                # the pond's apron
+            poly = _south_cut([(x0, z0), (x1, z0), (x1, z1), (x0, z1)])
+            if len(poly) >= 3 and _plan_area(poly) > 0.05:
+                face(lawn, [on_lawn(x, z) for x, z in poly])
+    pond = park["pond"]
+    top, edge, shore, (inner, outer) = pond["terrace"], pond["edge"], pond["shore"], pond["loop"]
+    for k in range(len(edge)):
+        k1 = (k + 1) % len(edge)
+        face(lawn, [(shore[k][0], top, shore[k][1]), (inner[k][0], top, inner[k][1]),
+                    (inner[k1][0], top, inner[k1][1]), (shore[k1][0], top, shore[k1][1])])
+        face(gravel, [(inner[k][0], top, inner[k][1]), (outer[k][0], top, outer[k][1]),
+                      (outer[k1][0], top, outer[k1][1]), (inner[k1][0], top, inner[k1][1])])
+        face(lawn, [(outer[k][0], top, outer[k][1]), on_lawn(*edge[k]), on_lawn(*edge[k1]),
+                    (outer[k1][0], top, outer[k1][1])])
+    w = park["path_width"] / 2
+    along = (1.0 / AVENUE_ACROSS, AVENUE_SLOPE / AVENUE_ACROSS)    # along the avenue's walk
+    for path in park["paths"]:
+        sides = []
+        for i, (x, z) in enumerate(path):
+            if i == 0:
+                du = along
+            elif i == len(path) - 1:
+                du = (1.0, 0.0)
+            else:
+                dx, dz = path[i + 1][0] - path[i - 1][0], path[i + 1][1] - path[i - 1][1]
+                d = math.hypot(dx, dz)
+                du = (dz / d, -dx / d)                    # square to the path, to its east side
+            sides.append([on_lawn(x - w * du[0], z - w * du[1], PARK_PATH_LIFT),
+                          on_lawn(x + w * du[0], z + w * du[1], PARK_PATH_LIFT)])
+        for (a, b), (c, d) in zip(sides, sides[1:]):
+            face(gravel, [a, b, d, c])
+    return [lawn.build("park-lawn", "lawn"), gravel.build("park-gravel", "gravel")]
+
+
+def _stone(name: str, centre: g.Vec3, radius: float, half: float) -> g.MeshData:
+    """A squashed sphere (six sides, two rings at +-30 degrees): a stone on the pond's shore."""
+    cx, cy, cz = centre
+    verts = [(cx, cy - half, cz)]
+    for lat in (-30.0, 30.0):
+        r, y = radius * math.cos(math.radians(lat)), cy + half * math.sin(math.radians(lat))
+        verts += [(cx + r * math.sin(k * math.tau / 6), y, cz + r * math.cos(k * math.tau / 6)) for k in range(6)]
+    verts.append((cx, cy + half, cz))
+    faces = [(0, 1 + (k + 1) % 6, 1 + k) for k in range(6)]
+    faces += [(1 + k, 1 + (k + 1) % 6, 7 + (k + 1) % 6, 7 + k) for k in range(6)]
+    faces += [(13, 7 + k, 7 + (k + 1) % 6) for k in range(6)]
+    return g.outward(g.mesh(name, verts, faces, "kerb"))
+
+
+def park_pond_parts(park: dict[str, Any]) -> list[g.MeshData]:
+    """The pond (決めたこと 6): its water a flat fan round the pond's middle out to the shore (``pond``, which drifts),
+    a stone bank sloping from the terrace at the shore to under the water, and the stones along the shore."""
+    pond = park["pond"]
+    (cx, cz), level, top, shore, bank = pond["centre"], pond["water"], pond["terrace"], pond["shore"], pond["bank"]
+    n = len(shore)
+    verts = [(cx, level, cz)] + [(x, level, z) for x, z in shore]
+    faces = [(0, 1 + k, 1 + (k + 1) % n) for k in range(n)]
+    if g.face_normal([verts[i] for i in faces[0]])[1] < 0:
+        faces = [f[::-1] for f in faces]
+    foot = level - 0.08
+    sheet = g.GridBuilder()
+    for k in range(n):
+        k1 = (k + 1) % n
+        pts = [(shore[k][0], top, shore[k][1]), (shore[k1][0], top, shore[k1][1]), (bank[k1][0], foot, bank[k1][1]),
+               (bank[k][0], foot, bank[k][1])]
+        sheet.faces.append(tuple(sheet.v(p) for p in _up(pts)))
+    parts = [g.mesh("pond-water", verts, faces, "pond"), sheet.build("pond-bank", "kerb")]
+    return parts + [_stone(f"pond-stone-{i:02d}", (x, y, z), r, h) for i, (x, y, z, r, h) in enumerate(park["stones"])]
+
+
+def park_tree_parts(park: dict[str, Any]) -> list[g.MeshData]:
+    """Phase A's interim trees (決めたこと 6): the r12 park's tapered boxes, sunk a little into the ground."""
+    foot = 2 * PARK_TREE_HALF
+    return [shapes.frustum(f"park-tree-{i:03d}", (x, y, z), (foot, foot), (0.5, 0.5), h, "tree")
+            for i, (x, y, z, h) in enumerate(park["trees"])]
+
+
+def park_assemblies(item: dict[str, Any]) -> list[g.Assembly]:
+    """Shinjuku Imperial Park as three objects: its ground (lawn and paths), its pond and its trees."""
+    ground, pond = park_ground_parts(item), park_pond_parts(item)
+    return [g.Assembly("park", "backdrop-park-ground", "backdrop", (0.0, 0.0, 0.0), ground,
+                       {"sheets": [p.name for p in ground]}),
+            g.Assembly("park", "backdrop-park-pond", "backdrop", (0.0, 0.0, 0.0), pond,
+                       {"sheets": ["pond-water", "pond-bank"]}),
+            g.Assembly("park", "backdrop-park-trees", "backdrop", (0.0, 0.0, 0.0), park_tree_parts(item), {})]
 
 
 SPECIAL = {"tokyo-tower": tokyo_tower_parts, "central": central_parts,
-           "hanayashiki": hanayashiki_parts, "church": church_parts, "mosque": mosque_parts, "park": park_parts}
+           "hanayashiki": hanayashiki_parts, "church": church_parts, "mosque": mosque_parts}
 
 
 @register("backdrop")
@@ -369,6 +494,9 @@ def backdrop_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     for item in data["backdrop"]:
         if item["kind"] == "skytree":
             out.append(skytree(item))
+            continue
+        if item["kind"] == "park":
+            out.extend(park_assemblies(item))
             continue
         if item["kind"] == "boxes":
             parts = []

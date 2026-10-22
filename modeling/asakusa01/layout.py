@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -91,8 +91,8 @@ SKYTREE_VIEW_MARGIN_DEG = 0.5
 FAR_KEEP = 0.5
 FAR_MIN_SIDE = 8.0
 FAR_PRIORITY = ("named", "river-ends", "corridor-far", "ring-a", "ring-b", "northbank", "riverfront-w", "riverfront-e",
-                "north-road", "slum")
-PARK_CLEAR = 6.0                   # far boxes keep this far off the park's trees
+                "north-road", "slum", "park-rim")
+PARK_CLEAR = 6.0                   # far boxes kept this far off the r12 interim park's trees (R12_PARK)
 
 RANGE_MARKERS = ((500.0, 40.0), (1000.0, 50.0), (1400.0, 60.0), (2000.0, 70.0))   # (distance, bearing)
 
@@ -240,6 +240,45 @@ AIR_LANE_SWAY = 0.6                # a car's base sits up to this far over or un
 # is shortened so that its quad's top stops AIR_LANE_GAP under the clearance.
 AIR_LANE_MARGIN = 3.0
 AIR_LANE_GAP = 0.05
+
+# r13a (Spec 13.3 北の道路; 決めたこと 5): the avenue north of the temple, from the north road's east edge (Z 77) north-east
+# to X 1,450 (the user's map), its centre line Z = AVENUE_Z0 + AVENUE_SLOPE X: an 18 m carriageway between 3 m walks whose
+# kerbs stand AVENUE_KERB over it (sector ``roadway``). Far boxes on its band (AVENUE_CLEAR either side) are left out.
+AVENUE_Z0, AVENUE_SLOPE = 275.0, 0.45
+AVENUE_X = (BRIDGE_X[1], 1450.0)
+AVENUE_HALF, AVENUE_WALK, AVENUE_KERB = 12.0, 3.0, 0.15
+AVENUE_CLEAR = 14.0
+AVENUE_ACROSS = math.hypot(1.0, AVENUE_SLOPE)      # Z per metre across the avenue, at a fixed X
+# r13a (Spec 13.3 新宿インペリアルパーク; 決めたこと 6): the park north of the avenue, from its north walk to PARK_Z1 between
+# the north road's east verge and PARK_X[1]. Far boxes inside it are left out (Ruling 3: one across its west, east or
+# north edge is cut back to it). Lawn on a PARK_CELL grid, PARK_LAWN_LIFT over the ground ring and rising up to
+# 2 PARK_RISE (PARK_RISE either side of its mean) in gentle waves that ease out over PARK_EASE towards the park's edges.
+PARK_X = (BRIDGE_X[1] + ROAD_VERGE, 520.0)
+PARK_Z1 = 1250.0
+PARK_CELL = 20.0
+PARK_LAWN_LIFT, PARK_RISE, PARK_EASE, PARK_WAVES = 0.15, 0.6, 40.0, 3
+# The pond: its shore stands POND_SHORE_IN inside POND_X x POND_Z (so the stones on it stay inside), its radius from the
+# middle of that range waving with the angle. Round it a level terrace (the lawn, then the loop path, PARK_LOOP_OFF off
+# the shore) fills the apron, a rectangle on the lawn's grid lines; the terrace ramps to the lawn at the apron's edge.
+# The water stands POND_DROP under the terrace; a stone bank slopes from the shore into it over POND_BANK.
+POND_X, POND_Z = (-330.0, 20.0), (420.0, 760.0)
+POND_SHORE_IN, POND_DROP, POND_BANK = 3.0, 0.4, 1.2
+PARK_APRON = ((-378.0, 62.0), (380.0, 800.0))
+PARK_PATH_W, PARK_PATH_LIFT, PARK_PATH_STEP, PARK_LOOP_OFF = 6.0, 0.1, 20.0, 10.0
+PARK_PATHS = ((-408.0, 15.0), (120.0, 25.0))   # the two paths north: where they leave the avenue, their sway east-west
+PARK_TREES, PARK_TREE_GAP, PARK_TREE_CLEAR = 260, 7.0, 6.0   # interim trees (phase A), their spacing and clearance
+PARK_TREE_HALF, PARK_TREE_SINK = 4.0, 0.4    # an interim tree's foot (8 m square), sunk this far in
+PARK_STONE_GAP = (18.0, 30.0)
+# The r12 interim park's disc (centre, radius + PARK_CLEAR): _settle still leaves out the boxes on it, so every far box
+# outside the new park's bounds stays as it was (決めたこと 9).
+R12_PARK = (-320.0, 420.0, 180.0 + PARK_CLEAR)
+# The park's rim (決めたこと 6): high-rises in PARK_RIM_COUNT slots across PARK_RIM_X close the view north over the park.
+# Ruling 2: a slot whose tower would come within SKYTREE_KEEP of the Sky Tree's axis stands behind the tree instead,
+# in PARK_RIM_BEHIND_Z, tall enough to top PARK_RIM_CLOSE_DEG seen from the promenade.
+SKYTREE_KEEP = 160.0
+PARK_RIM_X, PARK_RIM_Z, PARK_RIM_H, PARK_RIM_COUNT = (-600.0, 700.0), (1300.0, 1450.0), (60.0, 180.0), 18
+PARK_RIM_BEHIND_Z = (1550.0, 1650.0)
+PARK_RIM_CLOSE_DEG = 3.5
 
 
 def stream(name: str) -> random.Random:
@@ -467,6 +506,8 @@ def _roadway() -> dict[str, Any]:
         "far": {"x": [[-FAR_ROAD_X, -OUTER_X[1]], [OUTER_X[1], FAR_ROAD_X]], "z": list(ROAD_Z),
                 "north_walk": list(NORTH_WALK), "south_walk": list(SOUTH_WALK)},
         "north_road": {"x": list(BRIDGE_X), "z": list(NORTH_ROAD_Z)},
+        "avenue": {"x": list(AVENUE_X), "z0": AVENUE_Z0, "slope": AVENUE_SLOPE, "half": AVENUE_HALF,
+                   "walk": AVENUE_WALK, "kerb": AVENUE_KERB},
         "south_road": {"x": list(BRIDGE_X), "z": list(SOUTH_ROAD_Z)},
         "tunnels": [{"x": [-OUTER_X[1], -OUTER_X[0]], "mouth": -OUTER_X[0]},
                     {"x": [OUTER_X[0], OUTER_X[1]], "mouth": OUTER_X[0]}],
@@ -1059,6 +1100,275 @@ def _river_ends() -> list[dict[str, Any]]:
     return boxes
 
 
+# --------------------------------------------------------------------------- r13a: the avenue and the park
+
+
+def avenue_z(x: float) -> float:
+    """Z of the avenue's centre line at ``x`` (決めたこと 5)."""
+    return AVENUE_Z0 + AVENUE_SLOPE * x
+
+
+def avenue_band(half: float) -> list[tuple[float, float]]:
+    """The avenue's band ``half`` metres either side of its centre line in plan, its ends square to X (the west end
+    meets the north road's east edge)."""
+    (x0, x1), dz = AVENUE_X, half * AVENUE_ACROSS
+    return [(x0, avenue_z(x0) - dz), (x1, avenue_z(x1) - dz), (x1, avenue_z(x1) + dz), (x0, avenue_z(x0) + dz)]
+
+
+def park_edge_z(x: float) -> float:
+    """Z of the park's south edge at ``x``: the outer edge of the avenue's north walk."""
+    return avenue_z(x) + AVENUE_HALF * AVENUE_ACROSS
+
+
+def park_polygon() -> list[tuple[float, float]]:
+    """The park in plan, counter-clockwise seen from above."""
+    x0, x1 = PARK_X
+    return [(x0, park_edge_z(x0)), (x1, park_edge_z(x1)), (x1, PARK_Z1), (x0, PARK_Z1)]
+
+
+def park_grid() -> tuple[list[float], list[float]]:
+    """The lawn's grid lines along X and Z, PARK_CELL apart; the last cell of each runs short to the park's edge."""
+    x0, x1 = PARK_X
+    xs = [x0 + PARK_CELL * i for i in range(int((x1 - x0) // PARK_CELL) + 1)]
+    z0 = math.floor(park_edge_z(x0) / PARK_CELL) * PARK_CELL
+    zs = [z0 + PARK_CELL * j for j in range(int((PARK_Z1 - z0) // PARK_CELL) + 1)]
+    return xs + [x1] * (xs[-1] < x1 - 1e-6), zs + [PARK_Z1] * (zs[-1] < PARK_Z1 - 1e-6)
+
+
+def _in_plan(b: dict[str, Any], poly: list[tuple[float, float]]) -> bool:
+    """Does box ``b`` overlap the convex polygon ``poly`` in plan (separating axes; touching is not overlapping)?"""
+    rect = [(b["min"][0], b["min"][2]), (b["max"][0], b["min"][2]), (b["max"][0], b["max"][2]),
+            (b["min"][0], b["max"][2])]
+    for p in (poly, rect):
+        for (x0, z0), (x1, z1) in zip(p, p[1:] + p[:1]):
+            n = (z1 - z0, x0 - x1)
+            a, c = [n[0] * x + n[1] * z for x, z in poly], [n[0] * x + n[1] * z for x, z in rect]
+            if max(a) <= min(c) + 1e-6 or max(c) <= min(a) + 1e-6:
+                return False
+    return True
+
+
+def _clear_avenue_and_park(boxes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """決めたこと 5, 6: leave out the far boxes on the avenue's band and those in the park; Ruling 3: a box whose
+    centre stands beyond the park's west, east or north edge is cut back to that edge instead (or left out, as _trim
+    decides)."""
+    band, park = avenue_band(AVENUE_CLEAR), park_polygon()
+    out = []
+    for b in boxes:
+        if _in_plan(b, band):
+            continue
+        if _in_plan(b, park):
+            cx, cz = (b["min"][0] + b["max"][0]) / 2, (b["min"][2] + b["max"][2]) / 2
+            if cx < PARK_X[0]:
+                cut = _trim(b, 0, b["min"][0], PARK_X[0])
+            elif cx > PARK_X[1]:
+                cut = _trim(b, 0, PARK_X[1], b["max"][0])
+            elif cz > PARK_Z1:
+                cut = _trim(b, 2, PARK_Z1, b["max"][2])
+            else:
+                cut = False
+            if not cut or _in_plan(b, park):
+                continue
+        out.append(b)
+    return out
+
+
+def _park_rim(sky: dict[str, Any]) -> list[dict[str, Any]]:
+    """決めたこと 6: high-rises along the park's north edge, one in each of PARK_RIM_COUNT slots across PARK_RIM_X and
+    wider than its slot, on a stream of their own. Ruling 2: a tower that would come within SKYTREE_KEEP of the Sky
+    Tree's axis stands behind the tree, in PARK_RIM_BEHIND_Z, at least as high as the line PARK_RIM_CLOSE_DEG over the
+    eye on the promenade's river edge. Where two neighbours meet in plan, the eastern one steps back to the western
+    one's east face."""
+    rng, boxes = stream("park-rim"), []
+    (x0, x1), (z0, z1), (b0, b1) = PARK_RIM_X, PARK_RIM_Z, PARK_RIM_BEHIND_Z
+    keep = (sky["position"][0], sky["position"][2], SKYTREE_KEEP)
+    slot, rise = (x1 - x0) / PARK_RIM_COUNT, math.tan(math.radians(PARK_RIM_CLOSE_DEG))
+    for i in range(PARK_RIM_COUNT):
+        w, d, h = slot * rng.uniform(1.2, 1.4), rng.uniform(30.0, 60.0), rng.uniform(*PARK_RIM_H)
+        cx = min(max(x0 + (i + 0.5) * slot + rng.uniform(-6.0, 6.0), x0 + w / 2), x1 - w / 2)
+        cz, back = rng.uniform(z0 + d / 2, z1 - d / 2), rng.uniform(b0 + d / 2, b1 - d / 2)
+        box = _far_box(f"park-rim-{i:02d}", cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, h)
+        if _on_disc(box, keep):
+            y0 = ring_height(math.hypot(cx, back)) - 0.5
+            top = PROMENADE_TOP + EYE + (back - d / 2 - PROMENADE_Z[0]) * rise
+            box = _far_box(box["id"], cx - w / 2, cx + w / 2, back - d / 2, back + d / 2, max(h, top - y0))
+        boxes.append(box)
+    for a, b in zip(boxes, boxes[1:]):    # neighbours in plan: the later steps back to the earlier's east face, so the
+        if _plan_overlap(a, b):           # row stays unbroken (_settle would cut along Z and might leave one out)
+            b["min"][0] = a["max"][0]
+    return boxes
+
+
+def lawn_y(park: dict[str, Any], x: float, z: float) -> float:
+    """Top of the park's lawn at (x, z) off the pond's apron: PARK_LAWN_LIFT over the ground ring, rising in the park's
+    waves (the mean of their sines, so up to 2 PARK_RISE) that ease out over PARK_EASE towards the park's edges."""
+    waves = park["waves"]
+    n = sum(math.sin((x * math.sin(math.radians(a)) + z * math.cos(math.radians(a))) * math.tau / length + phase)
+            for a, length, phase in waves) / len(waves)
+    edge = min(x - PARK_X[0], PARK_X[1] - x, PARK_Z1 - z, (z - park_edge_z(x)) / AVENUE_ACROSS)
+    t = min(max(edge / PARK_EASE, 0.0), 1.0)
+    return ring_height(math.hypot(x, z)) + PARK_LAWN_LIFT + PARK_RISE * (1.0 + n) * t * t * (3.0 - 2.0 * t)
+
+
+def _spoke_hit(p: tuple[float, float], a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> float:
+    """Where the ray from ``c`` through ``p`` meets the segment ``a``-``b``: its parameter along the segment."""
+    px, pz = p[0] - c[0], p[1] - c[1]
+    ax, az, bx, bz = a[0] - c[0], a[1] - c[1], b[0] - a[0], b[1] - a[1]
+    return min(max(-(px * az - pz * ax) / (px * bz - pz * bx), 0.0), 1.0)
+
+
+def park_ground_y(park: dict[str, Any], x: float, z: float) -> float:
+    """Top of the park's ground at (x, z): on the pond's apron the terrace out to the loop path's outer edge, then a
+    ramp along each spoke from the pond's middle out to the apron's edge (as the apron's mesh); the lawn elsewhere."""
+    (ax0, ax1), (az0, az1) = PARK_APRON
+    if not (ax0 <= x <= ax1 and az0 <= z <= az1):
+        return lawn_y(park, x, z)
+    pond = park["pond"]
+    c, edge, out = pond["centre"], pond["edge"], pond["loop"][1]
+    px, pz = x - c[0], z - c[1]
+    n = len(edge)
+    for k in range(n):
+        (e0x, e0z), (e1x, e1z) = edge[k], edge[(k + 1) % n]
+        a0, a1 = (e0x - c[0], e0z - c[1]), (e1x - c[0], e1z - c[1])
+        turn = a0[0] * a1[1] - a0[1] * a1[0]
+        if (a0[0] * pz - a0[1] * px) * turn >= 0 and (px * a1[1] - pz * a1[0]) * turn >= 0:
+            break
+    k1 = (k + 1) % n
+    t = _spoke_hit((x, z), edge[k], edge[k1], c)
+    hx, hz = edge[k][0] + (edge[k1][0] - edge[k][0]) * t, edge[k][1] + (edge[k1][1] - edge[k][1]) * t
+    s = _spoke_hit((x, z), out[k], out[k1], c)
+    ox, oz = out[k][0] + (out[k1][0] - out[k][0]) * s, out[k][1] + (out[k1][1] - out[k][1]) * s
+    r, r_out, r_edge = math.hypot(px, pz), math.hypot(ox - c[0], oz - c[1]), math.hypot(hx - c[0], hz - c[1])
+    if r <= r_out:
+        return pond["terrace"]
+    y_edge = lawn_y(park, *edge[k]) + (lawn_y(park, *edge[k1]) - lawn_y(park, *edge[k])) * t
+    return pond["terrace"] + (y_edge - pond["terrace"]) * (r - r_out) / (r_edge - r_out)
+
+
+def _pond(rng: random.Random) -> dict[str, Any]:
+    """The pond and its apron (決めたこと 6): the apron's edge runs round PARK_APRON on the lawn's own grid vertices; one
+    spoke from the pond's middle to each of them carries the shore (its radius waving with the angle, scaled so the
+    whole shore stays POND_SHORE_IN inside POND_X x POND_Z), the bank's foot, and the loop path's two edges. The water
+    stands a little over the ground ring's highest point under the shore (no hole in the ring), the terrace POND_DROP
+    over the water."""
+    (ax0, ax1), (az0, az1) = PARK_APRON
+    xs, zs = park_grid()
+    ex = [x for x in xs if ax0 - 1e-6 <= x <= ax1 + 1e-6]
+    ez = [z for z in zs if az0 - 1e-6 <= z <= az1 + 1e-6]
+    edge = ([(x, ez[0]) for x in ex[:-1]] + [(ex[-1], z) for z in ez[:-1]] + [(x, ez[-1]) for x in ex[:0:-1]]
+            + [(ex[0], z) for z in ez[:0:-1]])
+    cx, cz = (POND_X[0] + POND_X[1]) / 2, (POND_Z[0] + POND_Z[1]) / 2
+    hx, hz = (POND_X[1] - POND_X[0]) / 2 - POND_SHORE_IN, (POND_Z[1] - POND_Z[0]) / 2 - POND_SHORE_IN
+    waves = [(rng.uniform(0.04, 0.11), rng.uniform(0.0, math.tau)) for _ in range(4)]
+    spokes = []
+    for x, z in edge:
+        d = math.hypot(x - cx, z - cz)
+        ux, uz = (x - cx) / d, (z - cz) / d
+        th = math.atan2(ux, uz)
+        raw = 1.0 + sum(a * math.cos(k * th + p) for k, (a, p) in enumerate(waves, start=2))
+        room = min(hx / abs(ux) if abs(ux) > 1e-9 else math.inf, hz / abs(uz) if abs(uz) > 1e-9 else math.inf)
+        spokes.append((ux, uz, d, raw, room))
+    scale = min(room / raw for _, _, _, raw, room in spokes)
+    if any(scale * raw + PARK_LOOP_OFF + PARK_PATH_W > d - PARK_CELL for _, _, d, raw, _ in spokes):
+        raise ValueError("the pond's loop path leaves too little lawn on its apron")
+
+    def ring(off: float) -> list[list[float]]:
+        return [[round(cx + (scale * raw + off) * ux, 4), round(cz + (scale * raw + off) * uz, 4)]
+                for ux, uz, _, raw, _ in spokes]
+    shore = ring(0.0)
+    water = round(max(ring_height(math.hypot(x, z)) for x, z in shore) + 0.1, 3)
+    return {"centre": [cx, cz], "edge": [list(e) for e in edge], "shore": shore, "bank": ring(-POND_BANK),
+            "loop": [ring(PARK_LOOP_OFF), ring(PARK_LOOP_OFF + PARK_PATH_W)], "water": water,
+            "terrace": round(water + POND_DROP, 3)}
+
+
+def _park_paths(rng: random.Random) -> list[list[list[float]]]:
+    """決めたこと 6: the two gravel paths from the avenue's north walk to the park's north edge (centre lines), each
+    swaying east and west between bends about 150 m apart; points PARK_PATH_STEP apart or less."""
+    out = []
+    for x, sway in PARK_PATHS:
+        z = park_edge_z(x)
+        n = max(1, round((PARK_Z1 - z) / 150.0))
+        bends = [(x, z)] + [(x + rng.uniform(-sway, sway), z + (PARK_Z1 - z) * k / n) for k in range(1, n + 1)]
+        pts = [bends[0]]
+        for (ax, az), (bx, bz) in zip(bends, bends[1:]):
+            m = math.ceil(math.hypot(bx - ax, bz - az) / PARK_PATH_STEP)
+            pts += [(ax + (bx - ax) * j / m, az + (bz - az) * j / m) for j in range(1, m + 1)]
+        out.append([[round(px, 3), round(pz, 3)] for px, pz in pts])
+    return out
+
+
+def _pond_stones(pond: dict[str, Any]) -> list[list[float]]:
+    """Stones along the shore (決めたこと 6), PARK_STONE_GAP apart: centre x, y, z, radius in plan, half height."""
+    rng, shore, out = stream("park-stones"), pond["shore"], []
+    segs = list(zip(shore, shore[1:] + shore[:1]))
+    lengths = [math.dist(a, b) for a, b in segs]
+    s, total = rng.uniform(0.0, PARK_STONE_GAP[0]), sum(lengths)
+    k, start = 0, 0.0
+    while s < total - PARK_STONE_GAP[0] / 2:
+        while start + lengths[k] < s:
+            start += lengths[k]
+            k += 1
+        (ax, az), (bx, bz) = segs[k]
+        t = (s - start) / lengths[k]
+        r = rng.uniform(1.0, 2.2)
+        out.append([round(ax + (bx - ax) * t, 3), round(pond["terrace"] - 0.1, 3), round(az + (bz - az) * t, 3),
+                    round(r, 3), round(r * rng.uniform(0.45, 0.6), 3)])
+        s += rng.uniform(*PARK_STONE_GAP)
+    return out
+
+
+def _park_trees(park: dict[str, Any]) -> list[list[float]]:
+    """決めたこと 6 (phase A): PARK_TREES interim trees anywhere on the park's lawn, PARK_TREE_GAP apart, their foot
+    PARK_TREE_CLEAR off its edges and the paths and outside the loop round the pond: x, foot y, z, height."""
+    rng, trees = stream("park-trees"), []
+    reach = PARK_TREE_HALF * math.sqrt(2.0) + PARK_TREE_CLEAR
+    lines = [(a, b) for path in park["paths"] for a, b in zip(path, path[1:])]
+    pond = park["pond"]
+    c, out = pond["centre"], pond["loop"][1]
+    loop = [math.dist(c, p) for p in out]
+    zs = park_grid()[1]
+    for _ in range(50_000):
+        if len(trees) == PARK_TREES:
+            return trees
+        x, z = rng.uniform(*PARK_X), rng.uniform(zs[0], PARK_Z1)
+        if min(x - PARK_X[0], PARK_X[1] - x, PARK_Z1 - z, (z - park_edge_z(x)) / AVENUE_ACROSS) < reach:
+            continue
+        if math.dist(c, (x, z)) < max(loop) + reach and _inside_ring(out, (x, z), reach):
+            continue
+        if any(_segment_distance((x, z), a, b) < PARK_PATH_W / 2 + reach for a, b in lines):
+            continue
+        if any(math.hypot(x - tx, z - tz) < PARK_TREE_GAP for tx, _, tz, _ in trees):
+            continue
+        h = rng.uniform(10.0, 18.0)
+        trees.append([round(x, 2), round(park_ground_y(park, x, z) - PARK_TREE_SINK, 3), round(z, 2), round(h, 2)])
+    raise ValueError(f"only {len(trees)} of {PARK_TREES} park trees found room")
+
+
+def _inside_ring(ring: list[list[float]], p: tuple[float, float], margin: float) -> bool:
+    """Is ``p`` inside the closed polygon ``ring`` or within ``margin`` of it?"""
+    inside = False
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        if (az > p[1]) != (bz > p[1]) and p[0] < ax + (bx - ax) * (p[1] - az) / (bz - az):
+            inside = not inside
+    return inside or any(_segment_distance(p, a, b) < margin for a, b in zip(ring, ring[1:] + ring[:1]))
+
+
+def _park() -> dict[str, Any]:
+    """Shinjuku Imperial Park (Spec 13.3; 決めたこと 6): its bounds, the lawn's grid and waves, the pond and its apron,
+    the paths, the stones and the interim trees. Built by sector ``backdrop``."""
+    rng = stream("park")
+    park = {"polygon": [list(p) for p in park_polygon()], "grid": [list(v) for v in park_grid()],
+            "apron": [list(v) for v in PARK_APRON], "path_width": PARK_PATH_W,
+            "waves": [[round(rng.uniform(0.0, 180.0), 3), round(rng.uniform(140.0, 260.0), 3),
+                       round(rng.uniform(0.0, math.tau), 4)] for _ in range(PARK_WAVES)]}
+    park["pond"] = _pond(rng)
+    park["paths"] = _park_paths(rng)
+    park["stones"] = _pond_stones(park["pond"])
+    park["trees"] = _park_trees(park)
+    return park
+
+
 def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict[str, Any]]:
     sky = place_far(SKYTREE["bearing"], SKYTREE["distance"], SKYTREE["height"], far_clip)
     tower = place_far(TOKYO_TOWER["bearing"], TOKYO_TOWER["distance"], TOKYO_TOWER["height"], far_clip)
@@ -1067,7 +1377,8 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         p = place_far(bearing, CENTRAL["distance"], real_h * CENTRAL["distance"] / CENTRAL["assumed_distance"], far_clip)
         p.update({"id": f"central-{cid}", "width": round(width * p["distance"] / CENTRAL["distance"], 1)})
         central.append(p)
-    keepouts = [(sky["position"][0], sky["position"][2], 160.0), (tower["position"][0], tower["position"][2], 120.0)]
+    keepouts = [(sky["position"][0], sky["position"][2], SKYTREE_KEEP),
+                (tower["position"][0], tower["position"][2], 120.0)]
     keepouts += [(c["position"][0], c["position"][2], c["width"]) for c in central]
 
     named = [
@@ -1081,7 +1392,6 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         "hanayashiki": {"center": [160.0, 0.0, 120.0], "wheel_radius": 20.0, "coaster": [[130.0, 95.0], [195.0, 150.0]]},
         "church": {"base": [14.0, 0.0, 205.0], "size": [14.0, 22.0], "spire": 52.0},
         "mosque": {"base": [-28.0, 0.0, 235.0], "radius": 11.0, "drum": 14.0, "dome": 12.0, "minaret": 46.0},
-        "park": {"center": [-320.0, 0.0, 420.0], "radius": 180.0, "trees": 90},
     }
     reserved = [(b["min"][0] - 6, b["max"][0] + 6, b["min"][2] - 6, b["max"][2] + 6) for b in named]
     reserved += [(110.0, 210.0, 85.0, 165.0)]          # hanayashiki
@@ -1135,9 +1445,10 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
                          for side, front, out in (("w", road_side[0], -1.0), ("e", road_side[1], 1.0))
                          for b in _frontage("north-road", rng, 2, NORTH_ROAD_Z, front, out)]
     groups = {"named": named, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b, "northbank": northbank,
-              "slum": slum, **r11}
-    park = special["park"]
-    _settle(groups, (park["center"][0], park["center"][2], park["radius"] + PARK_CLEAR))
+              "slum": slum, **r11, "park-rim": _park_rim(sky)}
+    _settle(groups, R12_PARK)
+    for boxes in groups.values():           # r13a (決めたこと 5, 6, 9): cleared after they are generated and settled
+        boxes[:] = _clear_avenue_and_park(boxes)
     _cap(groups, (limit, skytree_limit(sky, masses)))
     return [
         {"id": "skytree", "kind": "skytree", **sky},
@@ -1149,8 +1460,10 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         {"id": "ring-a", "kind": "boxes", "boxes": ring_a},
         {"id": "ring-b", "kind": "boxes", "boxes": ring_b},
         {"id": "corridor-far", "kind": "boxes", "boxes": far},
+        {"id": "park-rim", "kind": "boxes", "boxes": groups["park-rim"]},
         *({"id": k, "kind": "boxes", "boxes": v, "r11": True} for k, v in r11.items()),
         *({"id": k, "kind": k, **v} for k, v in special.items()),
+        {"id": "park", "kind": "park", **_park()},
     ]
 
 
@@ -1236,6 +1549,10 @@ def _cameras() -> dict[str, dict[str, Any]]:
         # r13a (決めたこと 3): the lookouts at the promenade's two ends, looking out over the river's far ends.
         "lookout-w": ([-436.0, prom, -12.0], 260.0, 2.0, 60),
         "lookout-e": ([436.0, prom, -12.0], 100.0, 2.0, 60),
+        # r13a (決めたこと 6, Ruling 5): over the Hondo north across the park to its rim and the Sky Tree; north-west
+        # from the promenade towards Tokyo Tower and the arcologies.
+        "north": ([0.0, 70.0, 150.0], 0.0, -8.0, 70),
+        "northwest": ([-35.0, prom, -12.0], 305.0, 6.0, 50),
     }
     cams = {k: {"position": p, "target": _target(p, b, e), "fieldOfView": fov, "width": 1280, "height": 720}
             for k, (p, b, e, fov) in views.items()}
@@ -1318,10 +1635,9 @@ def validate_layout(data: dict[str, Any]) -> list[str]:
                 break
             if _overlap(a, b):
                 issues.append(f"backdrop {a['id']} overlaps {b['id']}")
-    park = next((item for item in data["backdrop"] if item["id"] == "park"), None)
-    if park:
-        disc = (park["center"][0], park["center"][2], park["radius"] + PARK_CLEAR)
-        issues += [f"{b['id']} stands on the park" for b in far if _on_disc(b, disc)]
+    band, park = avenue_band(AVENUE_CLEAR), park_polygon()          # r13a (決めたこと 5, 6)
+    issues += [f"{b['id']} stands on the avenue" for b in far if _in_plan(b, band)]
+    issues += [f"{b['id']} stands on the park" for b in far if _in_plan(b, park)]
     site = {"min": [-OUTER_X[1], 0.0, SITE_Z0], "max": [OUTER_X[1], 0.0, MASS_Z1]}
     river = {"min": [-RIVER_HALF_X, 0.0, RIVER_Z[0]], "max": [RIVER_HALF_X, 0.0, RIVER_Z[1]]}
     for item in data["backdrop"]:

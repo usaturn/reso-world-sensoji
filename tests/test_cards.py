@@ -81,6 +81,12 @@ def test_packing_fills_the_grid_row_by_row_and_refuses_an_overflow():
     assert cards.pack(["portrait"] * 8)[4] == (0, 1536, 1024, 3072)        # the second row starts at the left
     with pytest.raises(ValueError):
         cards.pack(["portrait"] * 9)
+    # Final review M-10: a smaller atlas packs on its own grid: two wide strips stack in 2048 x 2048, a wide strip and a
+    # portrait stand side by side in 4096 x 2048 but not in 2048 x 2048.
+    assert cards.pack(["wide", "wide"], (2048, 2048)) == [(0, 0, 1536, 1024), (0, 1024, 1536, 2048)]
+    assert cards.pack(["wide", "portrait"], (4096, 2048)) == [(0, 0, 1536, 1024), (1536, 0, 2560, 1536)]
+    with pytest.raises(ValueError):
+        cards.pack(["wide", "portrait"], (2048, 2048))
 
 
 def test_every_card_has_a_prepared_image_of_its_shape_in_its_slot():
@@ -95,6 +101,8 @@ def test_every_card_has_a_prepared_image_of_its_shape_in_its_slot():
     for atlas, names in cards.ATLASES.items():
         boxes = [cards.slot_px(n) for n in names]
         assert len(set(boxes)) == len(boxes), atlas
+        w, h = cards.atlas_size(atlas)
+        assert all(0 <= b[0] and b[2] <= w and 0 <= b[1] and b[3] <= h for b in boxes), atlas
 
 
 def test_the_baked_atlas_holds_each_card_in_its_slot():
@@ -103,15 +111,17 @@ def test_the_baked_atlas_holds_each_card_in_its_slot():
     assert set(atlases) == set(cards.ATLASES)
     for atlas, names in cards.ATLASES.items():
         img = atlases[atlas]
-        assert img.size == (cards.ATLAS_SIZE, cards.ATLAS_SIZE) and img.mode == "RGBA"
+        assert img.size == cards.atlas_size(atlas) and img.mode == "RGBA"
         for name in names:
             left, top, right, bottom = cards.slot_px(name)
             x0, y0, x1, y1 = cards.content(name)                     # fractions from the slot's left and bottom
             px = round(left + (x0 + x1) / 2 * (right - left))
             # the content box's middle across, a fifth of the way up (rows down): a tree's trunk, a building's front,
-            # a river vista's water (the vistas' middle is sky), a neon panda's belly (a window of glow, not solid)
+            # a river vista's water (the vistas' middle is sky); a neon panda's belly is a window of glow, not solid,
+            # so only its window is wider (a wide window would reach past the narrower cards' slots)
             py = round(bottom - (y0 + 0.2 * (y1 - y0)) * (bottom - top))
-            assert img.crop((px - 120, py - 120, px + 120, py + 120)).getchannel("A").getextrema()[1] > 200, name
+            r = 120 if name == "panda-neon" else 40
+            assert img.crop((px - r, py - r, px + r, py + r)).getchannel("A").getextrema()[1] > 200, name
             m = 8                                                    # the slot's outer rows stay transparent
             assert img.crop((left, top, right, top + m)).getchannel("A").getextrema() == (0, 0), name
 

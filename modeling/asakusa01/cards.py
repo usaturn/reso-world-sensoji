@@ -1,5 +1,5 @@
 """Image cards (r13 決めたこと 11, Task 10): a catalogue of pictures cut out on transparent, each fitted into one slot of a
-4096 x 4096 atlas, and the quads that stand them in the world. No Pillow: the layout and the sector modules read it
+4096 x 4096 atlas (or a smaller one, ATLAS_SIZES), and the quads that stand them in the world. No Pillow: the layout and the sector modules read it
 (``cards_bake`` bakes the atlases for the signs bake).
 
 The forest keeps its own catalogue and atlases (``mayoiga``); every later set of cards (the park's trees, the slum, the
@@ -29,7 +29,7 @@ from modeling.asakusa01 import PROJECT_ROOT
 from modeling.asakusa01 import geometry as g
 
 ASSETS = PROJECT_ROOT / "assets"
-ATLAS_SIZE = 4096
+ATLAS_SIZE = 4096                  # an atlas's width and height, but where ATLAS_SIZES gives its own (width, height)
 GRID = 512
 SHAPES: dict[str, tuple[int, int]] = {"portrait": (1024, 1536), "wide": (1536, 1024)}
 
@@ -96,17 +96,26 @@ ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing
 }
 # 決めたこと 14 and 15 name these atlases' materials
 MATERIAL_NAMES = {"river-a": "river_vista", "hanayashiki-deco": "hana_deco"}
+# r13a final review M-10: atlases of two or three slots in a 4096 x 4096 image left four fifths of it empty: the river's
+# two wide strips stack in 2048 x 2048, the storefront and the panda stand side by side in 4096 x 2048.
+ATLAS_SIZES: dict[str, tuple[int, int]] = {"river-a": (2048, 2048), "hanayashiki-deco": (4096, 2048)}
 
 
-def pack(shapes: list[str]) -> list[tuple[int, int, int, int]]:
-    """Places for slots of ``shapes`` in one atlas, in order: each at the first free place on the GRID, scanning rows
-    from the top and each row from the left. Boxes are (left, top, right, bottom) in pixels, rows from the top."""
-    cells = ATLAS_SIZE // GRID
-    used = [[False] * cells for _ in range(cells)]
+def atlas_size(atlas: str) -> tuple[int, int]:
+    """The atlas's (width, height) in pixels."""
+    return ATLAS_SIZES.get(atlas, (ATLAS_SIZE, ATLAS_SIZE))
+
+
+def pack(shapes: list[str], size: tuple[int, int] = (ATLAS_SIZE, ATLAS_SIZE)) -> list[tuple[int, int, int, int]]:
+    """Places for slots of ``shapes`` in one atlas of ``size`` (width, height), in order: each at the first free place
+    on the GRID, scanning rows from the top and each row from the left. Boxes are (left, top, right, bottom) in pixels,
+    rows from the top."""
+    cols, rows = size[0] // GRID, size[1] // GRID
+    used = [[False] * cols for _ in range(rows)]
     out = []
     for shape in shapes:
         w, h = SHAPES[shape][0] // GRID, SHAPES[shape][1] // GRID
-        spot = next(((cx, cy) for cy in range(cells - h + 1) for cx in range(cells - w + 1)
+        spot = next(((cx, cy) for cy in range(rows - h + 1) for cx in range(cols - w + 1)
                      if not any(used[cy + j][cx + i] for j in range(h) for i in range(w))), None)
         if spot is None:
             raise ValueError(f"no room for a {shape} slot after {len(out)} slots")
@@ -133,7 +142,7 @@ def material(atlas: str) -> str:
 @lru_cache(maxsize=None)
 def _places(atlas: str) -> dict[str, tuple[int, int, int, int]]:
     names = ATLASES[atlas]
-    return dict(zip(names, pack([CARDS[n].shape for n in names])))
+    return dict(zip(names, pack([CARDS[n].shape for n in names], atlas_size(atlas))))
 
 
 def slot_px(name: str) -> tuple[int, int, int, int]:
@@ -144,7 +153,8 @@ def slot_px(name: str) -> tuple[int, int, int, int]:
 def uv_rect(name: str) -> tuple[float, float, float, float]:
     """The slot as (u0, v0, u1, v1) with V up from the image's bottom, like ``mayoiga.uv_rect``."""
     left, top, right, bottom = slot_px(name)
-    return (left / ATLAS_SIZE, 1.0 - bottom / ATLAS_SIZE, right / ATLAS_SIZE, 1.0 - top / ATLAS_SIZE)
+    w, h = atlas_size(atlas_of(name))
+    return (left / w, 1.0 - bottom / h, right / w, 1.0 - top / h)
 
 
 @lru_cache(maxsize=None)

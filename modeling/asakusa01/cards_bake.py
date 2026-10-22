@@ -18,10 +18,10 @@ def haze(card: Image.Image, colour: tuple[int, int, int], share: float) -> Image
 
 
 def atlases() -> dict[str, Image.Image]:
-    """``{"park-a": image, ...}``, 4096 x 4096 RGBA, transparent but for each card in its ``cards.slot_px``."""
+    """``{"park-a": image, ...}``, RGBA of ``cards.atlas_size``, transparent but for each card in its ``cards.slot_px``."""
     out: dict[str, Image.Image] = {}
     for atlas, names in cards.ATLASES.items():
-        img = Image.new("RGBA", (cards.ATLAS_SIZE, cards.ATLAS_SIZE), (0, 0, 0, 0))
+        img = Image.new("RGBA", cards.atlas_size(atlas), (0, 0, 0, 0))
         for name in names:
             left, top, right, bottom = cards.slot_px(name)
             card = Image.open(cards.ASSETS / cards.CARDS[name].folder / "cards" / f"{name}.png").convert("RGBA")

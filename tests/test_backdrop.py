@@ -9,7 +9,8 @@ import pytest
 
 from modeling.asakusa01 import PROJECT_ROOT, cards, far_ads
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01.backdrop import ADS, AD_PROUD, FACES, ROKKU_SCREENS, ROOF_HEADROOM, SKYTREE_ASSET, facing
+from modeling.asakusa01.backdrop import (ADS, AD_PROUD, FACES, RIVERFRONT_FINE_X, ROKKU_SCREENS, ROOF_HEADROOM, SKYTREE_ASSET,
+                                         facing)
 from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, CORRIDOR_CLEAR_DEG,
                                        CORRIDOR_HALF_DEG, EYE, PARK_LINE_TURN, PROMENADE_TOP, SITE_CENTRE, SKYTREE,
                                        SKYTREE_BASE, TOWER_VIEW, bearing_from, build_layout, line_face,
@@ -384,7 +385,7 @@ def test_riverfront_blocks_near_the_promenade_have_windows_and_a_roof():
         names = {p.name for p in assemblies[f"backdrop-{gid}"].parts}
         for b in item["boxes"]:
             has_cap = f"{b['id']}-cap" in names
-            if abs((b["min"][0] + b["max"][0]) / 2) < 500.0:
+            if abs((b["min"][0] + b["max"][0]) / 2) < RIVERFRONT_FINE_X:
                 near += has_cap
                 assert has_cap, b["id"]
             else:

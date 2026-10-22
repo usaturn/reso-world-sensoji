@@ -389,12 +389,13 @@ def test_the_river_vistas_close_the_far_ends_of_the_river():
     # riverfront blocks north of them and the slum south of them. Straight along the promenade it is the vista.
     data = build_layout()
     bearings = [b / 5 for b in range(84 * 5, 100 * 5 + 1)] + [b / 5 for b in range(260 * 5, 276 * 5 + 1)]
-    occluders = data["occluders"]
-    for eye in data["viewpoints"] + layout.promenade_viewpoints():
+    occluders, promenade = data["occluders"], layout.promenade_viewpoints()
+    for eye in data["viewpoints"] + promenade:
+        # (``_by_bearing`` only narrows the occluders a ray is tested against; layout has no public form of it)
         for b, near in zip(bearings, layout._by_bearing(eye, occluders, bearings)):
             d = (math.sin(math.radians(b)), 0.0, math.cos(math.radians(b)))
             hits = [(t, o["id"]) for o in near if (t := layout.ray_hit_distance(eye, d, o["min"], o["max"])) is not None]
             first = min(hits, default=(math.inf, None))
             assert first[0] <= data["ground_radius"], (eye, b)
-            if eye in layout.promenade_viewpoints() and b in (90.0, 270.0):
+            if eye in promenade and b in (90.0, 270.0):
                 assert first[1] == ("river-vista-e" if b == 90.0 else "river-vista-w"), (eye, b, first)

@@ -165,7 +165,7 @@ def test_every_sightline_is_closed_from_along_the_promenade():
     # r13a: from the promenade out to both lookouts (kept out of ``viewpoints`` so the forest's face-on test ignores them).
     data = build_layout()
     data["viewpoints"] = layout.promenade_viewpoints()
-    assert {round(abs(v[0])) for v in data["viewpoints"]} == {100, 250, 436}
+    assert {abs(v[0]) for v in data["viewpoints"]} == set(layout.PROMENADE_VIEW_X)
     assert sightline_failures(data) == []
 
 

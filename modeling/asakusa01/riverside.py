@@ -1,11 +1,12 @@
 """Sector ``riverside``: ground ring, river water, levee and the site ground slab (Spec 4.1, 4.3), the camera poles
-on the levee (stage 4a) and the advert ship and buoys on the river (Spec 5.2; stage 6, C3)."""
+on the levee (stage 4a), the advert ship and buoys on the river (Spec 5.2; stage 6, C3) and, r13 決めたこと 14, the
+pictures of the river running on into haze across its two far ends (``river-vista-e``, ``-w``)."""
 from __future__ import annotations
 
 import math
 from typing import Any
 
-from modeling.asakusa01 import fittings, layout, signage
+from modeling.asakusa01 import cards, fittings, layout, signage
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.layout import (GROUND_RADIUS, RIVER_HALF_X, RIVER_Z, WATER_LIFT, ring_height)
 from modeling.asakusa01.sectors import register
@@ -73,14 +74,80 @@ def levee_parts(data: dict[str, Any]) -> list[g.MeshData]:
     # fills the gap): the west piece keeps the layout name, the east piece gets an "-e" suffix.
     x0, x1 = data["bridge"]["x"]
     parts = []
-    for key in ("body", "parapet"):
+    for key in ("body", "top", "parapet"):
         b = lv[key]
         west = {**b, "max": [x0, *b["max"][1:]]}
         east = {**b, "id": f"{b['id']}-e", "min": [x1, *b["min"][1:]]}
-        parts += [_solid(west, "levee"), _solid(east, "levee")]
+        # r13a: the top is the baked ``promenade`` paving, a slab over the body; sides and the parapet stay ``levee``
+        material = "promenade" if key == "top" else "levee"
+        parts += [_solid(west, material), _solid(east, material)]
     parts += [_solid(t, "levee") for t in lv["treads"]]
-    parts += [_solid(b, "rail") for b in lv["barriers"]]
     return parts
+
+
+# --------------------------------------------------------------------------- r13a: the promenade's lookouts and fence
+
+RAIL_POSTS_EVERY = 1.4             # posts along a lookout rail
+FENCE_POSTS_EVERY = 2.5            # posts along the north fence (決めたこと 3)
+BENCH_AT = (3.0, 8.0)              # the benches stand this far in from each end, on the north half, facing the river
+BENCH_Z = -10.9
+LAMP_AT = (1.5, -10.2)             # the street lamp: distance in from the end, Z
+
+
+def _rails(name: str, x0: float, x1: float, z0: float, z1: float, y: float, along: str, every: float) -> list[g.MeshData]:
+    """A railing standing on ``y``: a top bar named ``name``, a mid bar and posts every ``every`` m along ``along`` (X or Z)."""
+    h, bar = layout.FENCE_HEIGHT, 0.06
+    top = _box(name, (x0, y + h - bar, z0), (x1, y + h, z1), "rail")
+    mid = _box(f"{name}-mid", (x0, y + 0.5, z0), (x1, y + 0.5 + bar, z1), "rail")
+    r = min(x1 - x0, z1 - z0, 0.1) / 2
+    lo, hi = ((x0, x1) if along == "X" else (z0, z1))
+    lo, hi = lo + r, hi - r                              # the end posts stay inside the railing's footprint
+    n = max(1, round((hi - lo) / every))
+    posts = []
+    for k in range(n + 1):
+        t = lo + (hi - lo) * k / n
+        px, pz = (t, (z0 + z1) / 2) if along == "X" else ((x0 + x1) / 2, t)
+        posts.append(_box(f"{name}-post-{k}", (px - r, y, pz - r), (px + r, y + h - bar, pz + r), "rail"))
+    return [top, mid, *posts]
+
+
+def _bench(k: int, x: float, y: float) -> list[g.MeshData]:
+    """A park bench at (x, BENCH_Z) facing the river (south): a black seat and back, rail legs."""
+    w, d = 1.8, 0.5
+    parts = [_box(f"bench-seat-{k}", (x - w / 2, y + 0.42, BENCH_Z - d / 2), (x + w / 2, y + 0.48, BENCH_Z + d / 2), "wa_black"),
+             _box(f"bench-back-{k}", (x - w / 2, y + 0.55, BENCH_Z + d / 2 - 0.05), (x + w / 2, y + 0.95, BENCH_Z + d / 2),
+                  "wa_black")]
+    for side, lx in (("a", x - w / 2 + 0.1), ("b", x + w / 2 - 0.1)):
+        parts.append(_box(f"bench-leg-{k}{side}", (lx - 0.04, y, BENCH_Z - d / 2 + 0.05), (lx + 0.04, y + 0.42, BENCH_Z + d / 2 - 0.05),
+                          "rail"))
+    return parts
+
+
+def _lamp(x: float, y: float) -> list[g.MeshData]:
+    """A street lamp: a rail pole with a glowing head (an emissive material only, no Light component)."""
+    z = LAMP_AT[1]
+    return [g.cylinder("lamp-base", (x, y + 0.15, z), 0.14, 0.3, 10, "rail"),
+            g.cylinder("lamp-pole", (x, y + 2.2, z), 0.05, 4.0, 10, "rail"),
+            _box("lamp-head", (x - 0.25, y + 4.2, z - 0.15), (x + 0.25, y + 4.45, z + 0.15), "glow_white")]
+
+
+def promenade_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
+    """Per end a lookout (the closing rail, two benches, a lamp) and, per side, the fence along the north edge."""
+    lv, y = data["levee"], layout.PROMENADE_TOP
+    out = []
+    for rail in lv["lookouts"]:
+        side, sign = rail["id"][-1], (-1.0 if rail["id"].endswith("w") else 1.0)
+        lo, hi = rail["min"], rail["max"]
+        parts = _rails("rail", lo[0], hi[0], lo[2], hi[2], y, "Z", RAIL_POSTS_EVERY)
+        for k, d in enumerate(BENCH_AT):
+            parts += _bench(k, sign * (layout.PROMENADE_END_X - d), y)
+        parts += _lamp(sign * (layout.PROMENADE_END_X - LAMP_AT[0]), y)
+        out.append(_assembly(f"promenade-lookout-{side}", parts))
+    for fence in lv["fences"]:
+        lo, hi = fence["min"], fence["max"]
+        out.append(_assembly(f"promenade-fence-{fence['id'][-1]}",
+                             _rails("fence-rail", lo[0], hi[0], lo[2], hi[2], y, "X", FENCE_POSTS_EVERY)))
+    return out
 
 
 def _assembly(name: str, parts: list[g.MeshData], **meta: Any) -> g.Assembly:
@@ -279,13 +346,45 @@ def river_flotsam(data: dict[str, Any]) -> list[g.Assembly]:
     return [_assembly("river-flotsam", flotsam_parts(data))]
 
 
+# --------------------------------------------------------------------------- r13 決めたこと 14: the river's far ends
+
+HAZE_INSET = 2 / 256               # the haze's UVs stay two texels inside ``signs.river_haze`` (no wrap at its edges)
+
+
+def vista_parts(v: dict[str, Any]) -> list[g.MeshData]:
+    """A river vista (``layout._river_vistas``): the card, one quad of ``river-a`` (``cards.card``), and the mist in
+    front of its foot, an upright quad facing the same way with the texture's dense foot at its foot and U running to
+    the viewer's right."""
+    card = cards.card("vista", v["kind"], v["x"], v["z"], v["bottom"], v["size"], v["yaw"], v["mirror"])
+    h, a = v["haze"], math.radians(v["yaw"])
+    (cx, cz), half = h["centre"], h["width"] / 2
+    rx, rz = -math.cos(a), math.sin(a)                                   # to the viewer's right (``cards.ends``)
+    (lx, lz), (qx, qz) = (cx - rx * half, cz - rz * half), (cx + rx * half, cz + rz * half)
+    verts = [(lx, h["bottom"], lz), (qx, h["bottom"], qz), (qx, h["top"], qz), (lx, h["top"], lz)]
+    i0, i1 = HAZE_INSET, 1.0 - HAZE_INSET
+    face = (0, 1, 2, 3)
+    n = g.face_normal(verts)
+    if n[0] * math.sin(a) + n[2] * math.cos(a) < 0.0:
+        face = (3, 2, 1, 0)
+    haze = g.MeshData("haze", tuple(verts), (face,), "river_haze", ((i0, i0), (i1, i0), (i1, i1), (i0, i1)))
+    return [card, haze]
+
+
+def vista_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
+    """One object per end of the river (card and haze, one mesh), backing the card's occluder."""
+    return [g.Assembly("river-vista", v["id"], "riverside", (0.0, 0.0, 0.0), vista_parts(v), {"occludes": [v["id"]]})
+            for v in data["river_vistas"]]
+
+
 @register("riverside")
 def riverside_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     return [*camera_poles(data),
         _assembly("ground-ring", ring_parts(data)),
         _assembly("river-water", water_parts(data)),
         _assembly("levee", levee_parts(data)),
+        *promenade_assemblies(data),
         _assembly("site-ground", [_solid({"id": "site-ground", **data["site_ground"]}, "wa_paving")]),
         *river_adverts(data),
         *river_flotsam(data),
+        *vista_assemblies(data),
     ]

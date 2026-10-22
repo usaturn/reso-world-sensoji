@@ -3,6 +3,8 @@ import json
 import math
 from collections import deque
 
+import pytest
+
 from modeling.asakusa01 import layout
 from modeling.asakusa01.layout import (FAR_FRACTION, GROUND_TOP, PROMENADE_END_X, PROMENADE_TOP, SITE_Z0, SITE_Z1,
                                        STEP_RISE, build_layout, place_far, ring_height, sightline_failures,
@@ -45,13 +47,50 @@ def test_ground_ring_rises_far_out():
 
 
 def test_every_sightline_is_closed():
+    # Spec 8.1: every ray at the horizon and 3 degrees over it meets an occluder inside the ground ring, so the ground
+    # disc's edge never shows. r13 Ruling 16: across the river the user asked for a low slum under open sky; there a
+    # ray 3 degrees up may see sky, but only where the horizon ray first meets the slum or the forest (``open_sky``,
+    # test_a_raised_ray_may_see_sky_only_over_an_open_sky_horizon).
     assert sightline_failures(build_layout()) == []
 
 
 def test_sightline_check_detects_an_open_side():
     data = build_layout()
-    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-end-", "outer-e"))]
+    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-vista-", "outer-e"))]
     assert sightline_failures(data)
+
+
+def test_a_raised_ray_may_see_sky_only_over_an_open_sky_horizon():
+    # r13 Ruling 16. Four 5 m walls 100 m round an eye 2 m up: every ray 3 degrees up passes over them (7.2 m there).
+    # Only the south wall is marked open_sky (a low skyline meant to stand under open sky), so only its raised ray may
+    # stay open; the horizon rays must still be closed everywhere.
+    def wall(wid, x0, x1, z0, z1, top=5.0, **extra):
+        return {"id": wid, "min": [x0, 0.0, z0], "max": [x1, top, z1], **extra}
+
+    def failed(occluders):
+        data = {"viewpoints": [[0.0, 2.0, 0.0]], "ground_radius": 2500.0, "occluders": occluders}
+        return {(f["az"], f["el"]) for f in sightline_failures(data, step_deg=90)}
+
+    north, east, west = wall("n", -200, 200, 100, 110), wall("e", 100, 110, -200, 200), wall("w", -110, -100, -200, 200)
+    south = wall("s", -200, 200, -110, -100, open_sky=True)
+    assert failed([north, east, west, south]) == {(0, 3.0), (90, 3.0), (270, 3.0)}
+    # A plain low wall in front of the open-sky one is what the horizon ray meets first: the raised ray must be closed.
+    assert failed([north, east, west, south, wall("s-front", -200, 200, -95, -90)]) == {(0, 3.0), (90, 3.0), (180, 3.0),
+                                                                                        (270, 3.0)}
+    # No horizon south: nothing excuses the raised ray either.
+    assert failed([north, east, west]) == {(0, 3.0), (90, 3.0), (180, 0.0), (180, 3.0), (270, 3.0)}
+    # An open-sky wall beyond the ground ring does not close the horizon.
+    assert (180, 3.0) in failed([north, east, west, wall("s-far", -9000, 9000, -2700, -2690, open_sky=True)])
+
+
+def test_the_horizon_across_the_river_has_no_gap():
+    # r13 決めたこと 13: south of the river the slum and the forest close the horizon from the walkable site and the
+    # promenade at every degree, not only at the full check's 5-degree steps (a row of cards must not leave a slit).
+    data = build_layout()
+    data["viewpoints"] = data["viewpoints"] + layout.promenade_viewpoints()
+    failures = [(f["view"], f["az"]) for f in sightline_failures(data, step_deg=1, elevations=(0.0,))
+                if 95 <= f["az"] <= 265]
+    assert failures == []
 
 
 def test_levee_steps_rise_one_step_at_a_time_from_the_street():
@@ -100,7 +139,34 @@ def _reachable_outside(data, cell=0.25, radius=0.25, bounds=(-60.0, 60.0, -20.0,
 
 
 def test_visitors_cannot_walk_out_of_the_site():
-    assert _reachable_outside(build_layout()) == []
+    # r13a: the promenade is walkable from the west bridge's end to the same distance east (X +-438), so the fill covers it;
+    # the lookout rails at both ends and the fence along its north edge must keep everyone on it.
+    assert _reachable_outside(build_layout(), bounds=(-460.0, 460.0, -20.0, 160.0)) == []
+
+
+def test_promenade_is_clear_to_walk_from_end_to_end():
+    # A 2 m lane down the middle of the promenade meets no blocking collider between the two lookouts, and the walkable
+    # collider and the parapet reach both lookouts.
+    data = build_layout()
+    end = PROMENADE_END_X
+    lane = (-end + 1.0, end - 1.0, -13.0, -11.0)
+    for c in data["colliders"]:
+        (cx, _, cz), (sx, _, sz) = c["center"], c["size"]
+        if c["id"].startswith(WALKABLE) or c["id"] == "col-parapet":
+            continue
+        assert not (cx - sx / 2 < lane[1] and cx + sx / 2 > lane[0] and cz - sz / 2 < lane[3] and cz + sz / 2 > lane[2]), c["id"]
+    for cid in ("col-promenade", "col-parapet"):
+        c = next(c for c in data["colliders"] if c["id"] == cid)
+        assert c["center"][0] - c["size"][0] / 2 == pytest.approx(-end)
+        assert c["center"][0] + c["size"][0] / 2 == pytest.approx(end)
+
+
+def test_every_sightline_is_closed_from_along_the_promenade():
+    # r13a: from the promenade out to both lookouts (kept out of ``viewpoints`` so the forest's face-on test ignores them).
+    data = build_layout()
+    data["viewpoints"] = layout.promenade_viewpoints()
+    assert {abs(v[0]) for v in data["viewpoints"]} == set(layout.PROMENADE_VIEW_X)
+    assert sightline_failures(data) == []
 
 
 def test_each_placement_group_draws_from_its_own_stream(monkeypatch):
@@ -168,29 +234,27 @@ def test_validate_catches_overlapping_far_boxes_and_boxes_on_the_park():
     data = build_layout()
     ring = next(item for item in data["backdrop"] if item["id"] == "ring-a")["boxes"]
     ring[1]["min"], ring[1]["max"] = list(ring[0]["min"]), list(ring[0]["max"])    # stacked on its neighbour
-    park = next(item for item in data["backdrop"] if item["id"] == "park")
-    lost = next(item for item in data["backdrop"] if item["id"] == "northbank")["boxes"][0]
-    cx, _, cz = park["center"]
-    lost["min"][0], lost["max"][0], lost["min"][2], lost["max"][2] = cx - 5.0, cx + 5.0, cz - 5.0, cz + 5.0
+    lost, road = next(item for item in data["backdrop"] if item["id"] == "northbank")["boxes"][:2]
+    lost["min"][0], lost["max"][0], lost["min"][2], lost["max"][2] = -5.0, 5.0, 895.0, 905.0     # r13a: in the park
+    road["min"][0], road["max"][0], road["min"][2], road["max"][2] = 495.0, 505.0, 495.0, 505.0  # on the avenue
     issues = validate_layout(data)
     assert any("overlaps" in i and ring[0]["id"] in i and ring[1]["id"] in i for i in issues)
     assert f"{lost['id']} stands on the park" in issues
+    assert f"{road['id']} stands on the avenue" in issues
 
 
 def test_settle_cuts_a_later_far_box_back_or_leaves_it_out():
     # Stage 6: a later box is cut back to the face of an earlier one along the smaller overlap; one that would
-    # keep less than half of itself, or stands on the park, is left out. Earlier groups are never touched.
+    # keep less than half of itself is left out. Earlier groups are never touched.
     from modeling.asakusa01.layout import FAR_PRIORITY, _box, _settle
     groups = {name: [] for name in FAR_PRIORITY}
     first = _box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)
     groups["ring-a"] = [first]
     groups["ring-b"] = [_box("cut", "building", 30.0, 70.0, 5.0, 35.0, 0.0, 50.0),
                         _box("inside", "building", 5.0, 35.0, 5.0, 35.0, 0.0, 50.0)]
-    groups["slum"] = [_box("park", "building", 500.0, 520.0, 500.0, 520.0, 0.0, 20.0)]
-    _settle(groups, (510.0, 510.0, 20.0))
+    _settle(groups)
     assert groups["ring-a"] == [_box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)]
     assert groups["ring-b"] == [_box("cut", "building", 40.0, 70.0, 5.0, 35.0, 0.0, 50.0)]
-    assert groups["slum"] == []
 
 
 # --------------------------------------------------------------------------- r11 (Spec 12.3, 12.7)
@@ -281,7 +345,9 @@ def test_forest_rows_overlap_from_west_to_east():
     for name in layout.FOREST_ROWS:
         row = [c for c in cards if c["row"] == name]
         assert [c["x"] for c in row] == sorted(c["x"] for c in row), name
-        assert _plan_ends(row[0])[0][0] - fx0 <= row[0]["width"], name
+        # r13: the cards that would reach into Yarol's lot at the west end are dropped, so the row starts one card's
+        # width from the lot's east edge at the latest
+        assert _plan_ends(row[0])[0][0] - max(fx0, layout.YAROL_LOT[0][1]) <= row[0]["width"], name
         assert fx1 - _plan_ends(row[-1])[1][0] <= row[-1]["width"], name
         for a, b in zip(row, row[1:]):
             if math.dist((a["x"], a["z"]), (b["x"], b["z"])) < (a["width"] + b["width"]) / 2:
@@ -370,3 +436,105 @@ def test_layer_four_closes_the_forest_from_every_viewpoint():
         spans = sorted(sorted(math.degrees(math.atan2(x - vx, vz - z)) for x, z in e) for e in ends)
         gaps = [round(b[0] - a[1], 3) for a, b in zip(spans, spans[1:])]
         assert all(g < 0.0 for g in gaps), ((vx, vz), gaps)
+
+
+# --------------------------------------------------------------------------- r13a (Spec 13.3 北の道路・新宿インペリアルパーク)
+
+
+def _item(data, iid):
+    return next(item for item in data["backdrop"] if item["id"] == iid)
+
+
+def _convex_overlap(a, b):
+    """Separating axes: do two convex polygons in plan overlap (touching, within 1 um, is not overlapping)?"""
+    for poly in (a, b):
+        for (x0, z0), (x1, z1) in zip(poly, poly[1:] + poly[:1]):
+            n = (z1 - z0, x0 - x1)
+            pa, pb = [n[0] * x + n[1] * z for x, z in a], [n[0] * x + n[1] * z for x, z in b]
+            if max(pa) <= min(pb) + 1e-6 or max(pb) <= min(pa) + 1e-6:
+                return False
+    return True
+
+
+def _plan(b):
+    (x0, _, z0), (x1, _, z1) = b["min"], b["max"]
+    return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+
+def _avenue_band(avenue, half):
+    """The avenue's band ``half`` metres either side of its centre line, its ends square to X."""
+    (x0, x1), k = avenue["x"], math.hypot(1.0, avenue["slope"])
+
+    def z(x, off):
+        return avenue["z0"] + avenue["slope"] * x + off * k
+    return [(x0, z(x0, -half)), (x1, z(x1, -half)), (x1, z(x1, half)), (x0, z(x0, half))]
+
+
+def test_far_boxes_keep_off_the_avenue_and_the_park():
+    # r13a (決めたこと 5, 6): no far box of any group stands on the avenue's band (AVENUE_CLEAR either side of its centre
+    # line) or in the park, which reaches from the avenue's north walk to its north edge.
+    data = build_layout()
+    band = _avenue_band(data["roadway"]["avenue"], layout.AVENUE_CLEAR)
+    park = [tuple(p) for p in _item(data, "park")["polygon"]]
+    boxes = [b for item in data["backdrop"] for b in item.get("boxes", [])]
+    assert boxes
+    assert [b["id"] for b in boxes if _convex_overlap(band, _plan(b)) or _convex_overlap(park, _plan(b))] == []
+
+
+def test_clearing_the_avenue_and_the_park_leaves_every_other_far_box_as_it_was(monkeypatch):
+    # 決めたこと 9 (Spec 13.2): the boxes are cleared after they are generated and settled, so every box off the band and
+    # the park is the box generated without the clearing. Ruling 3: a box across the park's edge is cut back to the edge
+    # (inside its old footprint) or left out; a box on the band is left out.
+    data = build_layout()
+    monkeypatch.setattr(layout, "_clear_avenue_and_park", lambda boxes: boxes)
+    raw = build_layout()
+    band = _avenue_band(data["roadway"]["avenue"], layout.AVENUE_CLEAR)
+    park = [tuple(p) for p in _item(data, "park")["polygon"]]
+    kept = {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
+    raw_boxes = [b for item in raw["backdrop"] for b in item.get("boxes", [])]
+    assert set(kept) < {b["id"] for b in raw_boxes}
+    trimmed = 0
+    for b in raw_boxes:
+        on_band, on_park = _convex_overlap(band, _plan(b)), _convex_overlap(park, _plan(b))
+        if not (on_band or on_park):
+            assert kept.get(b["id"]) == b, b["id"]
+        elif b["id"] in kept:
+            k = kept[b["id"]]
+            assert not on_band, b["id"]
+            assert all(b["min"][i] <= k["min"][i] and k["max"][i] <= b["max"][i] for i in (0, 2)), b["id"]
+            assert _plan(k) != _plan(b), b["id"]
+            trimmed += 1
+    assert trimmed >= 1
+
+
+def test_far_boxes_close_the_north_over_the_park():
+    # Ruling 4: with the park cleared, the north is closed by the park's rim (and by the high-rises beyond the park's
+    # corners). At eye height the site's own buildings close the north whatever stands beyond the park, so this casts
+    # the sightline rays from every viewpoint and the promenade's against the far boxes alone. Ruling 8: Oka Dojo's wall
+    # and main hall stand with them; Ruling 9: the rim's column west of the park closes the park's north-west corner.
+    data = build_layout()
+    far = {b["id"] for item in data["backdrop"] for b in item.get("boxes", [])}
+    far |= {o["id"] for o in data["dojo"]["occluders"]}
+    data["occluders"] = [o for o in data["occluders"] if o["id"] in far]
+    data["viewpoints"] = data["viewpoints"] + layout.promenade_viewpoints()
+    assert [f for f in sightline_failures(data) if f["az"] >= 300 or f["az"] <= 60] == []
+
+
+def test_park_rim_keeps_off_the_skytree_and_under_the_view_limits():
+    # 決めたこと 6, Ruling 2: the rim's towers (those behind the Sky Tree too) keep SKYTREE_KEEP off its axis, like every
+    # far box, and stay under the V2 (Sky Tree over the Hozomon) and V7 (Tokyo Tower corridor) height limits.
+    data = build_layout()
+    rim = _item(data, "park-rim")["boxes"]
+    sky, tower = _item(data, "skytree"), _item(data, "tokyo-tower")
+    sx, sz = sky["position"][0], sky["position"][2]
+    limits = (layout.corridor_limit(layout.bearing_from(layout.TOWER_VIEW, tower["position"][0], tower["position"][2])),
+              layout.skytree_limit(sky, data["masses"]))
+    assert rim
+    for b in rim:
+        nx, nz = min(max(sx, b["min"][0]), b["max"][0]), min(max(sz, b["min"][2]), b["max"][2])
+        assert math.hypot(nx - sx, nz - sz) > layout.SKYTREE_KEEP, b["id"]
+        x, z = (b["min"][0] + b["max"][0]) / 2, (b["min"][2] + b["max"][2]) / 2
+        half = max(b["max"][0] - b["min"][0], b["max"][2] - b["min"][2]) / 2
+        for f in limits:
+            cap = f(x, z, half)
+            assert cap is None or b["max"][1] <= cap + 1e-6, b["id"]

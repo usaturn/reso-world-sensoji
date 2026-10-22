@@ -28,7 +28,7 @@ def test_every_card_has_a_quad():
     assert len(_card_parts()) == len(data["forest"]["cards"])
     assert all(len(p.vertices) == 4 and len(p.faces) == 1 for _, p in _card_parts())
     assert set(assemblies) <= {"forest-bank", "forest-l3", "forest-l4",
-                               *(f"forest-l{n}-{s}" for n in (1, 2) for s in "ab")}
+                               *(f"forest-l{n}-{s}" for n in (1, 2) for s in "abc")}
 
 
 def test_card_uvs_stay_inside_their_atlas_slot():
@@ -225,3 +225,59 @@ def test_cards_on_the_bank_stand_in_the_mud_not_under_it():
         inside += 1
         assert abs(foot - max(c["bottom"], _mud_top(mud, c["x"], c["z"]) - 0.3)) < 0.05, c["id"]
     assert inside >= 24
+
+
+def _bank_row():
+    data, _ = _data()
+    return [c for c in data["forest"]["cards"] if c["row"] == "bank"]
+
+
+def test_bank_plants_stand_only_on_the_bank_and_rafflesias_are_rare():
+    # r13 決めたこと 7: the bank row draws the ground flowers and the five new plants, the other rows none of them; the
+    # rafflesia weighs a quarter of each other kind, so it is a small share of the row.
+    data, _ = _data()
+    for c in data["forest"]["cards"]:
+        assert (c["kind"] in layout.BANK_PLANTS) == (c["row"] == "bank"), c["id"]
+    bank = _bank_row()
+    kinds = [c["kind"] for c in bank]
+    assert set(kinds) == set(layout.BANK_PLANTS)
+    assert kinds.count("rafflesia") / len(kinds) < 0.10
+    assert all(kinds.count(k) > kinds.count("rafflesia") for k in layout.BANK_PLANTS if k != "rafflesia")
+    assert all(not (a == b) for a, b in zip(kinds, kinds[1:]))          # no kind beside itself
+
+
+def test_parachute_plants_hang_under_the_layer_one_plants_behind_them():
+    # r13 決めたこと 7, by r12 Ruling 6's rule: seen from SITE_CENTRE's eye, a parachute plant's quad tops out
+    # PARACHUTE_UNDER under the lowest top edge of the standing layer-1 plants (not the bank's own) that cover it;
+    # its foot hangs 8-20 m over the floor and nothing is left without a plant behind it.
+    data, _ = _data()
+    cx, cz = data["forest"]["centre"]
+    eye = layout.GROUND_TOP + layout.EYE
+
+    def span(c):
+        return sorted(math.atan2(x - cx, cz - z) for x, z in _ends(c))
+
+    plants = [(span(c), c["bottom"] + c["height"], max(math.hypot(x - cx, z - cz) for x, z in _ends(c)))
+              for c in data["forest"]["cards"]
+              if c["layer"] == 1 and c["row"] != "bank" and c["kind"] not in mayoiga.HANGING]
+    vines = [(c, quad) for c, quad in _card_parts() if c["kind"] == "parachute-plant"]
+    assert vines
+    for c, quad in vines:
+        west, east = span(c)
+        d = math.hypot(c["x"] - cx, c["z"] - cz)
+        caps = [eye + (t - eye) * d / far for (a, b), t, far in plants if a < east and b > west]
+        assert caps, c["id"]
+        assert max(v[1] for v in quad.vertices) <= min(caps) - layout.PARACHUTE_UNDER + 1e-3, c["id"]
+        assert 8.0 - 1e-3 <= c["bottom"] - _floor(c) <= 20.0 + 1e-3, c["id"]
+
+
+def test_no_card_reaches_into_yarols_lot():
+    # r13 決めたこと 7: the lot of Yarol's shop (Task 6) is free of every card's quad, seen in plan.
+    (x0, x1), (z0, z1) = layout.YAROL_LOT
+    for c, quad in _card_parts():
+        pts = [(v[0], v[2]) for v in quad.vertices]
+        a, b = pts[0], pts[1]                                       # the bottom edge: the quad's two ends in plan
+        for t in (i / 200 for i in range(201)):
+            x, z = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+            assert not (x0 <= x <= x1 and z0 <= z <= z1), c["id"]
+    assert any(abs(c["x"] - (x0 + x1) / 2) < 100 for c in _bank_row())      # the bank still stands beside the lot

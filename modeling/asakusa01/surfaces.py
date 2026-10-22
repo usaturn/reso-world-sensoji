@@ -261,6 +261,97 @@ def mud(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray,
     return height.astype(np.float32), rgb
 
 
+def promenade(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Granite pavers for the levee-top promenade (r13): 0.5 x 1.0 m slabs in running bond, dark joints, light grime."""
+    u, v = _uv(size, metres)
+    rows = round(metres / 0.5)
+    row = np.floor(v / 0.5).astype(np.int64) % rows
+    offset = (row % 2) * 0.5
+    col = np.floor((u / 1.0) + offset).astype(np.int64)
+    cols = round(metres / 1.0)
+    paver_id = (row * cols + (col % cols)).astype(np.int64)
+    tint = rng.random(rows * cols + 1).astype(np.float32)[paver_id]
+    fu = (u / 1.0 + offset) % 1.0
+    fv = (v / 0.5) % 1.0
+    edge = np.minimum(np.minimum(fu, 1 - fu) * 1.0, np.minimum(fv, 1 - fv) * 0.5)          # metres to the joint
+    joint = 1.0 - _ramp(edge, 0.008, 0.016)
+    grain = fbm(size, 192, 2, rng)
+    speck = _ramp(value_noise(size, 256, rng), 0.8, 0.95)
+    grime = _ramp(fbm(size, 8, 4, rng), 0.45, 0.85)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.30, 0.29, 0.28)
+    rgb *= ((0.85 + 0.3 * tint) * (0.85 + 0.3 * grain))[..., None]
+    rgb = _mix(rgb, (0.42, 0.41, 0.40), speck * 0.4)
+    rgb = _mix(rgb, (0.10, 0.095, 0.09), grime * 0.45)
+    rgb = _mix(rgb, (0.04, 0.04, 0.04), joint * 0.9)
+    height = 0.003 * grain - 0.012 * joint + 0.002 * tint
+    return height.astype(np.float32), rgb.astype(np.float32)
+
+
+def roof(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Weathered concrete waterproofing for flat roofs (r13): mid grey, 2 m seams, drain streaks and damp stains."""
+    u, v = _uv(size, metres)
+    grain = fbm(size, 128, 3, rng)
+    patch = fbm(size, 5, 4, rng)
+    seam_u = 1.0 - _ramp(np.minimum(u % 2.0, 2.0 - u % 2.0), 0.012, 0.025)
+    seam_v = 1.0 - _ramp(np.minimum(v % 2.0, 2.0 - v % 2.0), 0.012, 0.025)
+    seam = np.maximum(seam_u, seam_v)
+    streak = _ramp(streak_noise(size, 40, 3, rng), 0.62, 0.9)
+    stain = _ramp(fbm(size, 9, 4, rng), 0.55, 0.85)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.20, 0.205, 0.20)
+    rgb *= ((0.8 + 0.4 * patch) * (0.9 + 0.2 * grain))[..., None]
+    rgb = _mix(rgb, (0.07, 0.065, 0.055), streak * 0.55)
+    rgb = _mix(rgb, (0.09, 0.085, 0.075), stain * 0.4)
+    rgb = _mix(rgb, (0.05, 0.05, 0.05), seam * 0.7)
+    height = 0.004 * grain - 0.006 * seam
+    return height.astype(np.float32), rgb.astype(np.float32)
+
+
+def lawn(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Grass with worn bare-soil patches (r13 park)."""
+    blade = fbm(size, 256, 2, rng)
+    tuft = fbm(size, 40, 3, rng)
+    patch = fbm(size, 6, 4, rng)
+    bare = _ramp(fbm(size, 9, 4, rng), 0.62, 0.74)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.045, 0.12, 0.035)
+    rgb *= ((0.7 + 0.6 * tuft) * (0.85 + 0.3 * blade))[..., None]
+    rgb = _mix(rgb, (0.10, 0.12, 0.04), _ramp(patch, 0.5, 0.8) * 0.5)         # dry, yellower grass
+    rgb = _mix(rgb, (0.09, 0.065, 0.04), bare * 0.85)
+    height = 0.03 * tuft + 0.02 * blade - 0.02 * bare
+    return height.astype(np.float32), rgb.astype(np.float32)
+
+
+def gravel(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Fine grey-beige gravel for park paths (r13)."""
+    pebble = fbm(size, 220, 2, rng)
+    coarse = value_noise(size, 110, rng)
+    tone = fbm(size, 7, 3, rng)
+    light = _ramp(coarse, 0.7, 0.9)
+    dark = _ramp(value_noise(size, 150, rng), 0.75, 0.92)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.30, 0.275, 0.24)
+    rgb *= ((0.75 + 0.5 * pebble) * (0.9 + 0.2 * tone))[..., None]
+    rgb = _mix(rgb, (0.45, 0.43, 0.39), light * 0.6)
+    rgb = _mix(rgb, (0.12, 0.115, 0.105), dark * 0.6)
+    height = 0.02 * pebble + 0.015 * coarse
+    return height.astype(np.float32), rgb.astype(np.float32)
+
+
+def pond(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Clear dark-green pond water (r13): smooth green-black with faint ripples and slightly lighter shallows."""
+    ripple = fbm(size, 40, 3, rng)
+    fine = fbm(size, 120, 2, rng)
+    depth = fbm(size, 4, 3, rng)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.012, 0.045, 0.030)
+    rgb *= (0.85 + 0.3 * depth)[..., None]
+    rgb = _mix(rgb, (0.03, 0.09, 0.06), _ramp(ripple, 0.6, 0.9) * 0.35)
+    height = 0.012 * ripple + 0.004 * fine
+    return height.astype(np.float32), rgb.astype(np.float32)
+
+
 def _storey_dirt(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """Dirt hanging below every floor slab and splash-back above it, one storey apart. V is the world height
     and the buildings stand on the site ground, so the slabs sit at ``GROUND_TOP`` plus whole storeys; both
@@ -510,6 +601,12 @@ SURFACES: dict[str, Surface] = {
     "asphalt": Surface(asphalt, 4.0, 2048),
     "oil-water": Surface(oil_water, 60.0, 1024),
     "mud": Surface(mud, 4.0, 1024),
+    # r13a: the levee-top promenade, flat roofs, the park lawn and paths, and the pond.
+    "promenade": Surface(promenade, 4.0, 1024),
+    "roof": Surface(roof, 8.0, 1024),
+    "lawn": Surface(lawn, 8.0, 1024),
+    "gravel": Surface(gravel, 4.0, 1024),
+    "pond": Surface(pond, 30.0, 1024),
 }
 
 

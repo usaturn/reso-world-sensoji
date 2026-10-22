@@ -85,3 +85,58 @@ def test_plaza_kerb_runs_unbroken_in_front_of_the_gate():
         assert a <= reach + 1e-6
         reach = max(reach, b)
     assert reach >= 25.0 - 1e-6
+
+
+# --------------------------------------------------------------------------- r13a (Spec 13.3 北の道路; 決めたこと 5)
+
+
+def _avenue(data):
+    return next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-avenue")
+
+
+def _across(av, x, z):
+    """Offset of (x, z) from the avenue's centre line, across it (+ to the north-west side)."""
+    return (z - av["z0"] - av["slope"] * x) / math.hypot(1.0, av["slope"])
+
+
+def test_the_avenue_runs_on_its_centre_line_at_the_far_roads_height():
+    # The carriageway (18 m) runs from the north road's east edge to its far end at road_top over the ground ring, its
+    # walks AVENUE_KERB higher out to 12 m either side, the dashed centre line painted on the carriageway.
+    data = layout.build_layout()
+    av = data["roadway"]["avenue"]
+    lane = av["half"] - av["walk"]
+    parts = {p.material: p for p in _avenue(data).parts}
+    xs = set()
+    for x, y, z in parts["asphalt"].vertices:
+        assert av["x"][0] - 1e-6 <= x <= av["x"][1] + 1e-6 and abs(_across(av, x, z)) <= lane + 1e-6, (x, z)
+        assert abs(y - layout.road_top(x, z)) < 1e-9, (x, z)
+        xs.add(round(x, 6))
+    assert min(xs) == av["x"][0] and max(xs) == av["x"][1]
+    assert max(b - a for a, b in zip(sorted(xs), sorted(xs)[1:])) * math.hypot(1.0, av["slope"]) <= roadway.SEG + 1e-6
+    walks = 0
+    for f in parts["kerb"].faces:
+        pts = [parts["kerb"].vertices[i] for i in f]
+        if g.face_normal(pts)[1] > 0.99:                # the walks' tops
+            walks += 1
+            for x, y, z in pts:
+                assert lane - 1e-6 <= abs(_across(av, x, z)) <= av["half"] + 1e-6, (x, z)
+                assert abs(y - layout.road_top(x, z) - av["kerb"]) < 1e-9, (x, z)
+    assert walks
+    for x, y, z in parts["road_mark"].vertices:
+        assert abs(_across(av, x, z)) < 0.1 and abs(y - layout.road_top(x, z) - roadway.PAINT) < 1e-9
+    for p in parts.values():
+        for x, y, z in p.vertices:
+            assert y >= layout.ring_height(math.hypot(x, z)) - 1e-9, (p.name, x, z)
+
+
+def test_the_avenue_passes_north_of_the_church_and_the_mosque():
+    # Spec 13.3: both landmarks stay south of the avenue. Each of their parts is convex, so with every vertex south of
+    # the south walk's edge the whole part is.
+    from modeling.asakusa01.sectors import sector_assemblies
+    data = layout.build_layout()
+    av = data["roadway"]["avenue"]
+    landmarks = [a for a in sector_assemblies(data, "backdrop") if a.name in ("backdrop-church", "backdrop-mosque")]
+    assert len(landmarks) == 2
+    for a in landmarks:
+        for p in a.parts:
+            assert max(_across(av, x, z) for x, _, z in p.vertices) < -av["half"], (a.name, p.name)

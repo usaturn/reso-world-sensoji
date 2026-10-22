@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from modeling.asakusa01 import PROJECT_ROOT, mayoiga_bake
+from modeling.asakusa01 import PROJECT_ROOT, cards_bake, mayoiga_bake
 from modeling.asakusa01.materials import MATERIALS, SIGN_DIR
 from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, GARLAND, HOLO_TEXTS, SHOP_NAMES, SPONSORS,
                                         SPRITES, STRIPS, TICKER_TEXT)
@@ -432,11 +432,204 @@ def textures() -> dict[str, Image.Image]:
     out["offering-screen"] = offering_screen()
     out["army-emblem"] = army_emblem()                  # r11: the Kawato army's emblem and the road sign
     out["kaminarimon-dori"] = road_sign()
-    out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, forest-b)
+    out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, -b, -c)
+    out["yarol"] = Image.open(PROJECT_ROOT / "assets" / "landmarks" / "yarol.png").convert("RGBA")   # r13 決めたこと 8
+    out["yarol-neon"] = yarol_neon()
+    out["dojo-plaque"] = dojo_plaque()                  # r13 決めたこと 9: Oka Dojo's plaque and its crest cloth
+    out["dojo-banner"] = dojo_banner()
+    out["hanayashiki-signs"] = hanayashiki_signs()      # r13 決めたこと 10: Hanayashiki's neon signs
+    out |= cards_bake.atlases()                          # r13 決めたこと 11, 12: the image cards (park-a)
+    out["haze"] = river_haze()                           # r13 決めたこと 14: the mist over the river vistas' feet
+    return out
+
+
+# --------------------------------------------------------------------------- r13: Oka Dojo
+
+DOJO_WOOD: RGB = (46, 26, 16)
+DOJO_CLOTH: RGB = (238, 234, 222)
+DOJO_INK: RGB = (18, 16, 16)
+
+
+def dojo_plaque() -> Image.Image:
+    """1024 x 256 (the 3.2 x 0.8 m card on the gate): 「桜花道場」 in gold brush letters on dark wood with a little
+    grain, in a gold double frame, read left to right."""
+    w, h = 1024, 256
+    img = Image.new("RGB", (w, h), DOJO_WOOD)
+    d = ImageDraw.Draw(img)
+    rng = random.Random("asakusa01:dojo-plaque")
+    for _ in range(70):                                 # grain: thin darker and lighter streaks along the board
+        y = rng.uniform(0, h)
+        tone = rng.choice((-10, -6, 6, 9))
+        d.line([(0, y), (w, y + rng.uniform(-6, 6))], fill=tuple(max(0, c + tone) for c in DOJO_WOOD), width=rng.choice((1, 2)))
+    d.rectangle((8, 8, w - 9, h - 9), outline=GOLD, width=7)
+    d.rectangle((24, 24, w - 25, h - 25), outline=GOLD, width=2)
+    text = "桜花道場"
+    f = fit(text, "yuji", (int(w * 0.82), int(h * 0.68)), 220)
+    shadow = Image.new("RGB", (w, h), (0, 0, 0))
+    centred(ImageDraw.Draw(shadow), (6, 6, w + 6, h + 6), text, f, (255, 255, 255))
+    img = Image.composite(Image.new("RGB", (w, h), (20, 10, 6)), img, shadow.convert("L").point(lambda v: v * 3 // 5))
+    centred(ImageDraw.Draw(img), (0, 0, w, h), text, f, GOLD)
+    return img
+
+
+def _sakura_crest(size: int) -> Image.Image:
+    """The crest, ``size`` px square on transparent: a black disc with a white five-petal cherry blossom in it (one
+    petal up, each petal notched at its tip), a black heart and five stamens. Drawn four times larger, then reduced."""
+    s = size * 4
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c, r = s / 2, s / 2 - 2
+    d.ellipse((c - r, c - r, c + r, c + r), fill=DOJO_INK + (255,))
+    inner, outer, width = 0.1 * r, 0.84 * r, 0.33 * r
+    for k in range(5):
+        a = math.radians(-90 + 72 * k)
+        ax, ay, px, py = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+
+        def at(along: float, across: float) -> tuple[float, float]:
+            return c + ax * along + px * across, c + ay * along + py * across
+
+        steps = [i / 16 for i in range(17)]
+        left = [at(inner + (outer - inner) * t, -width * math.sin(math.pi * (0.12 + 0.76 * t))) for t in steps]
+        right = [at(inner + (outer - inner) * t, width * math.sin(math.pi * (0.12 + 0.76 * t))) for t in reversed(steps)]
+        notch = at(outer - 0.13 * r, 0.0)
+        d.polygon(left + [notch] + right, fill=DOJO_CLOTH + (255,))
+    d.ellipse((c - 0.13 * r, c - 0.13 * r, c + 0.13 * r, c + 0.13 * r), fill=DOJO_INK + (255,))
+    for k in range(5):                                  # stamens between the petals
+        a = math.radians(-54 + 72 * k)
+        x1, y1 = c + math.cos(a) * 0.32 * r, c + math.sin(a) * 0.32 * r
+        d.line([(c, c), (x1, y1)], fill=DOJO_INK + (255,), width=max(2, int(0.035 * r)))
+        d.ellipse((x1 - 0.045 * r, y1 - 0.045 * r, x1 + 0.045 * r, y1 + 0.045 * r), fill=DOJO_INK + (255,))
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def dojo_banner() -> Image.Image:
+    """``dojo.BANNER_IMAGE`` (1024 x 1536) of off-white cloth: on the left half the banner (幟, 1:3), the crest at its
+    top over 「桜花道場」 written downwards, a black band at its head; on the right half the noren's cloth, the crest
+    centred ``dojo.NOREN_CREST_V`` up from the bottom and plain cloth below it (the outer panels)."""
+    from modeling.asakusa01.dojo import BANNER_IMAGE, NOREN_CREST_V
+    w, h = BANNER_IMAGE
+    half = w // 2
+    img = Image.new("RGB", (w, h), DOJO_CLOTH)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, half - 1, 70), fill=DOJO_INK)                       # the banner's head band
+    d.rectangle((half - 14, 0, half - 1, h), fill=(214, 208, 194))         # the hem on the pole's far side
+    crest = _sakura_crest(380)
+    img.paste(crest, ((half - 380) // 2, 120), crest)
+    text = "桜花道場"
+    f = font("yuji", 210)
+    for i, ch in enumerate(text):                       # one character per line, top to bottom (縦書き)
+        centred(d, (0, 540 + i * 235, half, 540 + (i + 1) * 235), ch, f, DOJO_INK)
+    noren = _sakura_crest(340)
+    img.paste(noren, (half + (half - 340) // 2, round(h * (1 - NOREN_CREST_V)) - 170), noren)
+    return img
+
+
+# --------------------------------------------------------------------------- r13: Hanayashiki
+
+NEON_PINK: RGB = (255, 70, 190)
+NEON_CYAN: RGB = (60, 230, 255)
+NEON_PURPLE: RGB = (176, 84, 255)
+NEON_YELLOW: RGB = (255, 222, 60)
+# r13 決めたこと 10: the cells of ``hanayashiki-signs`` (``hanayashiki.SIGN_CELLS``): text, letters' colour, frame's colour.
+HANAYASHIKI_SIGNS: dict[str, tuple[str, RGB, RGB]] = {
+    "hana": ("花やしき", NEON_PINK, NEON_CYAN), "hana-v": ("花やしき", NEON_PINK, NEON_PURPLE),
+    "panda": ("パンダカー", NEON_CYAN, NEON_PINK), "obake": ("お化け屋敷", NEON_PURPLE, NEON_PINK),
+    "disko": ("DISKO", NEON_YELLOW, NEON_PURPLE),
+}
+
+
+def _neon_text(d: ImageDraw.ImageDraw, box: tuple[int, int, int, int], text: str, f: ImageFont.FreeTypeFont,
+               colour: RGB) -> None:
+    """``text`` centred in ``box`` as neon tubes: the letters in a pale core of ``colour`` inside a stroke of it."""
+    check_glyphs(text, f)
+    stroke = max(3, f.size // 18)
+    left, top, right, bottom = f.getbbox(text, stroke_width=stroke)
+    x = (box[0] + box[2]) / 2 - (left + right) / 2
+    y = (box[1] + box[3]) / 2 - (top + bottom) / 2
+    core = tuple(min(255, c + (255 - c) * 3 // 5) for c in colour)
+    d.text((x, y), text, font=f, fill=core, stroke_width=stroke, stroke_fill=colour)
+
+
+def hanayashiki_signs() -> Image.Image:
+    """r13 決めたこと 10: Hanayashiki's neon signs on transparent (``hanayashiki.SIGN_IMAGE``, cells
+    ``hanayashiki.SIGN_CELLS``): 「花やしき」 across and down in pink, 「パンダカー」 in cyan, 「お化け屋敷」 in purple and
+    「DISKO」 in yellow, each inside a rounded neon frame of another colour; ``glow``'s halo, alpha from its brightness
+    (Cutout, like ``yarol_neon``)."""
+    from modeling.asakusa01.hanayashiki import SIGN_CELLS, SIGN_IMAGE
+    w, h = SIGN_IMAGE
+    layer = Image.new("RGB", (w, h), (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for cell, (text, colour, frame) in HANAYASHIKI_SIGNS.items():
+        left, top, right, bottom = SIGN_CELLS[cell]
+        cw, ch = right - left, bottom - top
+        pad, line = max(14, min(cw, ch) // 16), max(8, min(cw, ch) // 40)
+        d.rounded_rectangle((left + pad, top + pad, right - pad, bottom - pad), radius=min(cw, ch) // 6,
+                            outline=frame, width=line)
+        inner = (left + 3 * pad, top + 3 * pad, right - 3 * pad, bottom - 3 * pad)
+        if cw >= ch:
+            f = fit(text, "dela", (int((inner[2] - inner[0]) * 0.94), int((inner[3] - inner[1]) * 0.86)), 400)
+            _neon_text(d, inner, text, f, colour)
+        else:                                           # one character per line, top to bottom (縦書き)
+            step = (inner[3] - inner[1]) / len(text)
+            f = font("dela", int(min(inner[2] - inner[0], step) * 0.8))
+            for i, char in enumerate(text):
+                _neon_text(d, (inner[0], round(inner[1] + i * step), inner[2], round(inner[1] + (i + 1) * step)), char,
+                           f, colour)
+    lit = glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 10)
+    alpha = lit.convert("L").point(lambda v: min(255, v * 3))
+    out = lit.convert("RGBA")
+    out.putalpha(alpha)
+    return out
+
+
+# --------------------------------------------------------------------------- r13: the river's far ends
+
+HAZE_SIZE = (256, 256)
+HAZE_RGB: RGB = (192, 195, 200)    # a pale mist, a little brighter than the pictures' own haze over the water (~160)
+HAZE_PEAK = 0.95                   # alpha over the lowest HAZE_DENSE of the height
+HAZE_DENSE = 0.25
+HAZE_ENDS = 0.05                   # each end's share of the width over which the mist fades out sideways
+
+
+def _smoothstep(e0: float, e1: float, x: float) -> float:
+    t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def river_haze() -> Image.Image:
+    """r13 決めたこと 14: the mist over the foot of each river vista (``river_haze``, unlit Alpha), hiding where the
+    water and the banks meet the picture. HAZE_PEAK dense over its lowest HAZE_DENSE, clearing smoothly to nothing at
+    its top, and fading out over HAZE_ENDS of its width at each end (``layout.HAZE_REACH`` keeps those ends beyond the
+    picture). Rows run from the top, as in every image."""
+    w, h = HAZE_SIZE
+    rows = [HAZE_PEAK * (1.0 - _smoothstep(HAZE_DENSE, 1.0, (h - 1 - y + 0.5) / h)) for y in range(h)]
+    cols = [_smoothstep(0.0, HAZE_ENDS, (x + 0.5) / w) * _smoothstep(0.0, HAZE_ENDS, 1.0 - (x + 0.5) / w)
+            for x in range(w)]
+    alpha = bytes(round(255 * r * c) for r in rows for c in cols)
+    out = Image.new("RGBA", (w, h), (*HAZE_RGB, 0))
+    out.putalpha(Image.frombytes("L", (w, h), alpha))
     return out
 
 
 # --------------------------------------------------------------------------- r11: emblem and road sign
+
+
+YAROL_NEON_SIZE = (2048, 512)                          # 14 m x 3.5 m of the roof sign
+
+
+def yarol_neon() -> Image.Image:
+    """r13 決めたこと 8: a blue neon "YAROL" on a transparent background (``glow``'s halo, alpha from its brightness)."""
+    w, h = YAROL_NEON_SIZE
+    layer = Image.new("RGB", (w, h), (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.rounded_rectangle((14, 14, w - 15, h - 15), radius=56, outline=(50, 130, 255), width=12)
+    f = fit("YAROL", "dela", (int(w * 0.84), int(h * 0.62)), 400)
+    centred(d, (0, 0, w, h), "YAROL", f, (70, 150, 255))
+    lit = glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 14)
+    alpha = lit.convert("L").point(lambda v: min(255, v * 3))
+    out = lit.convert("RGBA")
+    out.putalpha(alpha)
+    return out
 
 
 def army_emblem() -> Image.Image:

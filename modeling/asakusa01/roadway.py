@@ -1,6 +1,6 @@
 """Sector ``roadway``: Kaminarimon-dori in front of the gate, the two tunnel mouths through the outer buildings, the
-far riverside road, the north and south roads by the bridge and camera poles (Spec 12.2, r11; r12 dropped the far cars
-and the tunnel barriers).
+far riverside road, the north and south roads by the bridge, camera poles (Spec 12.2, r11; r12 dropped the far cars
+and the tunnel barriers) and r13a's diagonal avenue north of the temple (Spec 13.3 北の道路).
 
 Every name below is one object (one assembly, one mesh); rotations are baked into the vertices. Sheets (carriageways,
 walks, paint) are single-sided and face up, like the ground ring; paint stands 5 mm above its carriageway. The far road
@@ -16,7 +16,7 @@ from typing import Any
 
 from modeling.asakusa01 import fittings, plaza, signage
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01.layout import ROAD_VERGE, ring_height
+from modeling.asakusa01.layout import ROAD_VERGE, ring_height, road_top
 from modeling.asakusa01.sectors import register
 
 PAINT = 0.005                    # paint stands this far above its carriageway
@@ -215,6 +215,54 @@ def bridge_road_parts(road: dict[str, Any]) -> list[g.MeshData]:
     return sh.parts("part")
 
 
+def avenue_parts(avenue: dict[str, Any]) -> list[g.MeshData]:
+    """r13a (Spec 13.3 北の道路; 決めたこと 5): the diagonal avenue north of the temple. Cross-sections stand square to X
+    (the west end meets the north road's east edge) every <= SEG metres along it; every point of the carriageway is at
+    ``road_top``, the walks ``kerb`` higher with a kerb face towards the carriageway and an outer face down to the
+    ground ring; a dashed centre line (5 m paint, 5 m gap) like the far roads'."""
+    (x0, x1), m, kerb = avenue["x"], avenue["slope"], avenue["kerb"]
+    across = math.hypot(1.0, m)
+    half, lane = avenue["half"], avenue["half"] - avenue["walk"]
+
+    def at(x: float, off: float) -> tuple[float, float]:
+        return x, avenue["z0"] + m * x + off * across
+
+    def up(x: float, z: float, lift: float) -> g.Vec3:
+        return x, road_top(x, z) + lift, z
+
+    def ground(x: float, z: float) -> g.Vec3:
+        return x, ring_height(math.hypot(x, z)), z
+
+    north = (-m / across, 0.0, 1.0 / across)                  # across the avenue, to its north-west side
+    n = math.ceil((x1 - x0) * across / SEG)
+    xs = [x0 + (x1 - x0) * k / n for k in range(n + 1)]
+    sh = _Sheets()
+    for xa, xb in zip(xs, xs[1:]):
+        for material, o0, o1, lift in (("asphalt", -lane, lane, 0.0), ("kerb", lane, half, kerb),
+                                       ("kerb", -half, -lane, kerb)):
+            sh.add(material, [up(*at(xa, o0), lift), up(*at(xb, o0), lift), up(*at(xb, o1), lift),
+                              up(*at(xa, o1), lift)])
+        for off, toward in ((lane, -1.0), (-lane, 1.0)):     # kerb faces, towards the carriageway
+            a, b = at(xa, off), at(xb, off)
+            sh.add("kerb", [up(*a, 0.0), up(*b, 0.0), up(*b, kerb), up(*a, kerb)], g.mul(north, toward))
+        for off, toward in ((half, 1.0), (-half, -1.0)):     # the walks' outer faces, down to the ground ring
+            a, b = at(xa, off), at(xb, off)
+            sh.add("kerb", [ground(*a), ground(*b), up(*b, kerb), up(*a, kerb)], g.mul(north, toward))
+    for off0, off1 in ((lane, half), (-half, -lane)):          # the walks' ends: at the north road and at the far end
+        a, b = at(x0, off0), at(x0, off1)
+        sh.add("kerb", [up(*a, 0.0), up(*b, 0.0), up(*b, kerb), up(*a, kerb)], (-1.0, 0.0, 0.0))
+        a, b = at(x1, off0), at(x1, off1)
+        sh.add("kerb", [ground(*a), ground(*b), up(*b, kerb), up(*a, kerb)], (1.0, 0.0, 0.0))
+    a, b = at(x1, -lane), at(x1, lane)                            # the carriageway's far end
+    sh.add("kerb", [ground(*a), ground(*b), up(*b, 0.0), up(*a, 0.0)], (1.0, 0.0, 0.0))
+    w = LINE_W / 2
+    for s0, s1 in _dashes(0.0, (x1 - x0) * across, DASH_FAR):
+        xa, xb = x0 + s0 / across, x0 + s1 / across
+        sh.add("road_mark", [up(*at(xa, -w), PAINT), up(*at(xb, -w), PAINT), up(*at(xb, w), PAINT),
+                             up(*at(xa, w), PAINT)])
+    return sh.parts("part")
+
+
 # --------------------------------------------------------------------------- camera poles
 
 
@@ -244,5 +292,6 @@ def roadway_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             _assembly("roadway-far-e", "road", far_parts(data, east)),
             _assembly("roadway-north", "road", bridge_road_parts(r["north_road"])),
             _assembly("roadway-south", "road", bridge_road_parts(r["south_road"])),
+            _assembly("roadway-avenue", "road", avenue_parts(r["avenue"])),
             _assembly("roadway-poles", "poles", pole_parts(data))]
     return out

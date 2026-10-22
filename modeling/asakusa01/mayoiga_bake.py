@@ -1,4 +1,4 @@
-"""Bake the Mayoigamori atlases ``forest-a`` and ``forest-b`` from ``assets/mayoiga/cards/*.png`` (Spec 12.4; r11)."""
+"""Bake the Mayoigamori atlases ``forest-a``, ``forest-b`` and ``forest-c`` from ``assets/mayoiga/cards/*.png`` (Spec 12.4; r11)."""
 from __future__ import annotations
 
 from PIL import Image
@@ -9,7 +9,7 @@ CARD_DIR = PROJECT_ROOT / "assets" / "mayoiga" / "cards"
 
 
 def atlases() -> dict[str, Image.Image]:
-    """``{"forest-a": image, "forest-b": image}``, 4096 x 4096 RGBA; each card sits in its ``mayoiga.slot_px``."""
+    """``{"forest-a": image, ...}`` (one per ``mayoiga.ATLASES``), 4096 x 4096 RGBA; each card sits in its ``mayoiga.slot_px``."""
     out: dict[str, Image.Image] = {}
     for atlas, names in mayoiga.ATLASES.items():
         img = Image.new("RGBA", (mayoiga.ATLAS_SIZE, mayoiga.ATLAS_SIZE), (0, 0, 0, 0))

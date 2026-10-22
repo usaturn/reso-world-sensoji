@@ -65,7 +65,6 @@ MATERIALS: dict[str, MaterialSpec] = {
     "crane": MaterialSpec((0.85, 0.65, 0.10), metallic=0.5, roughness=0.6),
     "led": MaterialSpec((0.02, 0.02, 0.02), emission=(0.25, 0.85, 1.0), emission_strength=3.0),
     "neon_red": MaterialSpec((0.02, 0.0, 0.0), emission=(1.0, 0.08, 0.05), emission_strength=3.0),
-    "tree": MaterialSpec((0.08, 0.17, 0.06), roughness=0.95),
     "marker": MaterialSpec((1.0, 0.1, 0.6), emission=(1.0, 0.1, 0.6), emission_strength=5.0),
     # Stage 4a fittings: eave LED lines, cables, cameras, paper lanterns over Nakamise.
     "led_magenta": MaterialSpec((0.02, 0.0, 0.02), emission=(1.0, 0.1, 0.6), emission_strength=4.0),
@@ -119,7 +118,6 @@ MATERIALS: dict[str, MaterialSpec] = {
     "far_midrise": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="midrise", tile=2 * STOREY),
     "far_slum": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="slum-block", tile=2 * STOREY),
     "far_arcology": MaterialSpec((1.0, 1.0, 1.0), metallic=0.4, roughness=0.35, surface="arcology", tile=24.0),
-    "far_roof": MaterialSpec((0.16, 0.16, 0.17), roughness=0.9),
     "far_plant": MaterialSpec((0.4, 0.41, 0.42), metallic=0.5, roughness=0.5),
     # Stage 6 wave 2: giant LED adverts on the far towers (``far_ads.py`` draws the sheets, ``backdrop.ADS`` places
     # them). Wide sheets step 2 x 4 frames of 2:1, tall sheets 4 x 2 frames of 1:2; the campaigns change frame at
@@ -166,6 +164,13 @@ MATERIALS: dict[str, MaterialSpec] = {
     # ``glow_white`` lights the tunnel ceiling and the inside of the gate (``led`` stays the cyan of the stud and
     # bollard rings).
     "asphalt": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="asphalt", tile=4.0, projection="ground"),
+    # r13a: baked surfaces for the promenade, flat roofs (``far_roof`` replaces the plain-colour one: far caps and roofs), the park lawn and paths, and the pond (drifts like ``water``).
+    "promenade": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="promenade", tile=4.0, projection="ground"),
+    "far_roof": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="roof", tile=8.0, projection="ground"),
+    "lawn": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="lawn", tile=8.0, projection="ground"),
+    "gravel": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="gravel", tile=4.0, projection="ground"),
+    "pond": MaterialSpec((1.0, 1.0, 1.0), roughness=0.35, surface="pond", tile=30.0, projection="ground",
+                         scroll=(0.001, 0.0005)),
     "road_mark": MaterialSpec((0.85, 0.85, 0.85), roughness=0.6),
     "kerb": MaterialSpec((0.45, 0.45, 0.45), roughness=0.85),
     "bollard": MaterialSpec((0.03, 0.03, 0.03), metallic=0.5, roughness=0.5),
@@ -181,6 +186,32 @@ MATERIALS: dict[str, MaterialSpec] = {
     "root": MaterialSpec((0.09, 0.07, 0.05), roughness=0.8),
     "forest_a": MaterialSpec((1.0, 1.0, 1.0), image="forest-a", tile=1.0, unlit="Cutout", cutoff=0.5),
     "forest_b": MaterialSpec((1.0, 1.0, 1.0), image="forest-b", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "forest_c": MaterialSpec((1.0, 1.0, 1.0), image="forest-c", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 8: the bar Yarol's storefront and its roof neon (unlit and bright, so the neon reads as light).
+    "yarol": MaterialSpec((1.0, 1.0, 1.0), image="yarol", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "yarol_neon": MaterialSpec((1.0, 1.0, 1.0), image="yarol-neon", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 9: Oka Dojo's gate plaque (gold brush letters on dark wood) and the cloth with the cherry-blossom
+    # crest (the banners on the image's left half, the noren on its right). Its trees are cards (``park_a``).
+    "dojo_plaque": MaterialSpec((1.0, 1.0, 1.0), image="dojo-plaque", tile=1.0, unlit="Opaque"),
+    "dojo_banner": MaterialSpec((1.0, 1.0, 1.0), image="dojo-banner", tile=1.0, unlit="Opaque"),
+    # r13 決めたこと 10: Hanayashiki's neon signs (``hanayashiki-signs``: glowing letters on transparent, unlit Cutout like
+    # ``yarol_neon``), a violet neon for its bands and rims, and the red paint of its rides.
+    "hana_signs": MaterialSpec((1.0, 1.0, 1.0), image="hanayashiki-signs", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "neon_violet": MaterialSpec((0.02, 0.0, 0.03), emission=(0.62, 0.18, 1.0), emission_strength=4.0),
+    "hana_red": MaterialSpec((0.55, 0.03, 0.04), metallic=0.3, roughness=0.45),
+    # r13 決めたこと 11, 12: the image cards of ``cards.ATLASES`` (``cards.material``): the park's trees and treeline and
+    # Oka Dojo's trees. Crossed cards are seen from every side, so both faces draw (Sidedness ``Double``).
+    "park_a": MaterialSpec((1.0, 1.0, 1.0), image="park-a", tile=1.0, unlit="Cutout", cutoff=0.5, sidedness="Double"),
+    # r13 決めたこと 13: the slum's cards (``slum-a``) stand facing the site, so only their front draws.
+    "slum_a": MaterialSpec((1.0, 1.0, 1.0), image="slum-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 14: the river's far ends, a picture of the river running on into haze (``river-a``) facing the site,
+    # and the mist over its foot (``haze``, ``signs.river_haze``), blended over the seam with the water (no depth write).
+    "river_vista": MaterialSpec((1.0, 1.0, 1.0), image="river-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 15: Hanayashiki's haunted-house storefront and neon panda (``hanayashiki-deco``), facing west.
+    "hana_deco": MaterialSpec((1.0, 1.0, 1.0), image="hanayashiki-deco", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 16: the arcologies far to the north-west (``arcology-a``, baked toward the sky's blue-grey), facing the site.
+    "arcology_a": MaterialSpec((1.0, 1.0, 1.0), image="arcology-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "river_haze": MaterialSpec((1.0, 1.0, 1.0), image="haze", tile=1.0, unlit="Alpha"),
 }
 
 

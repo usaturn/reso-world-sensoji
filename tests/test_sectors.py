@@ -21,16 +21,34 @@ def test_assemblies_use_known_materials_and_unique_names():
     assert len(names) == len(set(names))
 
 
+def _shifted(box: tuple[g.Vec3, g.Vec3], origin: g.Vec3) -> tuple[g.Vec3, g.Vec3]:
+    return tuple(tuple(c[i] + origin[i] for i in range(3)) for c in box)  # type: ignore[return-value]
+
+
 def test_every_occluder_is_backed_by_geometry():
+    # An occluder lies inside the geometry that backs it: the part named after it where its owner has one (a slum or
+    # forest card is the part ``cards.placed``/``forest.card_quad`` names by the card's id), else its owners' bounds.
+    # Bounds are taken once per assembly and part (a slum district holds thousands of cards and occluders).
     data = build_layout()
-    owners = {}
+    owners: dict[str, list[str]] = {}
+    whole: dict[str, tuple[g.Vec3, g.Vec3]] = {}
+    own_part: dict[str, list[tuple[g.Vec3, g.Vec3]]] = {}
     for s in SECTORS:
         for a in sector_assemblies(data, s):
-            for oid in a.meta.get("occludes", []):
-                owners.setdefault(oid, []).append(a)
+            occludes = set(a.meta.get("occludes", []))
+            if not occludes:
+                continue
+            whole[a.name] = _shifted(g.bounds(a.parts), a.origin)
+            for p in a.parts:
+                if p.name in occludes:
+                    own_part.setdefault(p.name, []).append(_shifted(g.bounds([p]), a.origin))
+            for oid in occludes:
+                owners.setdefault(oid, []).append(a.name)
     for o in data["occluders"]:
         assert o["id"] in owners, o["id"]
-        lo, hi = g.bounds([g.transformed(p, 0.0, a.origin) for a in owners[o["id"]] for p in a.parts])
+        boxes = own_part.get(o["id"]) or [whole[name] for name in owners[o["id"]]]
+        lo = [min(b[0][i] for b in boxes) for i in range(3)]
+        hi = [max(b[1][i] for b in boxes) for i in range(3)]
         assert all(lo[i] <= o["min"][i] + 0.05 for i in range(3)), o["id"]
         assert all(hi[i] >= o["max"][i] - 0.05 for i in range(3)), o["id"]
 
@@ -100,18 +118,20 @@ def _r11_backdrop_names(data):
 
 
 def test_backdrop_triangle_budget():
-    # Spec 12.5: the old backdrop (everything but the r11 groups) stays at 50k; r11 has its own frame below.
+    # Spec 12.5: the old backdrop (everything but the r11 groups) stays at 50k; r11 has its own frame below. r13a
+    # Ruling 15: the park's trees and treeline have their own line too (test_backdrop.test_park_cards_budget).
+    from tests.test_backdrop import PARK_CARDS
     data = build_layout()
     r11 = _r11_backdrop_names(data)
     report = resource_report(sector_assemblies(data, "backdrop"), "backdrop")
-    old = sum(n for name, n in report["triangles_per_object"].items() if name not in r11)
+    old = sum(n for name, n in report["triangles_per_object"].items() if name not in r11 and name not in PARK_CARDS)
     assert old <= 50_000
     assert report["triangles_per_object"]["backdrop-skytree"] <= 15_000
 
 
 def test_r11_backdrop_frame():
-    # Decision 17: roadway, bridge, forest, the four r11 backdrop groups and river-flotsam fit 45,616 triangles
-    # (the build report's count, before build.py refines wear materials).
+    # Decision 17: roadway, bridge, forest, the r11 backdrop groups and river-flotsam fit 45,616 triangles (the build
+    # report's count, before build.py refines wear materials). r13 決めたこと 14: the river ends' towers left the frame.
     data = build_layout()
     r11 = _r11_backdrop_names(data)
     assert r11
@@ -126,8 +146,6 @@ def test_r11_backdrop_frame():
     total = sum(parts.values())
     print(f"r11 frame: {total} / 45616 {parts}")
     assert total <= 45_616
-    ends = next(item for item in data["backdrop"] if item["id"] == "river-ends")
-    assert parts["backdrop-river-ends"] > 12 * len(ends["boxes"])         # towers (cap, roof fittings), not one slab each
 
 
 def _area(m, f):
@@ -144,7 +162,17 @@ def test_closed_shapes_are_outward():
     data = build_layout()
     for s in ("backdrop", *BUILDINGS, "nakamise", "overhead", "fair"):
         for a in sector_assemblies(data, s):
+            by_name = {p.name: p for p in a.parts}
             for p in a.parts:
+                if p.name in a.meta.get("sheets", ()):
+                    continue                                    # r13a: the park's lawn, paths and water (test_backdrop)
+                if p.name.endswith("-top") and p.name[:-4] in by_name:
+                    continue                                    # r13a: a box's roof quad, checked with its walls
+                if f"{p.name}-top" in by_name:                  # the walls and their roof quad close the box together
+                    roof = by_name[f"{p.name}-top"]
+                    at = {v: i for i, v in enumerate(p.vertices)}   # the roof's corners are the walls' own
+                    p = g.mesh(p.name, p.vertices,
+                               p.faces + tuple(tuple(at[roof.vertices[i]] for i in f) for f in roof.faces), p.material)
                 assert g.signed_volume(p) > 0, p.name
                 assert _paired_edges(p), p.name
                 assert min(_area(p, f) for f in p.faces) > 1e-9, p.name       # final review M-3

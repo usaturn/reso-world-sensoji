@@ -76,7 +76,9 @@ CENTRAL = {"distance": 1900.0, "assumed_distance": 8000.0,
 # r13 決めたこと 16 (Task 14): the corporate arcologies of the central district as image cards (``cards``, atlas
 # ``arcology-a``) far to the north-west behind Tokyo Tower, Iwayato Building in the middle; (card, bearing, distance).
 # Heights are the cards' catalogue sizes. None stands within ARCOLOGY_GAP_DEG of the tower's bearing; they overlap.
-ARCOLOGIES = (("terraware", 291.5, 2430.0), ("chihaya", 296.5, 2340.0), ("heiron", 300.0, 2400.0),
+# Final fix (Task 14 review): Heiron, the widest beside the tower, stands at 297.5 so its picture's edge keeps 1 degree
+# off the tower from every viewpoint of the site and the promenade (at 300 it reached the tower's bearing).
+ARCOLOGIES = (("terraware", 291.5, 2430.0), ("chihaya", 296.5, 2340.0), ("heiron", 297.5, 2400.0),
               ("iwayato", 310.0, 2350.0), ("iwasaki", 314.5, 2290.0), ("shin-tokyo-denryoku", 319.0, 2420.0),
               ("cfc", 324.0, 2330.0))
 ARCOLOGY_SINK = 5.0                # the foot stands this far under the ground ring

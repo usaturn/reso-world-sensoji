@@ -709,3 +709,20 @@ def test_arcologies_stand_behind_tokyo_tower_facing_the_site():
     assert set(bearings) == set(cards.ATLASES["arcology-a"])
     assert abs(bearings["iwayato"] - 310.0) <= 2.0
     assert max(cards.CARDS[n].size[1] for n in bearings) == cards.CARDS["iwayato"].size[1]
+
+
+def test_no_arcology_reaches_within_a_degree_of_tokyo_tower_from_the_walkable_site():
+    # Task 14 review (final fix): the tower stays readable in front of the arcologies: no arcology's picture reaches
+    # within 1 degree of the tower's bearing, seen from any viewpoint of the site or the promenade (Heiron's edge did).
+    data = build_layout()
+    tower = next(i for i in data["backdrop"] if i["id"] == "tokyo-tower")
+    arcs = next(i for i in data["backdrop"] if i["kind"] == "arcology")["cards"]
+    for v in data["viewpoints"] + promenade_viewpoints():
+        eye = (v[0], v[2])
+        towards = bearing_from(eye, tower["position"][0], tower["position"][2])
+        for c in arcs:
+            w = cards.extent(c["kind"], c["size"])[0]
+            a = math.radians(c["yaw"])
+            ends = [bearing_from(eye, c["x"] - s * math.cos(a) * w / 2, c["z"] + s * math.sin(a) * w / 2) for s in (-1, 1)]
+            off = [(b - towards + 180.0) % 360.0 - 180.0 for b in ends]
+            assert min(off) >= 1.0 or max(off) <= -1.0, (c["id"], v, off)

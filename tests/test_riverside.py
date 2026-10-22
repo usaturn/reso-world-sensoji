@@ -230,3 +230,156 @@ def _match(col, lo, hi):
     assert [low[0], low[2]] == pytest.approx([lo[0], lo[2]], abs=2e-3)
     assert [low[0] + size[0], low[2] + size[2]] == pytest.approx([hi[0], hi[2]], abs=2e-3)
     assert low[1] == pytest.approx(PROMENADE_TOP) and size[1] == pytest.approx(layout.BARRIER_COLLIDER_HEIGHT)
+
+
+# --------------------------------------------------------------------------- r13 決めたこと 14: the river's far ends
+
+
+def _vistas():
+    data = build_layout()
+    return data, {a.name: a for a in riverside.vista_assemblies(data)}
+
+
+def _part(assembly, name):
+    return next(p for p in assembly.parts if p.name == name)
+
+
+def _foot(v, card):
+    """The picture's foot in the world: its height and a function from a share of the picture's width (from its left
+    end as seen from the front) to the point (x, z) there; ``test_cards._content_of`` reads the quad."""
+    from tests.test_cards import _content_of
+    foot, top, left, right = _content_of(card.vertices, card.uv, v["kind"])
+    return foot, top, lambda f: (left[0] + (right[0] - left[0]) * f, left[1] + (right[1] - left[1]) * f)
+
+
+def test_river_vistas_stand_across_each_end_of_the_river_facing_the_site():
+    # One card at each end of the river, its picture's middle on X +-RIVER_VISTA_X, upright and facing SITE_CENTRE. It
+    # spans the river and reaches on north over the levee and the riverside road past its north pavement (where the
+    # riverfront blocks start), and south past the south bank, so the river, the promenade and the road end on it.
+    data, objs = _vistas()
+    assert set(objs) == {"river-vista-e", "river-vista-w"}
+    for v in data["river_vistas"]:
+        a = objs[v["id"]]
+        card = _part(a, "vista")
+        assert card.material == "river_vista" and len(card.faces) == 1
+        foot, top, at = _foot(v, card)
+        mx, mz = at(0.5)
+        assert abs(mx) == pytest.approx(layout.RIVER_VISTA_X, abs=1e-6) and (mx > 0) == (v["id"] == "river-vista-e")
+        n = g.face_normal([card.vertices[i] for i in card.faces[0]])
+        assert abs(n[1]) < 1e-9
+        facing = math.degrees(math.atan2(n[0], n[2])) % 360.0
+        site = layout.bearing_from((mx, mz), *layout.SITE_CENTRE)
+        assert abs((facing - site + 180.0) % 360.0 - 180.0) < 0.5, v["id"]
+        ends = sorted((at(0.0), at(1.0)), key=lambda p: p[1])
+        assert ends[1][1] >= layout.NORTH_WALK[1] + 2.0 and ends[0][1] <= RIVER_Z[0] - 10.0, v["id"]
+        assert all(abs(abs(x) - layout.RIVER_VISTA_X) < 8.0 for x, _ in ends), v["id"]     # it stands across the river
+
+
+def test_the_pictures_banks_meet_the_rivers_banks_with_its_foot_in_the_water():
+    # The picture's bank lines (where its water meets its banks on its foot row, RIVER_VISTA_BANKS) stand where the
+    # world's banks meet the card: the levee's river face (RIVER_Z[1]) and the south bank (RIVER_Z[0]). The foot is
+    # RIVER_VISTA_SINK under the water there, and under the ground ring at the picture's two ends.
+    data, objs = _vistas()
+    for v in data["river_vistas"]:
+        foot, top, at = _foot(v, _part(objs[v["id"]], "vista"))
+        banks = sorted((at(f) for f in layout.RIVER_VISTA_BANKS[v["kind"]]), key=lambda p: p[1])
+        assert [z for _, z in banks] == pytest.approx(list(RIVER_Z), abs=0.25), v["id"]
+        for x, z in banks:
+            assert foot == pytest.approx(riverside.water_level(x, z) - layout.RIVER_VISTA_SINK, abs=0.05), v["id"]
+        for x, z in (at(0.0), at(1.0)):
+            assert foot < layout.ring_height(math.hypot(x, z)) - 0.2, v["id"]
+
+
+def _haze_alpha():
+    img = signs.river_haze()
+    a = np.asarray(img.getchannel("A"), dtype=float) / 255.0
+    return lambda u, v: a[min(int((1.0 - v) * a.shape[0]), a.shape[0] - 1), min(int(u * a.shape[1]), a.shape[1] - 1)]
+
+
+def _surface(x, z):
+    """What meets the card's foot at (x, z): the water between the banks, the promenade on the levee, else the ground."""
+    if RIVER_Z[0] < z < RIVER_Z[1]:
+        return riverside.water_level(x, z)
+    if layout.PROMENADE_Z[0] <= z <= layout.PROMENADE_Z[1]:
+        return PROMENADE_TOP
+    return layout.ring_height(math.hypot(x, z)) + 0.15
+
+
+def test_the_haze_hides_where_the_water_and_the_banks_meet_each_vista():
+    # The haze (unlit Alpha, ``signs.river_haze``: dense at its foot, clear by its top) stands upright a little in front
+    # of the card, parallel to it. From every eye on the walkable site and the promenade, the line of sight to the
+    # card's foot where the water, the levee or the ground meets it, from one end of the picture to the other, passes
+    # through the haze where it is at least HAZE_SEAM dense.
+    HAZE_SEAM = 0.75
+    data, objs = _vistas()
+    alpha = _haze_alpha()
+    eyes = data["viewpoints"] + layout.promenade_viewpoints()
+    for v in data["river_vistas"]:
+        a = objs[v["id"]]
+        card, haze = _part(a, "vista"), _part(a, "haze")
+        assert haze.material == "river_haze" and len(haze.faces) == 1
+        n_card = g.face_normal([card.vertices[i] for i in card.faces[0]])
+        n_haze = g.face_normal([haze.vertices[i] for i in haze.faces[0]])
+        assert g.dot(n_card, n_haze) > 0.9999
+        gap = g.dot(g.sub(card.vertices[0], haze.vertices[0]), n_haze)
+        assert -6.0 < gap < -1.0, v["id"]                               # in front of the card (on its facing side)
+        by_uv = {uv: haze.vertices[i] for i, uv in zip(haze.faces[0], [haze.uv[i] for i in haze.faces[0]])}
+        o = min(by_uv.items(), key=lambda kv: (kv[0][1], kv[0][0]))       # the haze's bottom left (least V, then U)
+        (u0, v0), p0 = o
+        p_u = next(p for uv, p in by_uv.items() if uv[1] == v0 and uv != (u0, v0))
+        p_v = next(p for uv, p in by_uv.items() if uv[0] == u0 and uv != (u0, v0))
+        u1, v1 = next(uv for uv in by_uv if uv[1] != v0 and uv[0] != u0)
+        eu, ev = g.sub(p_u, p0), g.sub(p_v, p0)
+        foot, _, at = _foot(v, card)
+        for k in range(41):
+            x, z = at(k / 40)
+            seam = (x, _surface(x, z), z)
+            assert seam[1] > foot, (v["id"], k)
+            for eye in eyes:
+                d = g.sub(seam, eye)
+                t = g.dot(g.sub(p0, eye), n_haze) / g.dot(d, n_haze)
+                hit = g.sub(tuple(eye[i] + d[i] * t for i in range(3)), p0)
+                su, sv = g.dot(hit, eu) / g.dot(eu, eu), g.dot(hit, ev) / g.dot(ev, ev)
+                assert 0.0 < su < 1.0 and 0.0 < sv < 1.0, (v["id"], k, eye)
+                assert alpha(u0 + su * (u1 - u0), v0 + sv * (v1 - v0)) >= HAZE_SEAM, (v["id"], k, eye, sv)
+
+
+def test_each_vista_occludes_only_its_opaque_band():
+    # Each card backs its occluder (``open_sky``: the sky shows over the picture, Ruling 16): the box round the
+    # picture's foot from end to end in plan, RIVER_VISTA_SOLID of its height high. That band of the prepared picture
+    # is opaque in every column, so the occluder never claims a ray the picture lets through.
+    from PIL import Image
+    from modeling.asakusa01 import cards
+    data, objs = _vistas()
+    occluders = {o["id"]: o for o in data["occluders"]}
+    for v in data["river_vistas"]:
+        a = objs[v["id"]]
+        assert a.meta["occludes"] == [v["id"]]
+        o = occluders[v["id"]]
+        assert o.get("open_sky")
+        foot, top, at = _foot(v, _part(a, "vista"))
+        (x0, z0), (x1, z1) = at(0.0), at(1.0)
+        assert o["min"] == pytest.approx([min(x0, x1), foot, min(z0, z1)], abs=1e-3)
+        assert o["max"] == pytest.approx([max(x0, x1), foot + layout.RIVER_VISTA_SOLID * (top - foot), max(z0, z1)],
+                                         abs=1e-3)
+        img = Image.open(cards.ASSETS / "river" / "cards" / f"{v['kind']}.png").getchannel("A")
+        cx0, cy0, cx1, cy1 = cards.table("river")[v["kind"]]["content"]
+        band = img.crop((cx0, cy1 - math.ceil(layout.RIVER_VISTA_SOLID * (cy1 - cy0)), cx1, cy1))
+        assert band.getextrema()[0] >= 128, v["id"]
+
+
+def test_the_river_vistas_close_the_far_ends_of_the_river():
+    # With the towers at the river's ends gone, the horizon along the river is closed at every fifth of a degree from
+    # the walkable site and the promenade: by the vista cards (the river, the levee and the road's end), by the
+    # riverfront blocks north of them and the slum south of them. Straight along the promenade it is the vista.
+    data = build_layout()
+    bearings = [b / 5 for b in range(84 * 5, 100 * 5 + 1)] + [b / 5 for b in range(260 * 5, 276 * 5 + 1)]
+    occluders = data["occluders"]
+    for eye in data["viewpoints"] + layout.promenade_viewpoints():
+        for b, near in zip(bearings, layout._by_bearing(eye, occluders, bearings)):
+            d = (math.sin(math.radians(b)), 0.0, math.cos(math.radians(b)))
+            hits = [(t, o["id"]) for o in near if (t := layout.ray_hit_distance(eye, d, o["min"], o["max"])) is not None]
+            first = min(hits, default=(math.inf, None))
+            assert first[0] <= data["ground_radius"], (eye, b)
+            if eye in layout.promenade_viewpoints() and b in (90.0, 270.0):
+                assert first[1] == ("river-vista-e" if b == 90.0 else "river-vista-w"), (eye, b, first)

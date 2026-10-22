@@ -11,7 +11,7 @@ edge, centred, inside a 16 px transparent margin; ``content`` is its box.
 Slots come in two shapes (``SHAPES``): portrait, 1024 x 1536, and wide, 1536 x 1024. An atlas lists its cards in order;
 each takes the first free place on a GRID px grid, row by row from the top left (``pack``), so seven portraits and a
 wide strip, or seven wide strips and a portrait, share one atlas. The material of atlas ``park-a`` is ``park_a``
-(``material``; the sign bake writes ``artifacts/asakusa01/signs/park-a.png``).
+(``material``; the sign bake writes ``artifacts/asakusa01/signs/park-a.png``), but where MATERIAL_NAMES names another.
 
 Placing a card: ``size`` is its picture's (content box's) height or width in metres, as the catalogue's ``size`` says;
 ``bottom`` the picture's foot; (x, z) the picture's horizontal middle; ``yaw`` the bearing its front faces (degrees,
@@ -62,13 +62,21 @@ CARDS: dict[str, Card] = {
     "barracks": Card("slum", "wide", ("height", 6.0, 8.0)),               # バラック
     "container-homes": Card("slum", "wide", ("height", 8.0, 11.0)),       # コンテナの住まい
     "shack-tower": Card("slum", "portrait", ("height", 25.0, 35.0)),      # 小屋の塔
+    # r13 決めたこと 14: the river running on into haze between its banks, the user's images of 2026-10-22
+    # (docs_draft/river/), their wide near water cropped off (``assets/river/crop.json``). One stands across each end of
+    # the river (``layout._river_vistas``, sector ``riverside``); its width is fitted to the river's banks there, the
+    # range only bounds it.
+    "river-east": Card("river", "wide", ("width", 135.0, 300.0)),          # 東の川の先
+    "river-west": Card("river", "wide", ("width", 135.0, 300.0)),          # 西の川の先
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing order
     "park-a": ("zelkova", "ginkgo", "camphor", "black-pine", "sakura", "momiji", "willow", "park-treeline"),
     "slum-a": ("low-apartment", "low-shops", "ruin-frame", "ruin-collapsed", "shacks", "barracks", "container-homes",
                "shack-tower"),
+    "river-a": ("river-east", "river-west"),
 }
+MATERIAL_NAMES = {"river-a": "river_vista"}      # r13 決めたこと 14 names the vistas' material
 
 
 def pack(shapes: list[str]) -> list[tuple[int, int, int, int]]:
@@ -100,7 +108,7 @@ def atlas_of(name: str) -> str:
 
 def material(atlas: str) -> str:
     """The material that draws ``atlas`` (``materials.MATERIALS``)."""
-    return atlas.replace("-", "_")
+    return MATERIAL_NAMES.get(atlas, atlas.replace("-", "_"))
 
 
 @lru_cache(maxsize=None)

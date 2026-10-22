@@ -1,11 +1,12 @@
 """Sector ``riverside``: ground ring, river water, levee and the site ground slab (Spec 4.1, 4.3), the camera poles
-on the levee (stage 4a) and the advert ship and buoys on the river (Spec 5.2; stage 6, C3)."""
+on the levee (stage 4a), the advert ship and buoys on the river (Spec 5.2; stage 6, C3) and, r13 決めたこと 14, the
+pictures of the river running on into haze across its two far ends (``river-vista-e``, ``-w``)."""
 from __future__ import annotations
 
 import math
 from typing import Any
 
-from modeling.asakusa01 import fittings, layout, signage
+from modeling.asakusa01 import cards, fittings, layout, signage
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.layout import (GROUND_RADIUS, RIVER_HALF_X, RIVER_Z, WATER_LIFT, ring_height)
 from modeling.asakusa01.sectors import register
@@ -345,6 +346,36 @@ def river_flotsam(data: dict[str, Any]) -> list[g.Assembly]:
     return [_assembly("river-flotsam", flotsam_parts(data))]
 
 
+# --------------------------------------------------------------------------- r13 決めたこと 14: the river's far ends
+
+HAZE_INSET = 2 / 256               # the haze's UVs stay two texels inside ``signs.river_haze`` (no wrap at its edges)
+
+
+def vista_parts(v: dict[str, Any]) -> list[g.MeshData]:
+    """A river vista (``layout._river_vistas``): the card, one quad of ``river-a`` (``cards.card``), and the mist in
+    front of its foot, an upright quad facing the same way with the texture's dense foot at its foot and U running to
+    the viewer's right."""
+    card = cards.card("vista", v["kind"], v["x"], v["z"], v["bottom"], v["size"], v["yaw"], v["mirror"])
+    h, a = v["haze"], math.radians(v["yaw"])
+    (cx, cz), half = h["centre"], h["width"] / 2
+    rx, rz = -math.cos(a), math.sin(a)                                   # to the viewer's right (``cards.ends``)
+    (lx, lz), (qx, qz) = (cx - rx * half, cz - rz * half), (cx + rx * half, cz + rz * half)
+    verts = [(lx, h["bottom"], lz), (qx, h["bottom"], qz), (qx, h["top"], qz), (lx, h["top"], lz)]
+    i0, i1 = HAZE_INSET, 1.0 - HAZE_INSET
+    face = (0, 1, 2, 3)
+    n = g.face_normal(verts)
+    if n[0] * math.sin(a) + n[2] * math.cos(a) < 0.0:
+        face = (3, 2, 1, 0)
+    haze = g.MeshData("haze", tuple(verts), (face,), "river_haze", ((i0, i0), (i1, i0), (i1, i1), (i0, i1)))
+    return [card, haze]
+
+
+def vista_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
+    """One object per end of the river (card and haze, one mesh), backing the card's occluder."""
+    return [g.Assembly("river-vista", v["id"], "riverside", (0.0, 0.0, 0.0), vista_parts(v), {"occludes": [v["id"]]})
+            for v in data["river_vistas"]]
+
+
 @register("riverside")
 def riverside_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     return [*camera_poles(data),
@@ -355,4 +386,5 @@ def riverside_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
         _assembly("site-ground", [_solid({"id": "site-ground", **data["site_ground"]}, "wa_paving")]),
         *river_adverts(data),
         *river_flotsam(data),
+        *vista_assemblies(data),
     ]

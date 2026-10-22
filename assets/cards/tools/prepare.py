@@ -1,5 +1,5 @@
 """Fit a set of card images into atlas slots (r13 決めたこと 11): ``uv run python assets/cards/tools/prepare.py --src
-assets/park/source --out assets/park``.
+assets/park/source --out assets/park`` (r13 決めたこと 14: add ``--crop assets/river/crop.json`` for the river vistas).
 
 The generic form of ``assets/mayoiga/tools/prepare.py`` (which keeps the forest's own slots). Reads ``<src>/*.png``
 (pictures cut out on transparent) and writes ``<out>/cards/<name>.png``, each exactly one slot of
@@ -8,6 +8,10 @@ slot, 1536 x 1024), and ``<out>/cards.json`` (``{name: {"slot": [w, h], "content
 box in slot pixels with the origin at the top left). The picture is cropped to its opaque pixels, scaled to fit inside
 a MARGIN of transparent pixels keeping its aspect, stood on the slot's bottom edge and centred left to right; its
 outline is bled outwards so no dark fringe shows from afar (Spec 12.4). The sources are left as they are.
+
+``--crop`` names a JSON file ``{name: [left, top, right, bottom]}``: the box of that source (pixels, origin at the top
+left) kept before the picture is cut to its opaque pixels, so a part of an opaque picture can be left out (the river
+vistas drop their wide near water). Sources it does not name are fitted whole.
 """
 from __future__ import annotations
 
@@ -69,12 +73,16 @@ def bleed(img: Image.Image, steps: int = 8) -> Image.Image:
     return Image.fromarray(a, "RGBA")
 
 
-def prepare(src: Path, out: Path) -> dict[str, dict[str, list[int]]]:
-    """Fit every ``src/*.png`` into its slot under ``out/cards/`` and write ``out/cards.json``; returns the table."""
+def prepare(src: Path, out: Path, crop: Path | None = None) -> dict[str, dict[str, list[int]]]:
+    """Fit every ``src/*.png`` (each cut to its ``crop`` box first, if the file names it) into its slot under
+    ``out/cards/`` and write ``out/cards.json``; returns the table."""
     (out / "cards").mkdir(parents=True, exist_ok=True)
+    boxes = json.loads(Path(crop).read_text(encoding="utf-8")) if crop else {}
     table: dict[str, dict[str, list[int]]] = {}
     for path in sorted(Path(src).glob("*.png")):
         img = Image.open(path).convert("RGBA")
+        if path.stem in boxes:
+            img = img.crop(tuple(boxes[path.stem]))
         slot = SHAPES[shape_of(img)]
         fitted, box = fit_into_slot(img, slot)
         bleed(fitted).save(out / "cards" / f"{path.stem}.png", optimize=True)
@@ -88,8 +96,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--src", type=Path, required=True, help="folder of the source PNGs")
     parser.add_argument("--out", type=Path, required=True, help="folder for cards/ and cards.json")
+    parser.add_argument("--crop", type=Path, help="JSON {name: [left, top, right, bottom]}: the box of a source to keep")
     args = parser.parse_args()
-    prepare(args.src, args.out)
+    prepare(args.src, args.out, args.crop)
 
 
 if __name__ == "__main__":

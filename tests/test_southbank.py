@@ -109,11 +109,11 @@ def _along(c, steps=40):
     return [(ax + (bx - ax) * k / steps, az + (bz - az) * k / steps) for k in range(steps + 1)]
 
 
-def test_no_tower_stands_across_the_river_but_the_river_ends():
-    # 決めたこと 13: south of the river only the low slum (the river ends' columns stay until Task 12 replaces them).
+def test_no_tower_stands_across_the_river():
+    # 決めたこと 13, 14: south of the river only the low slum; the river's ends are image cards (sector ``riverside``).
     for item in _data()[0]["backdrop"]:
         for b in item.get("boxes", []):
-            assert b["max"][2] >= layout.RIVER_Z[0] or b["id"].startswith("river-end-"), b["id"]
+            assert b["max"][2] >= layout.RIVER_Z[0], b["id"]
 
 
 def test_slum_cards_stand_in_their_districts_clear_of_the_forest_yarol_and_the_road():

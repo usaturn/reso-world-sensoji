@@ -439,6 +439,7 @@ def textures() -> dict[str, Image.Image]:
     out["dojo-banner"] = dojo_banner()
     out["hanayashiki-signs"] = hanayashiki_signs()      # r13 決めたこと 10: Hanayashiki's neon signs
     out |= cards_bake.atlases()                          # r13 決めたこと 11, 12: the image cards (park-a)
+    out["haze"] = river_haze()                           # r13 決めたこと 14: the mist over the river vistas' feet
     return out
 
 
@@ -578,6 +579,35 @@ def hanayashiki_signs() -> Image.Image:
     alpha = lit.convert("L").point(lambda v: min(255, v * 3))
     out = lit.convert("RGBA")
     out.putalpha(alpha)
+    return out
+
+
+# --------------------------------------------------------------------------- r13: the river's far ends
+
+HAZE_SIZE = (256, 256)
+HAZE_RGB: RGB = (192, 195, 200)    # a pale mist, a little brighter than the pictures' own haze over the water (~160)
+HAZE_PEAK = 0.95                   # alpha over the lowest HAZE_DENSE of the height
+HAZE_DENSE = 0.25
+HAZE_ENDS = 0.05                   # each end's share of the width over which the mist fades out sideways
+
+
+def _smoothstep(e0: float, e1: float, x: float) -> float:
+    t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def river_haze() -> Image.Image:
+    """r13 決めたこと 14: the mist over the foot of each river vista (``river_haze``, unlit Alpha), hiding where the
+    water and the banks meet the picture. HAZE_PEAK dense over its lowest HAZE_DENSE, clearing smoothly to nothing at
+    its top, and fading out over HAZE_ENDS of its width at each end (``layout.HAZE_REACH`` keeps those ends beyond the
+    picture). Rows run from the top, as in every image."""
+    w, h = HAZE_SIZE
+    rows = [HAZE_PEAK * (1.0 - _smoothstep(HAZE_DENSE, 1.0, (h - 1 - y + 0.5) / h)) for y in range(h)]
+    cols = [_smoothstep(0.0, HAZE_ENDS, (x + 0.5) / w) * _smoothstep(0.0, HAZE_ENDS, 1.0 - (x + 0.5) / w)
+            for x in range(w)]
+    alpha = bytes(round(255 * r * c) for r in rows for c in cols)
+    out = Image.new("RGBA", (w, h), (*HAZE_RGB, 0))
+    out.putalpha(Image.frombytes("L", (w, h), alpha))
     return out
 
 

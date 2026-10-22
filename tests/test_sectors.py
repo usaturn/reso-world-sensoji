@@ -112,8 +112,8 @@ def test_backdrop_triangle_budget():
 
 
 def test_r11_backdrop_frame():
-    # Decision 17: roadway, bridge, forest, the four r11 backdrop groups and river-flotsam fit 45,616 triangles
-    # (the build report's count, before build.py refines wear materials).
+    # Decision 17: roadway, bridge, forest, the r11 backdrop groups and river-flotsam fit 45,616 triangles (the build
+    # report's count, before build.py refines wear materials). r13 決めたこと 14: the river ends' towers left the frame.
     data = build_layout()
     r11 = _r11_backdrop_names(data)
     assert r11
@@ -128,8 +128,6 @@ def test_r11_backdrop_frame():
     total = sum(parts.values())
     print(f"r11 frame: {total} / 45616 {parts}")
     assert total <= 45_616
-    ends = next(item for item in data["backdrop"] if item["id"] == "river-ends")
-    assert parts["backdrop-river-ends"] > 12 * len(ends["boxes"])         # towers (cap, roof fittings), not one slab each
 
 
 def _area(m, f):

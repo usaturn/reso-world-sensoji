@@ -27,7 +27,7 @@ GROUND_TOP = 0.10
 
 # Levee (Spec 4.1, -15 <= Z <= -8): promenade, five treads up from the street, parapet on the river side.
 PROMENADE_TOP = 1.30
-LEVEE_X = (-1480.0, 1480.0)        # r11: the levee runs with the riverside road to the river-end towers
+LEVEE_X = (-1480.0, 1480.0)        # r11: the levee runs with the riverside road to the river's ends (r13: the vistas)
 PROMENADE_Z = (-15.0, -9.5)
 STEPS_X = (-12.0, 12.0)
 STEP_RISE, STEP_RUN, STEP_TREADS = 0.20, 0.30, 5
@@ -153,7 +153,7 @@ BOLLARD_X = (CROSSWALK_X[1] + 0.5, OUTER_X[0] - 1.0)   # |X|: clear of the cross
 STUD_X = (7.0, 37.0, 6.0)          # |X| of the studs on the centre line (from, to, step); the crosswalk's side
 STUD_CROSSWALK_OUT = 0.3           # edges get one a metre, this far outside them
 TUNNEL_PASSAGE = {"z": list(ROAD_Z), "height": 4.5}    # the road passes under outer-w01 and outer-e01 (R-2: no way in)
-FAR_ROAD_X = 1480.0                # the riverside road runs on to |X| 1,480, in front of the river-end towers
+FAR_ROAD_X = 1480.0                # the riverside road runs on to |X| 1,480, to the river's ends (r13: the vistas)
 NORTH_WALK, SOUTH_WALK = (-2.0, 1.0), (-9.5, -8.0)
 ROAD_VERGE = 2.0                   # far boxes keep this far off the sides of the far roads (their pavements)
 BRIDGE_X = (-460.0, -440.0)        # the north and the south road and the bridge between them (centre line X -450)
@@ -177,10 +177,26 @@ BRIDGE_QUEUE = (-453.5, -95.5, 7.0, 5)          # northbound cars waiting south 
 BRIDGE_ARMOUR = ((-446.5, -64.0, 180.0), (-446.5, -52.0, 180.0), (-446.5, -98.0, 0.0))   # 2 north of the gate, 1 south
 
 # The towers across the river band at each end of the riverside road (Spec 12.3 東西の見通し; 決めたこと 7): the river
-# turns out of sight there. They start 2 m past the road's end so the road keeps its verge.
+# turns out of sight there. They start 2 m past the road's end so the road keeps its verge. r13 決めたこと 14: they are
+# still generated and settled first, so every other far box stays where it was cut back and every stream keeps its
+# draws, and then left out (``_backdrop``); the river vistas below close the river's ends instead.
 RIVER_ENDS_X = (FAR_ROAD_X + ROAD_VERGE, 1640.0)
 RIVER_ENDS_Z = (-175.0, 30.0)
 RIVER_ENDS_SOUTH_Z = -330.0        # r13a: rays from the promenade's far points slant south over the bank: columns reach here
+# r13 決めたこと 14 (Task 12): across each end of the river stands a card of the user's picture of the river running on
+# into haze between its banks (``cards.CARDS``, atlas ``river-a``; ``_river_vistas``, sector ``riverside``).
+RIVER_VISTA_X = 1478.0             # |X| of each picture's middle, just inside the levee's and the riverside road's ends
+RIVER_VISTAS = (("e", "river-east", 1.0), ("w", "river-west", -1.0))      # (side, card, sign of X)
+# Where each picture's bank lines (its water's edge) cross its foot, as shares of its width from its left end as seen
+# from the front, measured on the user's images at the crop's foot (row 568 of 1024, ``assets/river/crop.json``): east,
+# the north quay (left) and the south bank (right); west, the south bank (left) and the north quay (right). The crop is
+# set so the picture's north bank reaches past the riverside road's north pavement: the levee and the road end on it.
+RIVER_VISTA_BANKS = {"river-east": (180 / 1536, 1280 / 1536), "river-west": (250 / 1536, 1345 / 1536)}
+RIVER_VISTA_SINK = 0.5             # the picture's foot this far under the water
+RIVER_VISTA_SOLID = 0.2            # share of the picture's height opaque from end to end (0.218 measured): its occluder
+# The mist over each picture's foot (``signs.river_haze``): HAZE_OFF in front of the card and parallel to it, from the
+# picture's foot to HAZE_TOP over the water, HAZE_REACH past each end of the picture (past the texture's faded ends).
+HAZE_OFF, HAZE_TOP, HAZE_REACH = 3.0, 8.0, 12.0
 RIVERFRONT_X = (330.0, FAR_ROAD_X)              # |X| of the riverside blocks east and west of the north bank (決めたこと 6)
 
 # Mayoigamori (Spec 12.3, 12.6; 決めたこと 10). Every card stands upright facing SITE_CENTRE.
@@ -1980,6 +1996,9 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
     # so every other box stays as it was settled and every stream keeps its draws.
     for name in ("slum", "ring-a", "ring-b"):
         groups[name][:] = [b for b in groups[name] if b["max"][2] >= RIVER_Z[0]]
+    # r13 決めたこと 14: the towers at the river's ends leave last too, for the same reason; the river vistas
+    # (``_river_vistas``) close the river's ends instead.
+    del r11["river-ends"]
     return [
         {"id": "skytree", "kind": "skytree", **sky},
         {"id": "tokyo-tower", "kind": "tokyo-tower", **tower, "occluder_box": tower_legs},
@@ -2257,6 +2276,45 @@ def _slum() -> dict[str, Any]:
             "strip": [list(SLUM_STRIP[0]), list(SLUM_STRIP[1])], "cards": out, "occluders": occluders}
 
 
+def _river_vistas() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """決めたこと 14 (Task 12): the card across each end of the river and its occluder.
+
+    The picture's middle stands on X +-RIVER_VISTA_X facing SITE_CENTRE (``cards.ends``: ``yaw`` is the bearing its
+    front faces). Its width (``size``) makes the picture's bank lines (RIVER_VISTA_BANKS) as far apart along the river's
+    width as the river's banks (RIVER_Z), and its middle's Z puts them on those banks; the facing turns with that Z, so
+    the two are solved together. The foot is RIVER_VISTA_SINK under the water at the banks (``banks``: where they cross
+    it, left then right as seen from the front). ``haze`` is the mist over the foot, HAZE_OFF in front of the card: its
+    middle in plan, width, foot and top. The occluder (``open_sky``, Ruling 16: the sky shows over the picture) is the
+    box round the picture's foot from end to end in plan, RIVER_VISTA_SOLID of its height high."""
+    out, occluders = [], []
+    for side, kind, sign in RIVER_VISTAS:
+        left, right = RIVER_VISTA_BANKS[kind]
+        x, z = sign * RIVER_VISTA_X, (RIVER_Z[0] + RIVER_Z[1]) / 2
+        for _ in range(8):
+            yaw = bearing_from((x, z), *SITE_CENTRE)
+            rx, rz = -math.cos(math.radians(yaw)), math.sin(math.radians(yaw))      # to the viewer's right
+            width = (RIVER_Z[1] - RIVER_Z[0]) / ((right - left) * abs(rz))
+            north = left if rz < 0.0 else right                                      # the bank further north
+            z = RIVER_Z[1] - rz * (north - 0.5) * width
+        banks = [(x + rx * (f - 0.5) * width, z + rz * (f - 0.5) * width) for f in (left, right)]
+        water = min(ring_height(math.hypot(bx, bz)) + WATER_LIFT for bx, bz in banks)
+        bottom = water - RIVER_VISTA_SINK
+        vid = f"river-vista-{side}"
+        fx, fz = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+        out.append({"id": vid, "kind": kind, "x": round(x, 3), "z": round(z, 3), "bottom": round(bottom, 3),
+                    "size": round(width, 3), "yaw": round(yaw, 5), "mirror": False, "water": round(water, 3),
+                    "banks": [[round(bx, 3), round(bz, 3)] for bx, bz in banks],
+                    "haze": {"centre": [round(x + fx * HAZE_OFF, 3), round(z + fz * HAZE_OFF, 3)],
+                             "width": round(width + 2 * HAZE_REACH, 3), "bottom": round(bottom, 3),
+                             "top": round(water + HAZE_TOP, 3)}})
+        c = out[-1]
+        (x0, z0), (x1, z1) = ((c["x"] + k * rx * c["size"] / 2, c["z"] + k * rz * c["size"] / 2) for k in (-1.0, 1.0))
+        top = c["bottom"] + RIVER_VISTA_SOLID * cards.extent(kind, c["size"])[1]
+        occluders.append({"id": vid, "open_sky": True, "min": [round(min(x0, x1), 3), c["bottom"], round(min(z0, z1), 3)],
+                          "max": [round(max(x0, x1), 3), round(top, 3), round(max(z0, z1), 3)]})
+    return out, occluders
+
+
 def _dojo() -> dict[str, Any]:
     """Task 7 (決めたこと 9): the plan of Oka Dojo for the sector ``dojo``. ``ground`` is the ground ring's height at the
     lot's highest corner (it rises 4 cm across the lot); the walls' footings and the courtyard reach below the ring. The
@@ -2385,6 +2443,8 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
     occluders += dojo["occluders"]                    # Ruling 8: Oka Dojo's wall and main hall
     slum = _slum()
     occluders += slum["occluders"]                    # 決めたこと 13, Ruling 16: the slum's cards (open sky over them)
+    vistas, vista_occluders = _river_vistas()
+    occluders += vista_occluders                      # 決めたこと 14: the river's ends (open sky over them)
     return {
         "seed": SEED, "far_clip": far_clip, "ground_radius": GROUND_RADIUS, "site_ground": SITE_GROUND,
         "masses": masses, "levee": levee, "backdrop": backdrop,
@@ -2393,7 +2453,7 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
         "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
-        "yarol": _yarol(), "slum": slum, "dojo": dojo, "hanayashiki": _hanayashiki(),
+        "yarol": _yarol(), "slum": slum, "dojo": dojo, "hanayashiki": _hanayashiki(), "river_vistas": vistas,
     }
 
 
@@ -2446,7 +2506,7 @@ def validate_layout(data: dict[str, Any]) -> list[str]:
         for b in item.get("boxes", []):
             if _overlap(b, site):
                 issues.append(f"{b['id']} inside the site")
-            if _overlap(b, river) and not b["id"].startswith("river-end-"):     # r11: where the river turns away
+            if _overlap(b, river):
                 issues.append(f"{b['id']} stands in the river")
             if max(math.hypot(x, z) for x in (b["min"][0], b["max"][0]) for z in (b["min"][2], b["max"][2])) > GROUND_RADIUS:
                 issues.append(f"{b['id']} beyond the ground ring")

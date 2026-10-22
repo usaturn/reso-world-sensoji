@@ -173,7 +173,7 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
         return midrise_parts(b, cap=True)
     if group in ("northbank", "corridor-far"):
         return midrise_parts(b)
-    if group in ("river-ends", "park-rim"):             # r11: the rows closing the river's ends; r13a: the park's rim
+    if group == "park-rim":                             # r13a: the park's rim (r13 決めたこと 14: the river ends left)
         return tower_parts(b)
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
     if group in ("riverfront-w", "riverfront-e") and abs(x0 + x1) < 2 * RIVERFRONT_FINE_X:

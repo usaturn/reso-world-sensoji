@@ -204,6 +204,10 @@ MATERIALS: dict[str, MaterialSpec] = {
     "park_a": MaterialSpec((1.0, 1.0, 1.0), image="park-a", tile=1.0, unlit="Cutout", cutoff=0.5, sidedness="Double"),
     # r13 決めたこと 13: the slum's cards (``slum-a``) stand facing the site, so only their front draws.
     "slum_a": MaterialSpec((1.0, 1.0, 1.0), image="slum-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 14: the river's far ends, a picture of the river running on into haze (``river-a``) facing the site,
+    # and the mist over its foot (``haze``, ``signs.river_haze``), blended over the seam with the water (no depth write).
+    "river_vista": MaterialSpec((1.0, 1.0, 1.0), image="river-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "river_haze": MaterialSpec((1.0, 1.0, 1.0), image="haze", tile=1.0, unlit="Alpha"),
 }
 
 

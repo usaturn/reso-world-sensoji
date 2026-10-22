@@ -56,7 +56,7 @@ def test_every_sightline_is_closed():
 
 def test_sightline_check_detects_an_open_side():
     data = build_layout()
-    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-end-", "outer-e"))]
+    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-vista-", "outer-e"))]
     assert sightline_failures(data)
 
 

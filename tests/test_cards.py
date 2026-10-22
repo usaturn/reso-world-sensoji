@@ -43,6 +43,29 @@ def test_prepare_fits_each_source_into_the_slot_of_its_shape(tmp_path):
             assert alpha.crop(box).getextrema() == (0, 0), (name, box)
 
 
+def test_prepare_keeps_only_the_crop_box_of_a_source(tmp_path):
+    # r13 決めたこと 14: a crop file cuts a source to a box (the river vistas drop their wide near water) before the
+    # picture is cut to its opaque pixels; sources it does not name are fitted whole.
+    src, out = tmp_path / "source", tmp_path / "set"
+    src.mkdir()
+    img = Image.new("RGBA", (300, 200), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 40, 299, 119), fill=(200, 200, 200, 255))           # banks and haze: 300 x 80
+    d.rectangle((0, 120, 299, 199), fill=(10, 10, 10, 255))             # the near water: 300 x 80
+    img.save(src / "vista.png")
+    img.save(src / "whole.png")
+    crop = tmp_path / "crop.json"
+    crop.write_text(json.dumps({"vista": [0, 0, 300, 120]}), encoding="utf-8")
+    table = prepare.prepare(src, out, crop)
+    x0, y0, x1, y1 = table["vista"]["content"]
+    assert (x0, x1) == (prepare.MARGIN, 1536 - prepare.MARGIN)
+    assert (x1 - x0) / (y1 - y0) == pytest.approx(300 / 80, rel=0.01)               # the near water is gone
+    x0, y0, x1, y1 = table["whole"]["content"]
+    assert (x1 - x0) / (y1 - y0) == pytest.approx(300 / 160, rel=0.01)
+    fitted = Image.open(out / "cards" / "vista.png").convert("RGB")
+    assert max(fitted.getpixel((768, 1024 - prepare.MARGIN - 2))) > 150              # its foot is the haze's row
+
+
 def test_packing_fills_the_grid_row_by_row_and_refuses_an_overflow():
     # Seven portraits and a wide strip (the park), or seven wide strips and a portrait (the slum), share one atlas
     # without overlapping; a ninth portrait does not fit beside eight.
@@ -85,7 +108,9 @@ def test_the_baked_atlas_holds_each_card_in_its_slot():
             left, top, right, bottom = cards.slot_px(name)
             x0, y0, x1, y1 = cards.content(name)                     # fractions from the slot's left and bottom
             px = round(left + (x0 + x1) / 2 * (right - left))
-            py = round(bottom - (y0 + y1) / 2 * (bottom - top))      # the middle of the content box, rows down
+            # the content box's middle across, a fifth of the way up (rows down): a tree's trunk, a building's front,
+            # a river vista's water (the vistas' middle is sky)
+            py = round(bottom - (y0 + 0.2 * (y1 - y0)) * (bottom - top))
             assert img.crop((px - 40, py - 40, px + 40, py + 40)).getchannel("A").getextrema()[1] > 200, name
             m = 8                                                    # the slot's outer rows stay transparent
             assert img.crop((left, top, right, top + m)).getchannel("A").getextrema() == (0, 0), name

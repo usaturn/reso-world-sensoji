@@ -59,3 +59,17 @@ def test_far_cars_lie_along_the_road_inside_the_carriageway():
         assert -8.0 <= lo[2] and hi[2] <= -2.0, n
         assert hi[0] - lo[0] > hi[2] - lo[2], n
         assert hi[0] < -460.0 or lo[0] > -440.0, n
+
+
+def test_far_cars_keep_to_the_left():
+    # The cabin sits behind the middle of the body, so body centre minus cabin centre points to the car's front.
+    # Left-hand traffic: east-bound cars use the north lane (Z -3.5), west-bound cars the south lane (Z -6.5).
+    data = layout.build_layout()
+    cars = next(a for a in roadway.roadway_assemblies(data) if a.name == "roadway-cars")
+    for n in {p.name.rsplit("-", 1)[0] for p in cars.parts}:
+        centre = {}
+        for part in ("body", "cabin"):
+            lo, hi = g.bounds([p for p in cars.parts if p.name == f"{n}-{part}"])
+            centre[part] = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
+        east_bound = centre["body"][0] > centre["cabin"][0]
+        assert (centre["body"][1] > -5.0) == east_bound, n

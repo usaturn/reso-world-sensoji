@@ -103,7 +103,6 @@ FAR_KEEP = 0.5
 FAR_MIN_SIDE = 8.0
 FAR_PRIORITY = ("named", "river-ends", "corridor-far", "ring-a", "ring-b", "northbank", "riverfront-w", "riverfront-e",
                 "north-road", "slum", "park-rim")
-PARK_CLEAR = 6.0                   # far boxes kept this far off the r12 interim park's trees (R12_PARK)
 
 RANGE_MARKERS = ((500.0, 40.0), (1000.0, 50.0), (1400.0, 60.0), (2000.0, 70.0))   # (distance, bearing)
 
@@ -192,7 +191,6 @@ BRIDGE_ARMOUR = ((-446.5, -64.0, 180.0), (-446.5, -52.0, 180.0), (-446.5, -98.0,
 # draws, and then left out (``_backdrop``); the river vistas below close the river's ends instead.
 RIVER_ENDS_X = (FAR_ROAD_X + ROAD_VERGE, 1640.0)
 RIVER_ENDS_Z = (-175.0, 30.0)
-RIVER_ENDS_SOUTH_Z = -330.0        # r13a: rays from the promenade's far points slant south over the bank: columns reach here
 # r13 決めたこと 14 (Task 12): across each end of the river stands a card of the user's picture of the river running on
 # into haze between its banks (``cards.CARDS``, atlas ``river-a``; ``_river_vistas``, sector ``riverside``).
 RIVER_VISTA_X = 1478.0             # |X| of each picture's middle, just inside the levee's and the riverside road's ends
@@ -462,9 +460,6 @@ PARK_TRUNK_CLEAR, PARK_CARD_EDGE, PARK_CARD_SINK = 3.0, 2.0, 0.3
 # along the edge. A strip that would come within PARK_TRUNK_CLEAR of a path's gravel moves on PARK_LINE_RETRY at a time
 # until it is past the path (the path runs through the gap).
 PARK_LINE_STEP, PARK_LINE_IN, PARK_LINE_RETRY, PARK_LINE_TURN = (0.55, 0.8), 3.0, 4.0, 30.0
-# The r12 interim park's disc (centre, radius + PARK_CLEAR): _settle still leaves out the boxes on it, so every far box
-# outside the new park's bounds stays as it was (決めたこと 9).
-R12_PARK = (-320.0, 420.0, 180.0 + PARK_CLEAR)
 # The park's rim (決めたこと 6): high-rises in PARK_RIM_COUNT slots across PARK_RIM_X close the view north over the park.
 # Ruling 2: a slot whose tower would come within SKYTREE_KEEP of the Sky Tree's axis stands behind the tree instead,
 # in PARK_RIM_BEHIND_Z, tall enough to top PARK_RIM_CLOSE_DEG seen from the promenade.
@@ -1213,17 +1208,18 @@ def _on_disc(b: dict[str, Any], disc: tuple[float, float, float]) -> bool:
     return math.hypot(nx - cx, nz - cz) < r
 
 
-def _settle(groups: dict[str, list[dict[str, Any]]], park: tuple[float, float, float]) -> None:
+def _settle(groups: dict[str, list[dict[str, Any]]]) -> None:
     """Resolve plan overlaps between far boxes group by group in ``FAR_PRIORITY`` (in place): a box is cut back
-    to the face of each box placed before it, along the axis of the smaller overlap, or left out (also on the
-    park). No random number is drawn, so every group keeps its stream."""
+    to the face of each box placed before it, along the axis of the smaller overlap, or left out. No random number is
+    drawn, so every group keeps its stream. (r13a final review M-6: the r12 interim park's disc no longer clears boxes;
+    the new park clears its own ground after settling, ``_clear_avenue_and_park``.)"""
     placed: list[dict[str, Any]] = []
     for name in FAR_PRIORITY:
         kept = []
         for b in groups[name]:
             size = [b["max"][k] - b["min"][k] for k in range(3)]
-            keep = not _on_disc(b, park)
-            for a in placed if keep else ():
+            keep = True
+            for a in placed:
                 hit = _plan_overlap(a, b)
                 if hit is None:
                     continue
@@ -1326,23 +1322,6 @@ def _river_ends() -> list[dict[str, Any]]:
             for a, b, heights in ((x0, split, (100.0, 220.0)), (back, x1, (120.0, 260.0))):
                 lo, hi = sorted((sign * a, sign * b))
                 boxes.append(_far_box(f"river-end-{side}{k:02d}", lo, hi, z, end, rng.uniform(*heights)))
-                k += 1
-            z = end
-    # r13a (決めたこと 3): seen from the promenade's far points (X +-250..436), rays along the river slant 5-10 degrees
-    # south and slip past the columns' south end (Z -175); the same columns continue south on a stream of their own, so
-    # the draws above do not move.
-    rng = stream("river-ends-south")
-    for side, sign in (("w", -1.0), ("e", 1.0)):
-        z, k = z0, 0
-        while z > RIVER_ENDS_SOUTH_Z + 1e-6:
-            end = max(RIVER_ENDS_SOUTH_Z, z - rng.uniform(28.0, 48.0))
-            if end - RIVER_ENDS_SOUTH_Z < 15.0:
-                end = RIVER_ENDS_SOUTH_Z
-            split = x0 + rng.uniform(50.0, 75.0)
-            back = split + rng.uniform(4.0, 10.0)
-            for a, b, heights in ((x0, split, (100.0, 220.0)), (back, x1, (120.0, 260.0))):
-                lo, hi = sorted((sign * a, sign * b))
-                boxes.append(_far_box(f"river-end-{side}s{k:02d}", lo, hi, end, z, rng.uniform(*heights)))
                 k += 1
             z = end
     return boxes
@@ -2020,7 +1999,7 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
                          for b in _frontage("north-road", rng, 2, NORTH_ROAD_Z, front, out)]
     groups = {"named": named, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b, "northbank": northbank,
               "slum": slum, **r11, "park-rim": _park_rim(sky, keepouts)}
-    _settle(groups, R12_PARK)
+    _settle(groups)
     for boxes in groups.values():           # r13a (決めたこと 5, 6, 9): cleared after they are generated and settled
         boxes[:] = _clear_dojo_lot(_clear_avenue_and_park(boxes))
     _cap(groups, (limit, skytree_limit(sky, masses)))

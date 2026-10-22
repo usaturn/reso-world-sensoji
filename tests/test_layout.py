@@ -245,18 +245,16 @@ def test_validate_catches_overlapping_far_boxes_and_boxes_on_the_park():
 
 def test_settle_cuts_a_later_far_box_back_or_leaves_it_out():
     # Stage 6: a later box is cut back to the face of an earlier one along the smaller overlap; one that would
-    # keep less than half of itself, or stands on the park, is left out. Earlier groups are never touched.
+    # keep less than half of itself is left out. Earlier groups are never touched.
     from modeling.asakusa01.layout import FAR_PRIORITY, _box, _settle
     groups = {name: [] for name in FAR_PRIORITY}
     first = _box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)
     groups["ring-a"] = [first]
     groups["ring-b"] = [_box("cut", "building", 30.0, 70.0, 5.0, 35.0, 0.0, 50.0),
                         _box("inside", "building", 5.0, 35.0, 5.0, 35.0, 0.0, 50.0)]
-    groups["slum"] = [_box("park", "building", 500.0, 520.0, 500.0, 520.0, 0.0, 20.0)]
-    _settle(groups, (510.0, 510.0, 20.0))
+    _settle(groups)
     assert groups["ring-a"] == [_box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)]
     assert groups["ring-b"] == [_box("cut", "building", 40.0, 70.0, 5.0, 35.0, 0.0, 50.0)]
-    assert groups["slum"] == []
 
 
 # --------------------------------------------------------------------------- r11 (Spec 12.3, 12.7)

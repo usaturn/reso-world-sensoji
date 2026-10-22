@@ -125,20 +125,6 @@ def _lamp(name: str, x: float, y: float, z: float) -> list[g.MeshData]:
             g.box(f"{name}-cap", (x, y + 0.27, z), (0.42, 0.08, 0.42), "wa_black")]
 
 
-def stone(name: str, centre: tuple[float, float, float], radius: float, half: float) -> g.MeshData:
-    """A squashed stone: a six-sided sphere with two rings at +-30 degrees (like the park's shore stones)."""
-    cx, cy, cz = centre
-    verts = [(cx, cy - half, cz)]
-    for lat in (-30.0, 30.0):
-        r, y = radius * math.cos(math.radians(lat)), cy + half * math.sin(math.radians(lat))
-        verts += [(cx + r * math.sin(k * math.tau / 6), y, cz + r * math.cos(k * math.tau / 6)) for k in range(6)]
-    verts.append((cx, cy + half, cz))
-    faces = [(0, 1 + (k + 1) % 6, 1 + k) for k in range(6)]
-    faces += [(1 + k, 1 + (k + 1) % 6, 7 + (k + 1) % 6, 7 + k) for k in range(6)]
-    faces += [(13, 7 + k, 7 + (k + 1) % 6) for k in range(6)]
-    return g.outward(g.mesh(name, verts, faces, STONE))
-
-
 def stone_lantern(name: str, x: float, y0: float, z: float) -> list[g.MeshData]:
     """A stone lantern (石灯籠) 2.3 m high: base, post and platform, a fire box with paper windows on its four sides,
     a wide hexagonal cap and a jewel on top."""
@@ -405,7 +391,8 @@ def pond_parts(d: dict[str, Any]) -> list[g.MeshData]:
     parts.append(g.outward(b.build("pond-rim", STONE)))
     for i, k in enumerate(range(1, n, 3)):             # stones along the rim
         (sx, sz), (rx, rz) = shore[k], rim[k]
-        parts.append(stone(f"pond-stone{i}", ((sx + rx) / 2, hi + 0.05, (sz + rz) / 2), 0.38 + 0.08 * (i % 3), 0.28))
+        parts.append(shapes.stone(f"pond-stone{i}", ((sx + rx) / 2, hi + 0.05, (sz + rz) / 2), 0.38 + 0.08 * (i % 3),
+                                  0.28, STONE))
     return parts
 
 
@@ -465,7 +452,7 @@ def garden_parts(d: dict[str, Any]) -> list[g.MeshData]:
     for i, (x, z) in enumerate(d["lanterns"]):
         parts += stone_lantern(f"lantern-{i}", x, court - 0.05, z)
     for i, (x, z, r) in enumerate(d["rocks"]):         # upright garden rocks east of the path
-        parts.append(stone(f"rock-{i}", (x, court + 0.45 * r, z), r, 0.75 * r))
+        parts.append(shapes.stone(f"rock-{i}", (x, court + 0.45 * r, z), r, 0.75 * r, STONE))
     return parts
 
 

@@ -371,20 +371,6 @@ def park_ground_parts(park: dict[str, Any]) -> list[g.MeshData]:
     return [lawn.build("park-lawn", "lawn"), gravel.build("park-gravel", "gravel")]
 
 
-def _stone(name: str, centre: g.Vec3, radius: float, half: float) -> g.MeshData:
-    """A squashed sphere (six sides, two rings at +-30 degrees): a stone on the pond's shore."""
-    cx, cy, cz = centre
-    verts = [(cx, cy - half, cz)]
-    for lat in (-30.0, 30.0):
-        r, y = radius * math.cos(math.radians(lat)), cy + half * math.sin(math.radians(lat))
-        verts += [(cx + r * math.sin(k * math.tau / 6), y, cz + r * math.cos(k * math.tau / 6)) for k in range(6)]
-    verts.append((cx, cy + half, cz))
-    faces = [(0, 1 + (k + 1) % 6, 1 + k) for k in range(6)]
-    faces += [(1 + k, 1 + (k + 1) % 6, 7 + (k + 1) % 6, 7 + k) for k in range(6)]
-    faces += [(13, 7 + k, 7 + (k + 1) % 6) for k in range(6)]
-    return g.outward(g.mesh(name, verts, faces, "kerb"))
-
-
 def park_pond_parts(park: dict[str, Any]) -> list[g.MeshData]:
     """The pond (決めたこと 6): its water a flat fan round the pond's middle out to the shore (``pond``, which drifts),
     a stone bank sloping from the terrace at the shore to under the water, and the stones along the shore."""
@@ -403,7 +389,8 @@ def park_pond_parts(park: dict[str, Any]) -> list[g.MeshData]:
                (bank[k][0], foot, bank[k][1])]
         sheet.faces.append(tuple(sheet.v(p) for p in _up(pts)))
     parts = [g.mesh("pond-water", verts, faces, "pond"), sheet.build("pond-bank", "kerb")]
-    return parts + [_stone(f"pond-stone-{i:02d}", (x, y, z), r, h) for i, (x, y, z, r, h) in enumerate(park["stones"])]
+    return parts + [shapes.stone(f"pond-stone-{i:02d}", (x, y, z), r, h, "kerb")
+                    for i, (x, y, z, r, h) in enumerate(park["stones"])]
 
 
 def park_assemblies(item: dict[str, Any]) -> list[g.Assembly]:

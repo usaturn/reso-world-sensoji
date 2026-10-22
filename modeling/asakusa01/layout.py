@@ -331,6 +331,15 @@ HANA_STEP = 2.0
 HANA_RIDES = {"carousel": ((162.0, 126.0), 7.5), "cups": ((186.0, 118.0), 7.5), "disko": ((142.0, 110.0), 5.5)}
 HANA_HAUNTED = ((139.0, 152.0), (132.0, 144.0), 7.0)      # plan and wall height; its front faces west
 HANA_PANDAS = ((166.0, 186.0), (140.0, 150.0))
+# r13 決めたこと 15 (Task 13): the decorations from the user's images (``cards``, atlas ``hanayashiki-deco``), all facing
+# the site: the haunted house's storefront on its west wall (its picture 12 m wide, HANA_HAUNTED_OUT in front of the
+# wall, past the roof's eave), a neon panda 8 m tall on the deck's west edge, and a small one on a gate over the deck's
+# entrance (where the last flight's landing meets the deck), its feet HANA_GATE_UP over the deck. The pandas turn to
+# the site's middle; ``hanayashiki.deco_posts`` braces them.
+HANA_HAUNTED_OUT = 0.7
+HANA_PANDA_BIG = ((119.8, 122.0), 8.0)             # (x, z) of the picture's middle, its height
+HANA_PANDA_GATE = ((118.9, 149.65), 3.6)
+HANA_GATE_UP = 3.25
 # The external stairs on the west: (x0, x1) of each flight, the Z of its foot, its direction along Z (+1 north) and its
 # treads. Flight k climbs from the ground (k = 0) or the terrace of storey k to the next level; a landing HANA_LANDING
 # long at its top meets that level (the first storey's terrace from outside it, then the next terrace, then the deck).
@@ -2389,6 +2398,23 @@ def _loop_curve(points: Sequence[tuple[float, float]], step: float) -> list[tupl
     return out
 
 
+def _hana_deco(deck: float, last_flight: dict[str, Any]) -> list[dict[str, Any]]:
+    """Task 13 (決めたこと 15): the decorations of Hanayashiki as placed cards (``cards.placed``), the storefront first.
+    The gate panda stands in the middle of the last flight's landing."""
+    (hx0, _), (hz0, hz1) = HANA_HAUNTED[0], HANA_HAUNTED[1]
+    f = last_flight
+    top = f["foot"] + f["dir"] * HANA_RUN * f["treads"]
+    land = top + f["dir"] * HANA_LANDING / 2
+    out = [{"id": "deco-haunted", "kind": "haunted-house", "x": hx0 - HANA_HAUNTED_OUT, "z": (hz0 + hz1) / 2,
+            "bottom": deck, "size": 12.0, "yaw": 270.0, "mirror": False}]
+    for pid, ((x, z), size), up in (("deco-panda-big", (HANA_PANDA_BIG[0], HANA_PANDA_BIG[1]), 0.0),
+                                    ("deco-panda-gate", ((HANA_PANDA_GATE[0][0], land), HANA_PANDA_GATE[1]),
+                                     HANA_GATE_UP)):
+        out.append({"id": pid, "kind": "panda-neon", "x": x, "z": z, "bottom": round(deck + up, 3), "size": size,
+                    "yaw": round(bearing_from((x, z), *HANA_FACES), 3), "mirror": False})
+    return out
+
+
 def _hanayashiki() -> dict[str, Any]:
     """Task 8 (決めたこと 10): the plan of Hanayashiki for the sector ``hanayashiki``. ``ground`` is the ground ring at the
     lot's highest corner, ``footing`` 0.3 m under it at the lowest (the podium reaches down to it). Storey k's plan is
@@ -2413,6 +2439,8 @@ def _hanayashiki() -> dict[str, Any]:
         wave = 0.62 * math.sin(math.tau * (f - 0.12)) + 0.38 * math.sin(3 * math.tau * f + 0.5)
         path.append([round(x, 3), round(deck + (low + high) / 2 + (high - low) / 2 * wave, 3), round(z, 3)])
     (tx, tz), column, radius, (drum_r, drum_h) = HANA_TOWER
+    flights = [{"x": list(xs), "foot": zf, "dir": d, "treads": n, "run": HANA_RUN, "landing": HANA_LANDING}
+               for xs, zf, d, n in HANA_FLIGHTS]
     return {
         "lot": {"x": list(HANA_LOT[0]), "z": list(HANA_LOT[1])}, "ground": ground,
         "footing": round(min(corners) - 0.3, 3), "storeys": storeys, "deck": deck,
@@ -2422,8 +2450,7 @@ def _hanayashiki() -> dict[str, Any]:
         "rides": {k: {"x": c[0], "z": c[1], "radius": r} for k, (c, r) in HANA_RIDES.items()},
         "haunted": {"x": list(HANA_HAUNTED[0]), "z": list(HANA_HAUNTED[1]), "height": HANA_HAUNTED[2]},
         "pandas": {"x": list(HANA_PANDAS[0]), "z": list(HANA_PANDAS[1])},
-        "flights": [{"x": list(xs), "foot": zf, "dir": d, "treads": n, "run": HANA_RUN, "landing": HANA_LANDING}
-                    for xs, zf, d, n in HANA_FLIGHTS],
+        "flights": flights, "deco": _hana_deco(deck, flights[-1]),
     }
 
 

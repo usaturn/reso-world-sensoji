@@ -68,6 +68,12 @@ CARDS: dict[str, Card] = {
     # range only bounds it.
     "river-east": Card("river", "wide", ("width", 135.0, 300.0)),          # 東の川の先
     "river-west": Card("river", "wide", ("width", 135.0, 300.0)),          # 西の川の先
+    # r13 決めたこと 15: Hanayashiki's decorations, the user's images of 2026-10-22 (docs_draft/hanayashiki/): the haunted
+    # house's storefront (``hanayashiki._deco_parts``: on the haunted house's west wall) and the neon panda (square,
+    # so it takes a portrait slot and stands in it with transparent margins), on the deck's west edge and over its
+    # entrance (``layout._hana_deco``).
+    "haunted-house": Card("hanayashiki", "wide", ("width", 11.0, 13.0)),   # お化け屋敷の店構え
+    "panda-neon": Card("hanayashiki", "portrait", ("height", 3.0, 9.0)),   # パンダのネオン
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing order
@@ -75,8 +81,10 @@ ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing
     "slum-a": ("low-apartment", "low-shops", "ruin-frame", "ruin-collapsed", "shacks", "barracks", "container-homes",
                "shack-tower"),
     "river-a": ("river-east", "river-west"),
+    "hanayashiki-deco": ("haunted-house", "panda-neon"),
 }
-MATERIAL_NAMES = {"river-a": "river_vista"}      # r13 決めたこと 14 names the vistas' material
+# 決めたこと 14 and 15 name these atlases' materials
+MATERIAL_NAMES = {"river-a": "river_vista", "hanayashiki-deco": "hana_deco"}
 
 
 def pack(shapes: list[str]) -> list[tuple[int, int, int, int]]:

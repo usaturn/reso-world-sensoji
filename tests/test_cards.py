@@ -109,9 +109,9 @@ def test_the_baked_atlas_holds_each_card_in_its_slot():
             x0, y0, x1, y1 = cards.content(name)                     # fractions from the slot's left and bottom
             px = round(left + (x0 + x1) / 2 * (right - left))
             # the content box's middle across, a fifth of the way up (rows down): a tree's trunk, a building's front,
-            # a river vista's water (the vistas' middle is sky)
+            # a river vista's water (the vistas' middle is sky), a neon panda's belly (a window of glow, not solid)
             py = round(bottom - (y0 + 0.2 * (y1 - y0)) * (bottom - top))
-            assert img.crop((px - 40, py - 40, px + 40, py + 40)).getchannel("A").getextrema()[1] > 200, name
+            assert img.crop((px - 120, py - 120, px + 120, py + 120)).getchannel("A").getextrema()[1] > 200, name
             m = 8                                                    # the slot's outer rows stay transparent
             assert img.crop((left, top, right, top + m)).getchannel("A").getextrema() == (0, 0), name
 

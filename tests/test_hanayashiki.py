@@ -6,7 +6,9 @@ import math
 from functools import cache
 
 import numpy as np
+import pytest
 
+from modeling.asakusa01 import cards
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import hanayashiki as hana
 from modeling.asakusa01 import layout
@@ -159,6 +161,44 @@ def test_signs_face_the_site_and_read_from_it():
     assert ring[0][1] < ring[-1][1]           # U grows with the angle from south towards east: left to right outside
 
 
+def test_the_pictures_stand_in_the_lot_facing_the_site_upright_and_clear_of_the_rides():
+    # r13 決めたこと 15: the storefront on the haunted house's west wall, the neon pandas on the deck's west edge and over
+    # its entrance: inside the lot, turned towards the site, read from the site unmirrored, clear of the coaster's
+    # track, the tower and the rides (and the panda over the entrance does not block the stair's landing).
+    d = _d()
+    site = layout.HANA_FACES
+    quads = {p.name: p for p in _parts("hanayashiki-deco") if p.material == "hana_deco"}
+    assert set(quads) == {"deco-haunted", "deco-panda-big", "deco-panda-gate"}
+    (lx0, lx1), (lz0, lz1) = d["lot"]["x"], d["lot"]["z"]
+    for name, m in quads.items():
+        n, du, dv = _card_axes(m)
+        lo, hi = g.bounds([m])
+        assert lx0 <= lo[0] and hi[0] <= lx1 and lz0 <= lo[2] and hi[2] <= lz1, name
+        to_site = g.norm((site[0] - (lo[0] + hi[0]) / 2, 0.0, site[1] - (lo[2] + hi[2]) / 2))
+        assert n[0] < -0.5 and g.dot(n, to_site) > math.cos(math.radians(30.0)), name       # west, towards the site
+        assert du[2] < -0.5 and abs(du[1]) < 1e-6 and dv[1] > 0.5, name                     # north to south, upright
+        assert lo[1] >= d["deck"] - 0.3, name                                   # (a slot margin under the foot)
+    lo, hi = g.bounds([quads["deco-haunted"]])
+    assert hi[2] - lo[2] == pytest.approx(12.0, abs=0.6)
+    (hx0, _), (hz0, hz1) = d["haunted"]["x"], d["haunted"]["z"]
+    assert lo[0] < hx0 and lo[2] >= hz0 - 0.5 and hi[2] <= hz1 + 0.5                        # in front of its west wall
+    lo, hi = g.bounds([quads["deco-panda-big"]])
+    assert hi[1] - lo[1] == pytest.approx(cards.quad_size("panda-neon", 8.0)[1])
+    path = [(q[0], q[2]) for q in d["coaster"]["path"]]
+    t = d["tower"]
+    boxes = [("tower", (t["x"] - hana.PLINTH[0], t["x"] + hana.PLINTH[0], t["z"] - hana.PLINTH[0],
+                        t["z"] + hana.PLINTH[0]))] + [b for b in hana.keepouts(d) if b[0] != "haunted"]
+    for name, m in quads.items():
+        lo, hi = g.bounds([m])
+        assert min(math.dist(((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2), q) for q in path) > 6.0, name
+        if name != "deco-haunted":
+            for what, box in boxes:
+                assert hana._plan_gap((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2, box) > 4.0, (name, what)
+    la, lb = hana._landing(d, len(d["flights"]) - 1)
+    lo, hi = g.bounds([quads["deco-panda-gate"]])
+    assert la < (lo[2] + hi[2]) / 2 < lb and lo[1] >= d["deck"] + 2.4          # over the landing, above head height
+
+
 def test_keeps_clear_of_the_outer_buildings_the_rokku_blocks_and_the_far_boxes():
     data = _data()[0]
     keep = [m for m in data["masses"] if m["id"].startswith("outer-")]
@@ -264,6 +304,8 @@ def test_camera_east_sees_the_tower_and_the_coaster_over_the_outer_buildings():
 
 def test_solid_parts_are_closed_and_outward():
     for p in _parts():
+        if p.material == "hana_deco":
+            continue                                  # the pictures are single quads (checked with the deco below)
         assert g.signed_volume(p) > 0, p.name
         assert _paired_edges(p), p.name
 

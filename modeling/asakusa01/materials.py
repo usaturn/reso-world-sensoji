@@ -207,6 +207,8 @@ MATERIALS: dict[str, MaterialSpec] = {
     # r13 決めたこと 14: the river's far ends, a picture of the river running on into haze (``river-a``) facing the site,
     # and the mist over its foot (``haze``, ``signs.river_haze``), blended over the seam with the water (no depth write).
     "river_vista": MaterialSpec((1.0, 1.0, 1.0), image="river-a", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 15: Hanayashiki's haunted-house storefront and neon panda (``hanayashiki-deco``), facing west.
+    "hana_deco": MaterialSpec((1.0, 1.0, 1.0), image="hanayashiki-deco", tile=1.0, unlit="Cutout", cutoff=0.5),
     "river_haze": MaterialSpec((1.0, 1.0, 1.0), image="haze", tile=1.0, unlit="Alpha"),
 }
 

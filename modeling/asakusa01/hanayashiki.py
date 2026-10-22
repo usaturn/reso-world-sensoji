@@ -3,7 +3,7 @@ temple, rebuilt as a neon amusement deck on a concrete podium in place of stage 
 
 Backdrop, not walkable: it is seen from the air and from above the precinct's east buildings (camera ``east``), so its
 parts are large and bright rather than fine. The plan comes from ``layout._hanayashiki`` (``data["hanayashiki"]``); +X
-is east, +Z north, and the site lies to the west. Nine objects, one mesh each, every part in world coordinates:
+is east, +Z north, and the site lies to the west. Ten objects, one mesh each, every part in world coordinates:
 
 - ``hanayashiki-podium``: three concrete storeys up to the deck (14 m), each set back on the west and the south so the
   storey below makes a terrace with a parapet; shopfronts (windows, a lit strip, a name board from ``sign-boards``)
@@ -23,6 +23,9 @@ is east, +Z north, and the site lies to the west. Nine objects, one mesh each, e
 - ``hanayashiki-haunted``: the haunted house: a dark block under a gabled roof, a red-lit door and cyan windows facing
   west
 - ``hanayashiki-pandas``: the panda cars' track (a floor and a low fence) with four panda cars
+- ``hanayashiki-deco``: the user's two pictures (r13 決めたこと 15, ``cards``, atlas ``hanayashiki-deco``): the haunted
+  house's storefront on its west wall, a neon panda 8 m tall on the deck's west edge (braced by two posts behind it)
+  and a small one on a gate over the deck's entrance, all facing the site
 - ``hanayashiki-signs``: the neon signs (``hana_signs``: the atlas ``hanayashiki-signs`` drawn by ``signs.py``) on dark
   boards, all facing west towards the site: 「花やしき」 across the second storey's west wall and down a pylon at the
   podium's south-west corner, 「DISKO」 behind the DISKO, 「お化け屋敷」 over the haunted house's door and
@@ -36,6 +39,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from modeling.asakusa01 import cards
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import signage, wa
 from modeling.asakusa01.sectors import register
@@ -561,14 +565,12 @@ def disko_parts(d: dict[str, Any]) -> list[g.MeshData]:
 
 
 def haunted_parts(d: dict[str, Any]) -> list[g.MeshData]:
+    """The block and its roof; its west face is hidden behind the storefront card (``deco_parts``)."""
     (x0, x1), (z0, z1), h = d["haunted"]["x"], d["haunted"]["z"], d["haunted"]["height"]
     y, zc = d["deck"], (d["haunted"]["z"][0] + d["haunted"]["z"][1]) / 2
     roof = g.prism("haunted-roof", (0.0, 0.0, 0.0), (z1 - z0 + 1.0, 3.2, x1 - x0 + 1.0), DARK)
     return [_box("haunted-walls", (x0, y - 0.05, z0), (x1, y + h, z1), "far_slum"),
-            g.outward(g.transformed(roof, math.pi / 2, ((x0 + x1) / 2, y + h + 1.6, zc))),
-            _box("haunted-door", (x0 - 0.1, y, zc - 1.4), (x0 + 0.05, y + 2.8, zc + 1.4), "neon_red"),
-            _box("haunted-window0", (x0 - 0.08, y + 3.2, zc - 4.6), (x0 + 0.05, y + 4.2, zc - 3.0), "led"),
-            _box("haunted-window1", (x0 - 0.08, y + 3.2, zc + 3.0), (x0 + 0.05, y + 4.2, zc + 4.6), "led")]
+            g.outward(g.transformed(roof, math.pi / 2, ((x0 + x1) / 2, y + h + 1.6, zc)))]
 
 
 def _panda(name: str, x: float, y: float, z: float, yaw: float) -> list[g.MeshData]:
@@ -594,6 +596,47 @@ def panda_parts(d: dict[str, Any]) -> list[g.MeshData]:
     for k, (x, z, yaw) in enumerate(spots):
         parts += _panda(f"panda{k}", x, y + 0.12, z, yaw)
     return parts
+
+
+# --------------------------------------------------------------------------- the user's pictures
+
+BRACE = (0.25, 0.35, 0.22)           # a panda brace's section, gap behind the card, and stand-in from each end (share of width)
+GATE = (0.3, 0.25, 0.7)              # gate post section, crossbar height, posts' reach past the landing
+
+
+def _behind(c: dict[str, Any], f: float, gap: float) -> tuple[float, float]:
+    """The plan point ``gap`` behind card ``c`` at fraction ``f`` of the way from its left end to its right."""
+    (lx, lz), (rx, rz) = cards.ends(c["kind"], c["x"], c["z"], c["size"], c["yaw"], c["mirror"])
+    a = math.radians(c["yaw"])
+    return lx + (rx - lx) * f - math.sin(a) * gap, lz + (rz - lz) * f - math.cos(a) * gap
+
+
+def deco_posts(d: dict[str, Any]) -> list[g.MeshData]:
+    """What carries the pandas: two posts behind the big one from the deck up to 55 % of its height, and the small
+    one's gate (two posts at the landing's ends under a crossbar its feet stand on)."""
+    y, parts = d["deck"], []
+    section = BRACE[0]
+    for c in d["deco"]:
+        if c["id"] == "deco-panda-big":
+            top = y + 0.55 * cards.extent(c["kind"], c["size"])[1]
+            for k, f in enumerate((BRACE[2], 1.0 - BRACE[2])):
+                bx, bz = _behind(c, f, BRACE[1])
+                parts.append(_box(f"brace{k}", (bx - section / 2, y, bz - section / 2),
+                                  (bx + section / 2, top, bz + section / 2), STEEL))
+        elif c["id"] == "deco-panda-gate":
+            f = d["flights"][-1]
+            la, lb = _landing(d, len(d["flights"]) - 1)
+            x = c["x"] - 0.1
+            for k, z in enumerate((la - GATE[2] / 2 - 0.1, lb + GATE[2] / 2 + 0.1)):
+                parts.append(_box(f"gate-post{k}", (x - GATE[0] / 2, y, z - GATE[0] / 2),
+                                  (x + GATE[0] / 2, c["bottom"] - GATE[1], z + GATE[0] / 2), STEEL))
+            parts.append(_box("gate-bar", (x - 0.4, c["bottom"] - GATE[1], la - GATE[2] / 2 - 0.1 - GATE[0] / 2),
+                              (x + 0.4, c["bottom"], lb + GATE[2] / 2 + 0.1 + GATE[0] / 2), DARK))
+    return parts
+
+
+def deco_parts(d: dict[str, Any]) -> list[g.MeshData]:
+    return [cards.placed(c, cross=False) for c in d["deco"]] + deco_posts(d)
 
 
 # --------------------------------------------------------------------------- signs
@@ -646,7 +689,8 @@ def sign_parts(d: dict[str, Any]) -> list[g.MeshData]:
                               STEEL))
     # 「お化け屋敷」 on the haunted house's west wall over its door
     (hx0, _), (hz0, hz1) = d["haunted"]["x"], d["haunted"]["z"]
-    parts += _signboard("sign-obake", "obake", (hx0 - 0.35, y + 5.6, (hz0 + hz1) / 2), 1.9, backing=0.2)
+    # (over the storefront card's blank plaque, in front of the card)
+    parts += _signboard("sign-obake", "obake", (hx0 - 0.95, y + 5.4, (hz0 + hz1) / 2), 1.3, backing=0.1)
     return parts
 
 
@@ -661,4 +705,5 @@ def hanayashiki_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     return [assembly("podium", podium_parts(d), {"refine": REFINE, "tint": TINT}),
             assembly("tower", tower_parts(d)), assembly("coaster", coaster_parts(d)),
             assembly("carousel", carousel_parts(d)), assembly("cups", cups_parts(d)), assembly("disko", disko_parts(d)),
-            assembly("haunted", haunted_parts(d)), assembly("pandas", panda_parts(d)), assembly("signs", sign_parts(d))]
+            assembly("haunted", haunted_parts(d)), assembly("pandas", panda_parts(d)), assembly("signs", sign_parts(d)),
+            assembly("deco", deco_parts(d))]

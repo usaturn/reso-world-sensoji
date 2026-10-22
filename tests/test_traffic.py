@@ -59,16 +59,43 @@ def _reach(hub):
     return max(math.dist((0.0, 0.0, 0.0), v) for p in _hung(hub) for v in p.vertices)
 
 
+def _plan_segment(m):
+    """r12 Ruling 5: the footprint in plan of a flat upright quad (4 vertices over one line: a forest card) as its two
+    ends, or None for any other part."""
+    if len(m.vertices) != 4:
+        return None
+    pts = [(v[0], v[2]) for v in m.vertices]
+    a, b = max(((p, q) for p in pts for q in pts), key=lambda pq: math.dist(*pq))
+    span = math.dist(a, b)
+    if span < 1e-9 or any(abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > 1e-6 * span
+                          for p in pts):
+        return None
+    return a, b
+
+
+def _segment_distance(p, a, b):
+    """Distance in plan from the point ``p`` to the segment ``a``-``b``."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz), 0.0), 1.0)
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dz))
+
+
 def _lane_hits(axis, r1, r2, y1, y2, parts):
-    """Parts whose bounds reach into the ring ``r1``..``r2`` round the vertical axis through ``axis`` (x, z),
-    between the heights ``y1``..``y2``."""
+    """Parts that reach into the ring ``r1``..``r2`` round the vertical axis through ``axis`` (x, z), between the
+    heights ``y1``..``y2``. A flat upright quad is judged by its own segment in plan (r12 Ruling 5: its distances from
+    the axis run from the segment's nearest point to its farther end); every other part by its bounds."""
     hits = []
-    for name, _, lo, hi in parts:
+    for name, m, lo, hi in parts:
         if hi[1] < y1 or lo[1] > y2:
             continue
-        nx, nz = min(max(axis[0], lo[0]), hi[0]), min(max(axis[1], lo[2]), hi[2])
-        near = math.hypot(nx - axis[0], nz - axis[1])
-        far = max(math.hypot(x - axis[0], z - axis[1]) for x in (lo[0], hi[0]) for z in (lo[2], hi[2]))
+        seg = _plan_segment(m)
+        if seg:
+            near = _segment_distance(axis, *seg)
+            far = max(math.dist(axis, e) for e in seg)
+        else:
+            nx, nz = min(max(axis[0], lo[0]), hi[0]), min(max(axis[1], lo[2]), hi[2])
+            near = math.hypot(nx - axis[0], nz - axis[1])
+            far = max(math.hypot(x - axis[0], z - axis[1]) for x in (lo[0], hi[0]) for z in (lo[2], hi[2]))
         if near <= r2 and far >= r1:
             hits.append(name)
     return hits
@@ -152,6 +179,19 @@ def test_the_clearance_checks_see_the_world():
     parts = _world()
     assert _lane_hits((0.0, 60.0), 0.0, 30.0, 0.0, 20.0, parts)
     assert _sphere_hits((0.0, 12.0, 10.5), 2.0, parts)
+    # r12 Ruling 5: a flat upright quad running diagonally past a ring is caught only where it really crosses it,
+    # though its bounds reach in either way; a box with the same bounds is caught.
+    def part(name, mesh):
+        return (name, mesh, *g.bounds([mesh]))
+
+    def quad(name, x0, z0, x1, z1):
+        return part(name, g.MeshData(name, ((x0, 0.0, z0), (x1, 0.0, z1), (x1, 10.0, z1), (x0, 10.0, z0)),
+                                     ((0, 1, 2, 3),), "rail"))
+
+    past = quad("past", 100.0, 0.0, 0.0, 100.0)          # nearest the axis at 70.7 m, its bounds' corner at 0 m
+    through = quad("through", 100.0, 0.0, 0.0, 40.0)      # crosses the ring of 40-50 m
+    box = part("box", g.box("box", (50.0, 5.0, 50.0), (100.0, 10.0, 100.0), "rail"))
+    assert _lane_hits((0.0, 0.0), 40.0, 50.0, 0.0, 20.0, [past, through, box]) == ["through", "box"]
 
 
 def test_lanes_keep_clear_of_the_world():

@@ -179,6 +179,8 @@ RIVERFRONT_X = (330.0, FAR_ROAD_X)              # |X| of the riverside blocks ea
 # Mayoigamori (Spec 12.3, 12.6; 決めたこと 10). Every card stands upright facing SITE_CENTRE.
 FOREST_X, FOREST_Z = (-435.0, 650.0), (-760.0, -150.0)
 FOREST_BANK_Z = (-170.0, -150.0)
+FOREST_BANK_CELL = (10.0, 2.0)     # the bank's mud cells along X and Z (sector ``forest``)
+FOREST_BANK_RISE = 1.2             # the mud's highest point over the water (sector ``forest``)
 SITE_CENTRE = (0.0, -5.0)
 FOREST_GROUND_LIFT = 0.4           # the forest floor over the ground ring
 CARD_SINK = 0.3                    # a card's foot is sunk this far into the floor
@@ -198,14 +200,32 @@ FOREST_L4_Z = (-720.0, -680.0)
 FOREST_L4_OVERLAP = 0.15           # share of a layer-4 card's angular width (from SITE_CENTRE) over the one before it
 CARD_WEIGHTS = {2: {"tree": 2.0, "banyan": 2.0}}   # Ruling 2: otherwise every kind of a layer is as likely
 PELICAN_HANG = (40.0, 70.0)        # Ruling 2: the pelican flower's vine hangs, its foot this high over the floor (r12)
+# r12 Ruling 6: a hanging pelican-flower's quad tops out at least PELICAN_UNDER under the lowest content top of the
+# layer-2 trees that cover it as seen from SITE_CENTRE. It is lowered first (its foot no lower than PELICAN_MIN_HANG
+# over the floor), then shrunk.
+PELICAN_UNDER = 10.0
+PELICAN_MIN_HANG = 20.0
 # Spec 12.7: from every viewpoint a card is seen within 20 degrees of face on. Near cards well east or west of the
 # site (the bank and layer 1 at |X| 105-325) would turn further than that towards the precinct's viewpoints, so a row
 # card steps back (south, inside its band) until it keeps this limit, or its slot stays empty.
 CARD_FACE_ON_DEG = 19.5
 CARD_STEP_BACK = 0.5
-# r12 Ruling 3: the air lanes (``traffic.LANES``) keep flying where they are. A card whose quad would reach into a
-# lane's clearance (the ring its cars sweep, this much wider on every side: test_traffic's MARGIN) is shortened so that
-# its quad's top stops AIR_LANE_GAP under the clearance.
+
+# Sky traffic (Spec 5.1-2, 6.5; sector ``traffic`` flies it). r12: here so that the forest keeps clear of it.
+AIR_RING_CENTRE = (0.0, -10.0)     # (x, z) of the ring round the site: its north arc runs over Z +250
+AIR_CAR = "aircar"                 # B3's Meshy asset (assets/meshy/aircar/); its nose points -Z
+# name, centre ("skytree" or "site"), radius, height above the centre's ground, cars, their scale and triangles,
+# speed in degrees per second about +Y (positive turns +Z towards +X, so the bearing grows)
+AIR_LANES = (
+    ("airlane-tree-low", "skytree", 110.0, 520.0, 16, 2.0, 400, 16.0),
+    ("airlane-tree-high", "skytree", 80.0, 800.0, 12, 2.0, 400, -20.0),
+    ("airlane-ring-in", "site", 260.0, 100.0, 20, 1.0, 500, 5.5),
+    ("airlane-ring-out", "site", 272.0, 106.0, 20, 1.0, 500, -5.3),
+)
+AIR_LANE_SWAY = 0.6                # a car's base sits up to this far over or under its lane's height
+# r12 Rulings 3 and 5: the air lanes keep flying where they are. A card whose quad (upright: a segment in plan) would
+# reach into a lane's clearance (the ring its cars sweep, AIR_LANE_MARGIN wider on every side: test_traffic's MARGIN)
+# is shortened so that its quad's top stops AIR_LANE_GAP under the clearance.
 AIR_LANE_MARGIN = 3.0
 AIR_LANE_GAP = 0.05
 
@@ -530,33 +550,68 @@ def _fit_strip(x: float, z: float, half: float) -> tuple[float, float]:
     return x, half
 
 
+def air_lane_centre(backdrop: list[dict[str, Any]], centre: str) -> tuple[float, float, float]:
+    """An air lane's axis on the ground: the Sky Tree's position, or AIR_RING_CENTRE on the site ground."""
+    if centre == "skytree":
+        sky = next(b for b in backdrop if b["kind"] == "skytree")
+        return (sky["position"][0], sky["position"][1], sky["position"][2])
+    return (AIR_RING_CENTRE[0], SITE_GROUND["max"][1], AIR_RING_CENTRE[1])
+
+
+def air_car_bounds() -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """The air car's bounds at scale 1 in Resonite coordinates, from B3's ``meta.json`` (Blender's x across, y depth,
+    z up; ``props.model`` reads the same file)."""
+    meta = json.loads((PROJECT_ROOT / "assets" / "meshy" / AIR_CAR / "meta.json").read_text(encoding="utf-8"))
+    (x0, y0, z0), (x1, y1, z1) = meta["bounds_m"]["min"], meta["bounds_m"]["max"]
+    return (x0, z0, y0), (x1, z1, y1)
+
+
 def _air_lanes(backdrop: list[dict[str, Any]]) -> list[tuple[float, float, float, float, float, float]]:
     """r12 Ruling 3: each air lane's clearance as (axis x, axis z, inner radius, outer radius, bottom, top): the ring
-    its cars sweep round the lane's hub (``traffic.lane``; the corners of their outlines, as test_traffic measures
-    them), AIR_LANE_MARGIN wider on every side. ``traffic`` is imported here: it imports this module (props, gate)."""
-    from modeling.asakusa01 import traffic
-    data = {"backdrop": backdrop, "site_ground": SITE_GROUND}
+    its cars can sweep, AIR_LANE_MARGIN wider on every side. A car (``traffic.lane``) stands on the lane's radius with
+    its length along the ring (nose first) and its base within AIR_LANE_SWAY of the lane's height, so its outline's
+    corners stay within its half width of the radius across the ring and its half length along it."""
+    lo, hi = air_car_bounds()
     out = []
-    for name, centre, radius, height, count, scale, tris, speed in traffic.LANES:
-        cx, cy, cz = traffic.lane_centre(data, centre)
-        hub, *cars = traffic.lane(name, (cx, cy + height, cz), radius, count, scale, tris, speed)
-        hx, _, hz = hub.origin
-        pts = [(v[0] + a.origin[0], v[1] + a.origin[1], v[2] + a.origin[2]) for a in cars for p in a.parts
-               for v in p.vertices]
-        rs, ys, m = [math.hypot(x - hx, z - hz) for x, _, z in pts], [y for _, y, _ in pts], AIR_LANE_MARGIN
-        out.append((hx, hz, min(rs) - m, max(rs) + m, min(ys) - m, max(ys) + m))
+    for _, centre, radius, height, _, scale, _, _ in AIR_LANES:
+        cx, cy, cz = air_lane_centre(backdrop, centre)
+        across, along = max(-lo[0], hi[0]) * scale, max(-lo[2], hi[2]) * scale
+        m = AIR_LANE_MARGIN
+        out.append((cx, cz, radius - across - m, math.hypot(radius + across, along) + m,
+                    cy + height - AIR_LANE_SWAY + lo[1] * scale - m, cy + height + AIR_LANE_SWAY + hi[1] * scale + m))
     return out
 
 
-def _in_lane(lo: list[float], hi: list[float], lane: tuple[float, ...]) -> bool:
-    """Whether the box ``lo``..``hi`` reaches into the clearance ``lane`` (``_air_lanes``), the way test_traffic tests
-    the world's parts against a lane."""
-    ax, az, r1, r2, y1, y2 = lane
-    if hi[1] < y1 or lo[1] > y2:
+def _segment_distance(p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Distance in plan from the point ``p`` to the segment ``a``-``b``."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz) if dx or dz else 0.0
+    t = min(max(t, 0.0), 1.0)
+    return math.hypot(a[0] + t * dx - p[0], a[1] + t * dz - p[1])
+
+
+def _in_lane(ends: tuple[tuple[float, float], tuple[float, float]], y0: float, y1: float,
+             lane: tuple[float, ...]) -> bool:
+    """r12 Ruling 5: whether an upright quad (its ends in plan, its bottom and top) reaches into the clearance ``lane``
+    (``_air_lanes``): its distances from the lane's axis run from the nearest point of its segment to its farther end
+    (test_traffic tests a flat upright part the same way)."""
+    ax, az, r1, r2, ly1, ly2 = lane
+    if y1 < ly1 or y0 > ly2:
         return False
-    near = math.hypot(min(max(ax, lo[0]), hi[0]) - ax, min(max(az, lo[2]), hi[2]) - az)
-    far = max(math.hypot(x - ax, z - az) for x in (lo[0], hi[0]) for z in (lo[2], hi[2]))
-    return near <= r2 and far >= r1
+    far = max(math.hypot(x - ax, z - az) for x, z in ends)
+    return _segment_distance((ax, az), *ends) <= r2 and far >= r1
+
+
+def _card_foot(card: dict[str, Any]) -> float:
+    """The highest the foot of a card's content may stand once the sector builds it: on the bank it stands in the mud
+    (Ruling 19, ``forest.card_bottom``), whose top is at most FOREST_BANK_RISE over the water at a mud vertex one cell
+    away at most; a hanging card keeps its bottom."""
+    (x0, x1), (z0, z1) = FOREST_X, FOREST_BANK_Z
+    x, z = card["x"], card["z"]
+    if card["kind"] == "pelican-flower" or not (x0 <= x <= x1 and z0 <= z <= z1):
+        return card["bottom"]
+    water = ring_height(math.hypot(x, z) + math.hypot(*FOREST_BANK_CELL)) + WATER_LIFT
+    return max(card["bottom"], water + FOREST_BANK_RISE - CARD_SINK)
 
 
 def _turn(x: float, z: float, views: list[list[float]]) -> float:
@@ -590,18 +645,18 @@ def _forest_occluders(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
     """The Mayoigamori cards (Spec 12.3 マヨイガモリ, 12.6; 決めたこと 10, Rulings 2 and 8; r12 決めたこと 5, Rulings 3
-    and 4), all drawn from the stream ``forest``. Layers 1 to 3 are the rows of FOREST_ROWS (``row`` is the row's name),
+    to 7), all drawn from the stream ``forest``. Layers 1 to 3 are the rows of FOREST_ROWS (``row`` is the row's name),
     each laid west to east: its first card's west end on the footprint's west edge, each next card FOREST_ROW_STEP of
     the two half widths east of the one before (so they overlap), its last card the one whose east end reaches the east
-    edge. A card that no viewpoint sees face on even at the back of its band is left out (its slot keeps its place in
-    the row). No card has the kind of its neighbour in its row (r12 Ruling 1). Layer 4 (``row`` "l4") lays treeline
-    cards side by side, each over the one before it as seen from SITE_CENTRE, from the footprint's west edge to its east
-    edge. A treeline strip keeps its depth in its band and shrinks to fit the footprint (Ruling 4); a card that would
-    reach into an air lane's clearance is shortened under it (Ruling 3); a card that shrinks is placed again at its new
-    size, so it still overlaps the card before it."""
-    from modeling.asakusa01 import forest as sector   # the quads as the sector builds them (it imports this module)
+    edge. A card is left out unless every viewpoint sees it face on, at the back of its band at the latest (its slot
+    keeps its place in the row). No card has the kind of its neighbour in its row (r12 Ruling 1). Layer 4 (``row``
+    "l4") lays treeline cards side by side, each over the one before it as seen from SITE_CENTRE, from the footprint's
+    west edge to its east edge. A treeline strip keeps its depth in its band and shrinks to fit the footprint (Ruling
+    4); a card whose quad would reach into an air lane's clearance is shortened under it (Rulings 3 and 5); a hanging
+    pelican-flower is lowered, then shrunk, under the layer-2 trees behind it (Ruling 6: the trees' rows are laid
+    first). A card that shrinks is placed again at its new size, so it still overlaps the card before it."""
     rng, cards, views = stream("forest"), [], _viewpoints()
-    bank, lanes = sector.Bank(stream("forest-bank")), _air_lanes(backdrop)
+    lanes, trees = _air_lanes(backdrop), []          # trees: (west angle, east angle, content top) of layer 2
     sx, sz = SITE_CENTRE
 
     def pick(layer: int, avoid: set[str | None], only: tuple[str, ...] | None = None) -> str:
@@ -644,31 +699,42 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
         x, z = round(x, 2), round(z, 2)
         ground = ring_height(math.hypot(x, z)) + FOREST_GROUND_LIFT
         bottom = ground + hang if hang is not None else ground - CARD_SINK
-        # ``add`` numbers the card; until then its id only names the quad ``lane_scale`` builds
-        return {"id": f"forest-l{layer}-new", "kind": kind, "layer": layer, "row": row, "x": x, "z": z,
+        return {"id": "", "kind": kind, "layer": layer, "row": row, "x": x, "z": z,
                 "yaw": round(bearing_from((x, z), *SITE_CENTRE), 4), "width": round(w, 3), "height": round(h, 3),
                 "bottom": round(bottom, 3), "mirror": mirror}
 
+    def span(card: dict[str, Any]) -> tuple[float, float]:
+        """The card's content seen from SITE_CENTRE: the angles of its west and east ends."""
+        (wx, wz), (ex, ez) = _ends(card["x"], card["z"], card["width"] / 2)
+        return _angle(wx, wz), _angle(ex, ez)
+
     def lane_scale(card: dict[str, Any]) -> float:
-        """Ruling 3: 1, or the scale about the card's foot that brings the top of its quad (as the sector builds it,
-        on the bank's mud where it stands there) AIR_LANE_GAP under the clearance of every lane it reaches into."""
-        foot = sector.card_bottom(card, bank)
-        vs = sector.card_quad(card, foot).vertices
-        lo, hi = [min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]
+        """Rulings 3 and 5: 1, or the scale about the card's foot that brings the top of its quad (standing on the
+        bank's mud at the highest there) AIR_LANE_GAP under the clearance of every lane the quad reaches into."""
+        foot = _card_foot(card)
+        *ends, y0, y1 = mayoiga.quad(card, foot)
         scale = 1.0
         for lane in lanes:
-            if _in_lane(lo, hi, lane):
+            if _in_lane(ends, y0, y1, lane):
                 if lane[4] - AIR_LANE_GAP <= foot:
                     raise RuntimeError(f"forest card {card['kind']} at {card['x']}, {card['z']} hangs in an air lane")
-                scale = min(scale, (lane[4] - AIR_LANE_GAP - foot) / (hi[1] - foot))
+                scale = min(scale, (lane[4] - AIR_LANE_GAP - foot) / (y1 - foot))
         return scale
+
+    def under_trees(card: dict[str, Any]) -> float | None:
+        """Ruling 6: the highest a hanging card's quad may top out, PELICAN_UNDER under the lowest content top of the
+        layer-2 trees that cover it as seen from SITE_CENTRE; None if no tree does."""
+        west, east = span(card)
+        tops = [top for a, b, top in trees if a < east and b > west]
+        return min(tops) - PELICAN_UNDER if tops else None
 
     def place(layer: int, row: str, kind: str, size: tuple[float, float], z: float, band: tuple[float, float],
               hang: float | None, mirror: bool, centre: Callable[[float], float]) -> dict[str, Any] | None:
         """The card of the drawn ``size`` at depth ``z``, its centre where ``centre(half width)`` puts it. A strip
         keeps its depth and shrinks to fit the footprint (Ruling 4), any other card steps back for the face-on rule;
-        then a card that reaches into an air lane shrinks (Ruling 3) and is placed again. None if no viewpoint sees it
-        face on."""
+        then a card that reaches into an air lane shrinks (Rulings 3, 5), a hanging card over the trees behind it is
+        lowered and then shrinks (Ruling 6), and a card that shrank is placed again. None unless every viewpoint sees
+        it face on."""
         def fits(s: float) -> bool:
             """Whether the strip at ``s`` times its size, placed where ``centre`` puts it, fits the footprint."""
             return _fit_strip(centre(s * w / 2), z, s * w / 2)[1] >= s * w / 2 - 1e-3
@@ -691,6 +757,17 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
                 return None
             card = make(layer, row, kind, *spot, w, h, hang, mirror)
             scale = lane_scale(card)
+            limit = under_trees(card) if hang is not None and scale >= 1.0 else None
+            if limit is not None:
+                top = mayoiga.quad(card, card["bottom"])[3]
+                if top > limit - AIR_LANE_GAP / 2:
+                    lower = min(top - (limit - AIR_LANE_GAP), hang - PELICAN_MIN_HANG)
+                    if lower > 1e-3:
+                        hang -= lower
+                        continue
+                    if limit - AIR_LANE_GAP <= card["bottom"]:
+                        raise RuntimeError(f"forest card {kind} at {card['x']}, {card['z']} hangs over the trees")
+                    scale = (limit - AIR_LANE_GAP - card["bottom"]) / (top - card["bottom"])
             if scale >= 1.0 and not shrunk:
                 return card
             w, h = w * scale, h * scale
@@ -699,8 +776,12 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
     def add(card: dict[str, Any]) -> None:
         layer = card["layer"]
         cards.append(dict(card, id=f"forest-l{layer}-{sum(c['layer'] == layer for c in cards):03d}"))
+        if layer == 2:
+            trees.append((*span(card), card["bottom"] + card["height"]))
 
-    for name, (layer, band, only) in FOREST_ROWS.items():
+    # Ruling 6: the trees' rows first, so a hanging pelican-flower in layer 1 can be fitted under them.
+    for name in sorted(FOREST_ROWS, key=lambda n: FOREST_ROWS[n][0] != 2):
+        layer, band, only = FOREST_ROWS[name]
         x, half, last, placed = None, 0.0, None, None      # the slot before (x, half width), the card before
         for _ in range(256):
             kind = pick(layer, {last}, only)

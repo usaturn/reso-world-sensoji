@@ -3,7 +3,8 @@
 * ``airlane-tree-low`` / ``-high``: rings of air cars round the Sky Tree's trunk, one turning each way, above the
   Hozomon's shoulder as seen from V2. They are 1.4 km away, so their cars are twice the size and cut down hardest.
 * ``airlane-ring-in`` / ``-out``: a two-way ring of air cars round the whole site, 100 m up. Its north arc
-  crosses the sky over the Hondo in front of the Sky Tree (V2), its south arc the sky over the slum (V6).
+  crosses the sky over the Hondo in front of the Sky Tree (V2), its south arc the sky over Mayoigamori (V6; r12: the
+  forest is shortened under it).
 * ``skydrone-NN``: advertising drones with an LED panel below, drifting by the signs (the gates' fronts, over
   Nakamise, in the precinct).
 
@@ -22,18 +23,12 @@ from typing import Any
 from modeling.asakusa01 import SEED
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import props
+from modeling.asakusa01.layout import AIR_CAR as CAR
+from modeling.asakusa01.layout import AIR_LANE_SWAY, air_lane_centre
+from modeling.asakusa01.layout import AIR_LANES as LANES          # r12: the lanes are laid out with the forest
 from modeling.asakusa01.sectors import register
 
-RING_CENTRE = (0.0, -10.0)       # (x, z) of the ring round the site: its north arc runs over Z +250
-CAR, DRONE = "aircar", "drone"   # B3's Meshy assets (assets/meshy/<name>/); their noses point -Z
-# name, centre ("skytree" or "site"), radius, height above the centre's ground, cars, their scale and triangles,
-# speed in degrees per second about +Y (positive turns +Z towards +X, so the bearing grows)
-LANES = (
-    ("airlane-tree-low", "skytree", 110.0, 520.0, 16, 2.0, 400, 16.0),
-    ("airlane-tree-high", "skytree", 80.0, 800.0, 12, 2.0, 400, -20.0),
-    ("airlane-ring-in", "site", 260.0, 100.0, 20, 1.0, 500, 5.5),
-    ("airlane-ring-out", "site", 272.0, 106.0, 20, 1.0, 500, -5.3),
-)
+DRONE = "drone"                  # B3's Meshy asset (assets/meshy/drone/), like the air car; their noses point -Z
 DRONE_TRIS = 2000
 HANG = 1.0                       # the drone's middle hangs this far below its pivot, so the Wiggler swings it about
 HANGER = 0.12                    # from the drone's feet to the top of its panel
@@ -84,10 +79,7 @@ def hub(kind: str, name: str, at: g.Vec3) -> g.Assembly:
 
 def lane_centre(data: dict[str, Any], centre: str) -> g.Vec3:
     """A lane's axis on the ground: the Sky Tree's position, or the ring's centre on the site ground."""
-    if centre == "skytree":
-        sky = next(b for b in data["backdrop"] if b["kind"] == "skytree")
-        return (sky["position"][0], sky["position"][1], sky["position"][2])
-    return (RING_CENTRE[0], data["site_ground"]["max"][1], RING_CENTRE[1])
+    return air_lane_centre(data["backdrop"], centre)
 
 
 def lane(name: str, axis: g.Vec3, radius: float, count: int, scale: float, tris: int,
@@ -99,7 +91,8 @@ def lane(name: str, axis: g.Vec3, radius: float, count: int, scale: float, tris:
     for k in range(count):
         phi = math.radians(k * step + rng.uniform(-0.3, 0.3) * step)
         facing = math.degrees(phi) + math.copysign(90.0, speed)     # the bearing of the velocity at bearing phi
-        at = (axis[0] + radius * math.sin(phi), axis[1] + rng.uniform(-0.6, 0.6), axis[2] + radius * math.cos(phi))
+        at = (axis[0] + radius * math.sin(phi), axis[1] + rng.uniform(-AIR_LANE_SWAY, AIR_LANE_SWAY),
+              axis[2] + radius * math.cos(phi))
         out.append(meshy("aircar", f"{name}-{k:02d}", CAR, at, facing, scale, tris, name))
     return out
 

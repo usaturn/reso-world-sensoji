@@ -166,6 +166,13 @@ MATERIALS: dict[str, MaterialSpec] = {
     # ``glow_white`` lights the tunnel ceiling and the inside of the gate (``led`` stays the cyan of the stud and
     # bollard rings).
     "asphalt": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="asphalt", tile=4.0, projection="ground"),
+    # r13a: baked surfaces for the promenade, flat roofs, the park lawn and paths, and the pond (drifts like ``water``).
+    "promenade": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="promenade", tile=4.0, projection="ground"),
+    "far_roof": MaterialSpec((1.0, 1.0, 1.0), roughness=0.9, surface="roof", tile=8.0, projection="ground"),
+    "lawn": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="lawn", tile=8.0, projection="ground"),
+    "gravel": MaterialSpec((1.0, 1.0, 1.0), roughness=0.95, surface="gravel", tile=4.0, projection="ground"),
+    "pond": MaterialSpec((1.0, 1.0, 1.0), roughness=0.35, surface="pond", tile=30.0, projection="ground",
+                         scroll=(0.001, 0.0005)),
     "road_mark": MaterialSpec((0.85, 0.85, 0.85), roughness=0.6),
     "kerb": MaterialSpec((0.45, 0.45, 0.45), roughness=0.85),
     "bollard": MaterialSpec((0.03, 0.03, 0.03), metallic=0.5, roughness=0.5),

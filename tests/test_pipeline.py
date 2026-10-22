@@ -275,8 +275,9 @@ def test_unlit_key_too_long_is_refused(monkeypatch):
         pipeline.unlit_materials({"children": []})
 
 
-def test_scrolling_pbs_material_gets_a_panner(bundles):
-    key = _add_material(bundles, "water")
+@pytest.mark.parametrize("name", ["water", "pond"])
+def test_scrolling_pbs_material_gets_a_panner(bundles, name):
+    key = _add_material(bundles, name)
     doc = pipeline.build_world_manifest(bundles, build_layout())
     comps = {c["key"]: c for c in _components(doc)}
     assert comps[key]["type"] == "FrooxEngine.PBS_Metallic"             # stays PBS, no ul_ rename

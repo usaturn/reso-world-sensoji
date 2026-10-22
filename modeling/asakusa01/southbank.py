@@ -1,10 +1,11 @@
 """Sector ``southbank`` (r13 決めたこと 8, Task 6): the south bank across the river, east of the west bridge's end.
 
-Phase A holds one object, the bar Yarol (``southbank-yarol``, one assembly, one mesh), standing on the forest floor at
-X -432 to -408, Z -186 to -172 before the turn: a dark armoured 14 m box with a roof edge, pipes up its corners and along its sides, the
-storefront image (``yarol``, 16 m wide) 0.15 m off the north wall and the blue neon sign (``yarol_neon``, 14 x 3.5 m)
-over the roof edge (above the card), both facing yaw 35 degrees (Ruling 7), so the promenade sees them nearly face-on.
-Every part is in world coordinates, the turn baked in.
+Phase A holds one object, the bar Yarol (``southbank-yarol``, one assembly, one mesh), standing on the forest floor
+south of the bank's mud at ``layout.YAROL_BUILDING`` before the turn: a dark armoured 14 m box with a roof edge, pipes
+up its corners and along its sides, the storefront image (``yarol``, 16 m wide) 0.15 m off the front wall and the blue
+neon sign (``yarol_neon``, 14 x 3.5 m) clear over the roof edge (above the card). The bar is built facing north and
+then turned, so card and neon face yaw 35 degrees (Ruling 7) and the promenade sees them nearly face-on. Every part is
+in world coordinates, the turn baked in.
 
 r13 決めたこと 13 (Task 11): the low slum across the river, one object per district (``southbank-slum-<district>``, one
 mesh each): the layout's cards (``layout._slum``), each one quad of the ``slum-a`` atlas facing the site. Each object
@@ -15,12 +16,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from modeling.asakusa01 import cards
+from modeling.asakusa01 import cards, layout
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.sectors import register
 
 WALL, ROOF_EDGE = "armour", "rail"
-PARAPET = (0.4, 0.5)                 # roof edge: thickness, height over the roof
+PARAPET = layout.YAROL_ROOF_EDGE     # roof edge: thickness, height over the roof (the neon stands clear over it)
 PIPE_R = 0.22
 SIDE_PIPES = 4                       # vertical pipes up each of the east and west walls' ends, spread over the depth
 BEND = 0.9                           # a pipe's horizontal run bends this far out of the wall before it climbs

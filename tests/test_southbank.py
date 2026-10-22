@@ -1,9 +1,10 @@
-"""Sector ``southbank`` (r13 決めたこと 8): the bar Yarol stands in its lot on the ground, faces north and clears the forest.
+"""Sector ``southbank`` (r13 決めたこと 8): the bar Yarol stands in its lot on the ground, turned to yaw 35 (Ruling 7),
+south of the bank's mud and clear of the forest.
 決めたこと 13 (Task 11): the low slum across the river, image cards in three districts, and no tower there any more."""
 import math
 from functools import cache
 
-from modeling.asakusa01 import cards, layout
+from modeling.asakusa01 import cards, forest, layout
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.sectors import resource_report, sector_assemblies
 
@@ -28,13 +29,32 @@ def test_building_in_its_lot_on_the_ground():
     (lx0, lx1), (lz0, lz1) = y["lot"]["x"], y["lot"]["z"]
     (fx0, fx1), (fz0, fz1) = layout.YAROL_LOT
     assert fx0 <= lx0 and lx1 <= fx1 and fz0 <= lz0 and lz1 <= fz1          # the lot stays in the forest-free zone
-    ground = layout.ring_height(math.hypot(-420.0, -179.0)) + layout.FOREST_GROUND_LIFT
+    (bx0, bx1), (bz0, bz1), height = layout.YAROL_BUILDING
+    ground = layout.ring_height(math.hypot((bx0 + bx1) / 2, (bz0 + bz1) / 2)) + layout.FOREST_GROUND_LIFT
     assert abs(y["ground"] - ground) < 1e-3
     lo, hi = g.bounds([_parts()["yarol-body"]])
-    assert abs(lo[1] - y["ground"]) < 1e-6 and abs(hi[1] - lo[1] - 14.0) < 1e-6
+    assert abs(lo[1] - y["ground"]) < 1e-6 and abs(hi[1] - lo[1] - height) < 1e-6
     for p in _data()[1][0].parts:                       # the whole bar, cards and pipes included
         for x, vy, z in p.vertices:
             assert lx0 <= x <= lx1 and lz0 <= z <= lz1 and vy >= y["ground"] - 1e-6, p.name
+
+
+def test_nothing_of_the_bar_sinks_into_the_bank_mud():
+    # Final review M-11: turned to yaw 35, the bar's north-west corner and the storefront's west end once reached 0.3-0.4 m
+    # into the mud band (``forest.Bank``, Z -170..-150) that rises over the forest floor; no vertex is under the mud now.
+    bank = forest.Bank(layout.stream("forest-bank"))           # the forest sector's own draws: the same surface
+    (mx0, mx1), (mz0, mz1) = layout.FOREST_X, layout.FOREST_BANK_Z
+    for p in _data()[1][0].parts:
+        for x, vy, z in p.vertices:
+            if mx0 <= x <= mx1 and mz0 <= z <= mz1:
+                assert vy >= bank.top(x, z), p.name
+
+
+def test_the_roof_neon_stands_clear_over_the_roof_edge():
+    # Final review M-12: the neon's lower edge is at least 0.5 m over the roof edge's top, so the two never read as one.
+    parts = _parts()
+    edge = max(g.bounds([parts[f"yarol-edge-{k}"]])[1][1] for k in "nswe")
+    assert g.bounds([parts["yarol-neon"]])[0][1] >= edge + 0.5 - 1e-6
 
 
 def _normal(m):
@@ -48,22 +68,23 @@ def test_cards_face_yaw_35_and_show_their_front_to_the_viewers():
     for name in ("yarol-storefront", "yarol-neon"):
         m = _parts()[name]
         n = _normal(m)
-        assert abs(math.degrees(math.atan2(n[0], n[2])) - 35.0) < 5.0 and abs(n[1]) < 1e-6, name
+        assert abs(math.degrees(math.atan2(n[0], n[2])) - layout.YAROL_YAW) < 5.0 and abs(n[1]) < 1e-6, name
         mid = [sum(v[i] for v in m.vertices) / 4 for i in range(3)]
         for eye in ((layout.SITE_CENTRE[0], mid[1], layout.SITE_CENTRE[1]), (west[0], mid[1], west[2])):
             assert n[0] * (eye[0] - mid[0]) + n[2] * (eye[2] - mid[2]) > 0.0, (name, eye)
     f = _parts()["yarol-storefront"]
     lo, hi = g.bounds([f])
-    assert abs((hi[1] - lo[1]) - 16.0 * 1086 / 1448) < 1e-3
-    assert abs(lo[1] - y["ground"] - 0.2) < 1e-6
+    _, tall, bottom, _ = layout.YAROL_FACADE
+    assert abs((hi[1] - lo[1]) - tall) < 1e-3
+    assert abs(lo[1] - y["ground"] - bottom) < 1e-6
     wall = _parts()["yarol-body"]
     assert hi[1] <= g.bounds([wall])[1][1]                                    # the card sits on the wall
     assert g.bounds([_parts()["yarol-neon"]])[0][1] >= g.bounds([wall])[1][1]  # the neon is over the roof, off the card
 
 
 def test_uvs_upright_and_not_mirrored():
-    # seen from the front the image's left edge (U 0) is on the viewer's left: along (cos 35, -sin 35) = viewer's right is -that
-    right = (-math.cos(math.radians(35.0)), math.sin(math.radians(35.0)))
+    # seen from the front the image's left edge (U 0) is on the viewer's left: along (cos yaw, -sin yaw) = viewer's right is -that
+    right = (-math.cos(math.radians(layout.YAROL_YAW)), math.sin(math.radians(layout.YAROL_YAW)))
     for name in ("yarol-storefront", "yarol-neon"):
         m = _parts()[name]
         pts = {uv: v for uv, v in zip(m.uv, m.vertices)}

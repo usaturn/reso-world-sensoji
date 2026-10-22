@@ -238,12 +238,15 @@ BANK_ROW = (1, (-170.0, -152.0), BANK_PLANTS)
 # r13 決めたこと 7 (Yarol's lot, Task 6): no card of the forest reaches into it, seen in plan (the slot's whole quad).
 YAROL_LOT = ((-440.0, -400.0), (-200.0, -150.0))
 # r13 決めたこと 8 (Task 6): the bar Yarol east of the west bridge's south end. The building's box, its storefront card
-# (the image's aspect 1448 x 1086) and the roof neon (14 x 3.5 m), all facing north (+Z, toward the river and the site).
-YAROL_BUILDING = ((-432.0, -408.0), (-186.0, -172.0), 14.0)       # X range, Z range, height: the box before the turn
+# (the image's aspect 1448 x 1086) and the roof neon (14 x 3.5 m), built facing north (+Z) and then turned to YAROL_YAW.
+# Final review M-11: the turned bar stands wholly south of the bank's mud band (FOREST_BANK_Z), which rises over the
+# forest floor; its north-west corner reaches Z -171.4.
+YAROL_BUILDING = ((-432.0, -408.0), (-191.0, -177.0), 14.0)       # X range, Z range, height: the box before the turn
 YAROL_YAW = 35.0                      # Ruling 7: the storefront faces this far clockwise from north (the building turns about its centre)
-YAROL_LOT_PLOT = ((-438.0, -402.0), (-197.0, -161.0))             # holds the turned building, card and neon; inside YAROL_LOT
+YAROL_LOT_PLOT = ((-438.0, -402.0), (-197.0, -170.0))             # holds the turned building, card and neon; inside YAROL_LOT
 YAROL_FACADE = (16.0, 16.0 * 1086 / 1448, 0.2, 0.15)               # card width, height, bottom over the ground, off the wall
-YAROL_NEON = (14.0, 3.5, 0.4, 0.2)                                  # width, height, bottom over the roof edge, off the card
+YAROL_ROOF_EDGE = (0.4, 0.5)                                         # the roof edge's thickness, height over the roof
+YAROL_NEON = (14.0, 3.5, 0.5, 0.2)    # width, height, bottom over the roof edge's top (final review M-12), off the card
 # r13 決めたこと 13 (Task 11): the slum across the river (sector ``southbank``), the user's eight pictures (``cards.CARDS``,
 # atlas ``slum-a``) as upright cards facing SITE_CENTRE; no tower stands there any more (``_backdrop`` leaves the boxes
 # of ``slum``, ``ring-a`` and ``ring-b`` across the river out once they are generated). Three districts (x range, z
@@ -864,23 +867,8 @@ def _card_foot(card: dict[str, Any]) -> float:
 
 
 def _in_yarol_lot(ends: tuple[tuple[float, float], tuple[float, float]]) -> bool:
-    """Whether a card's segment in plan (its quad's ends) touches YAROL_LOT (Liang-Barsky clipping)."""
-    (ax, az), (bx, bz) = ends
-    t0, t1 = 0.0, 1.0
-    for p, q in ((-(bx - ax), ax - YAROL_LOT[0][0]), (bx - ax, YAROL_LOT[0][1] - ax),
-                 (-(bz - az), az - YAROL_LOT[1][0]), (bz - az, YAROL_LOT[1][1] - az)):
-        if abs(p) < 1e-12:
-            if q < 0.0:
-                return False
-            continue
-        t = q / p
-        if p < 0.0:
-            t0 = max(t0, t)
-        else:
-            t1 = min(t1, t)
-        if t0 > t1:
-            return False
-    return True
+    """Whether a card's segment in plan (its quad's ends) touches YAROL_LOT (``_clip``)."""
+    return _clip(ends, YAROL_LOT) is not None
 
 
 def _turn(x: float, z: float, views: list[list[float]]) -> float:
@@ -2154,7 +2142,8 @@ def _yarol() -> dict[str, Any]:
         "yaw": YAROL_YAW, "centre": [xc, (z0 + z1) / 2],
         "building": {"min": [x0, ground, z0], "max": [x1, ground + height, z1]},       # before the turn
         "facade": {"x": xc, "z": z1 + foff, "width": fw, "height": round(fh, 3), "bottom": round(ground + fbottom, 3)},
-        "neon": {"x": xc, "z": z1 + foff + noff, "width": nw, "height": nh, "bottom": round(ground + height + nbottom, 3)},
+        "neon": {"x": xc, "z": z1 + foff + noff, "width": nw, "height": nh,
+                 "bottom": round(ground + height + YAROL_ROOF_EDGE[1] + nbottom, 3)},
     }
 
 

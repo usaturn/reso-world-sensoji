@@ -1,0 +1,193 @@
+"""Image cards (r13 決めたこと 11, Task 10): a catalogue of pictures cut out on transparent, each fitted into one slot of a
+4096 x 4096 atlas, and the quads that stand them in the world. No Pillow: the layout and the sector modules read it
+(``cards_bake`` bakes the atlases for the signs bake).
+
+The forest keeps its own catalogue and atlases (``mayoiga``); every later set of cards (the park's trees, the slum, the
+river's vistas) is listed here. A set lives in ``assets/<folder>/``: ``source/`` holds the originals, ``cards/`` and
+``cards.json`` what ``uv run python assets/cards/tools/prepare.py --src assets/<folder>/source --out assets/<folder>``
+made of them (committed output): each card exactly one slot of its shape, the picture standing on the slot's bottom
+edge, centred, inside a 16 px transparent margin; ``content`` is its box.
+
+Slots come in two shapes (``SHAPES``): portrait, 1024 x 1536, and wide, 1536 x 1024. An atlas lists its cards in order;
+each takes the first free place on a GRID px grid, row by row from the top left (``pack``), so seven portraits and a
+wide strip, or seven wide strips and a portrait, share one atlas. The material of atlas ``park-a`` is ``park_a``
+(``material``; the sign bake writes ``artifacts/asakusa01/signs/park-a.png``).
+
+Placing a card: ``size`` is its picture's (content box's) height or width in metres, as the catalogue's ``size`` says;
+``bottom`` the picture's foot; (x, z) the picture's horizontal middle; ``yaw`` the bearing its front faces (degrees,
+0 = +Z, 90 = +X). ``card`` builds one upright quad, ``crossed`` two at right angles through the same axis, the second
+mirrored (a tree seen from the air or from the side does not read flat). ``ends`` gives a quad's ends in plan.
+"""
+from __future__ import annotations
+
+import json
+import math
+from functools import lru_cache
+from typing import Any, Literal, NamedTuple
+
+from modeling.asakusa01 import PROJECT_ROOT
+from modeling.asakusa01 import geometry as g
+
+ASSETS = PROJECT_ROOT / "assets"
+ATLAS_SIZE = 4096
+GRID = 512
+SHAPES: dict[str, tuple[int, int]] = {"portrait": (1024, 1536), "wide": (1536, 1024)}
+
+
+class Card(NamedTuple):
+    folder: str                                          # assets/<folder>/: source/, cards/, cards.json
+    shape: Literal["portrait", "wide"]
+    size: tuple[Literal["height", "width"], float, float]    # the picture's height (or width): least and most, metres
+
+
+CARDS: dict[str, Card] = {
+    # r13 決めたこと 12: Shinjuku Imperial Park's trees, the user's images of 2026-10-22 (docs_draft/park/). Willows stand
+    # by the pond only; the treeline is a wide strip of mixed trees for the park's south and north edges. Oka Dojo's
+    # garden takes the sakura and the black pine smaller (``layout.DOJO_TREES``).
+    "zelkova": Card("park", "portrait", ("height", 20.0, 30.0)),          # ケヤキ
+    "ginkgo": Card("park", "portrait", ("height", 20.0, 30.0)),           # イチョウ
+    "camphor": Card("park", "portrait", ("height", 20.0, 28.0)),          # クスノキ
+    "black-pine": Card("park", "portrait", ("height", 10.0, 16.0)),       # クロマツ
+    "sakura": Card("park", "portrait", ("height", 10.0, 15.0)),           # 桜
+    "momiji": Card("park", "portrait", ("height", 8.0, 12.0)),            # モミジ
+    "willow": Card("park", "portrait", ("height", 10.0, 15.0)),           # ヤナギ
+    "park-treeline": Card("park", "wide", ("height", 20.0, 30.0)),        # 木立の帯
+}
+
+ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing order
+    "park-a": ("zelkova", "ginkgo", "camphor", "black-pine", "sakura", "momiji", "willow", "park-treeline"),
+}
+
+
+def pack(shapes: list[str]) -> list[tuple[int, int, int, int]]:
+    """Places for slots of ``shapes`` in one atlas, in order: each at the first free place on the GRID, scanning rows
+    from the top and each row from the left. Boxes are (left, top, right, bottom) in pixels, rows from the top."""
+    cells = ATLAS_SIZE // GRID
+    used = [[False] * cells for _ in range(cells)]
+    out = []
+    for shape in shapes:
+        w, h = SHAPES[shape][0] // GRID, SHAPES[shape][1] // GRID
+        spot = next(((cx, cy) for cy in range(cells - h + 1) for cx in range(cells - w + 1)
+                     if not any(used[cy + j][cx + i] for j in range(h) for i in range(w))), None)
+        if spot is None:
+            raise ValueError(f"no room for a {shape} slot after {len(out)} slots")
+        cx, cy = spot
+        for j in range(h):
+            for i in range(w):
+                used[cy + j][cx + i] = True
+        out.append((cx * GRID, cy * GRID, (cx + w) * GRID, (cy + h) * GRID))
+    return out
+
+
+def atlas_of(name: str) -> str:
+    for atlas, names in ATLASES.items():
+        if name in names:
+            return atlas
+    raise KeyError(name)
+
+
+def material(atlas: str) -> str:
+    """The material that draws ``atlas`` (``materials.MATERIALS``)."""
+    return atlas.replace("-", "_")
+
+
+@lru_cache(maxsize=None)
+def _places(atlas: str) -> dict[str, tuple[int, int, int, int]]:
+    names = ATLASES[atlas]
+    return dict(zip(names, pack([CARDS[n].shape for n in names])))
+
+
+def slot_px(name: str) -> tuple[int, int, int, int]:
+    """The card's slot (left, top, right, bottom) in pixels of its atlas, rows from the top."""
+    return _places(atlas_of(name))[name]
+
+
+def uv_rect(name: str) -> tuple[float, float, float, float]:
+    """The slot as (u0, v0, u1, v1) with V up from the image's bottom, like ``mayoiga.uv_rect``."""
+    left, top, right, bottom = slot_px(name)
+    return (left / ATLAS_SIZE, 1.0 - bottom / ATLAS_SIZE, right / ATLAS_SIZE, 1.0 - top / ATLAS_SIZE)
+
+
+@lru_cache(maxsize=None)
+def table(folder: str) -> dict[str, dict[str, list[int]]]:
+    """``assets/<folder>/cards.json``, as the prepare tool wrote it."""
+    return json.loads((ASSETS / folder / "cards.json").read_text(encoding="utf-8"))
+
+
+def content(name: str) -> tuple[float, float, float, float]:
+    """The picture's box inside its slot as fractions (x0, y0, x1, y1): x from the slot's left edge, y from its BOTTOM
+    edge (V up, like ``uv_rect``)."""
+    entry = table(CARDS[name].folder)[name]
+    w, h = entry["slot"]
+    x0, y0, x1, y1 = entry["content"]                # pixels, origin at the slot's top left
+    return (x0 / w, 1.0 - y1 / h, x1 / w, 1.0 - y0 / h)
+
+
+def quad_size(name: str, size: float) -> tuple[float, float]:
+    """The whole slot's width and height in metres when the picture's height (or width, as the catalogue says) is
+    ``size``."""
+    x0, y0, x1, y1 = content(name)
+    w_px, h_px = SHAPES[CARDS[name].shape]
+    if CARDS[name].size[0] == "height":
+        h = size / (y1 - y0)
+        return h * w_px / h_px, h
+    w = size / (x1 - x0)
+    return w, w * h_px / w_px
+
+
+def extent(name: str, size: float) -> tuple[float, float]:
+    """The picture's own width and height in metres at ``size``."""
+    w, h = quad_size(name, size)
+    x0, y0, x1, y1 = content(name)
+    return (x1 - x0) * w, (y1 - y0) * h
+
+
+def ends(name: str, x: float, z: float, size: float, yaw: float,
+         mirror: bool = False) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The quad's left and right ends in plan, as a viewer facing its front sees them."""
+    w, _ = quad_size(name, size)
+    x0, _, x1, _ = content(name)
+    mid = 1.0 - (x0 + x1) / 2 if mirror else (x0 + x1) / 2      # the picture's middle, from the quad's left end
+    a = math.radians(yaw)
+    rx, rz = -math.cos(a), math.sin(a)                          # to the viewer's right
+    return ((x - rx * mid * w, z - rz * mid * w), (x + rx * (1.0 - mid) * w, z + rz * (1.0 - mid) * w))
+
+
+def _quad(name: str, x: float, z: float, bottom: float, size: float, yaw: float,
+          mirror: bool) -> tuple[list[g.Vec3], list[tuple[float, float]]]:
+    """One card's corners (left bottom, right bottom, right top, left top, seen from the front), wound to face ``yaw``,
+    and their UVs."""
+    u0, v0, u1, v1 = uv_rect(name)
+    _, h = quad_size(name, size)
+    y0 = bottom - content(name)[1] * h
+    (lx, lz), (rx, rz) = ends(name, x, z, size, yaw, mirror)
+    left_u, right_u = (u1, u0) if mirror else (u0, u1)
+    verts = [(lx, y0, lz), (rx, y0, rz), (rx, y0 + h, rz), (lx, y0 + h, lz)]
+    uv = [(left_u, v0), (right_u, v0), (right_u, v1), (left_u, v1)]
+    n = g.face_normal(verts)
+    a = math.radians(yaw)
+    if n[0] * math.sin(a) + n[2] * math.cos(a) < 0.0:
+        verts, uv = verts[::-1], uv[::-1]
+    return verts, uv
+
+
+def card(part: str, name: str, x: float, z: float, bottom: float, size: float, yaw: float,
+         mirror: bool = False) -> g.MeshData:
+    """One upright card as a single quad with explicit UVs (see the module doc), in its atlas's material."""
+    verts, uv = _quad(name, x, z, bottom, size, yaw, mirror)
+    return g.MeshData(part, tuple(verts), ((0, 1, 2, 3),), material(atlas_of(name)), tuple(uv))
+
+
+def crossed(part: str, name: str, x: float, z: float, bottom: float, size: float, yaw: float,
+            mirror: bool = False) -> g.MeshData:
+    """Two cards crossed at right angles through the picture's middle: one facing ``yaw``, the other ``yaw`` + 90 and
+    mirrored the other way, so the two sides of the cross do not repeat each other. One mesh of two quads."""
+    a, ua = _quad(name, x, z, bottom, size, yaw, mirror)
+    b, ub = _quad(name, x, z, bottom, size, yaw + 90.0, not mirror)
+    return g.MeshData(part, tuple(a + b), ((0, 1, 2, 3), (4, 5, 6, 7)), material(atlas_of(name)), tuple(ua + ub))
+
+
+def placed(c: dict[str, Any], cross: bool = True) -> g.MeshData:
+    """A card the layout placed (``id``, ``kind``, ``x``, ``z``, ``bottom``, ``size``, ``yaw``, ``mirror``)."""
+    build = crossed if cross else card
+    return build(c["id"], c["kind"], c["x"], c["z"], c["bottom"], c["size"], c["yaw"], c["mirror"])

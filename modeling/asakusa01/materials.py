@@ -65,7 +65,6 @@ MATERIALS: dict[str, MaterialSpec] = {
     "crane": MaterialSpec((0.85, 0.65, 0.10), metallic=0.5, roughness=0.6),
     "led": MaterialSpec((0.02, 0.02, 0.02), emission=(0.25, 0.85, 1.0), emission_strength=3.0),
     "neon_red": MaterialSpec((0.02, 0.0, 0.0), emission=(1.0, 0.08, 0.05), emission_strength=3.0),
-    "tree": MaterialSpec((0.08, 0.17, 0.06), roughness=0.95),
     "marker": MaterialSpec((1.0, 0.1, 0.6), emission=(1.0, 0.1, 0.6), emission_strength=5.0),
     # Stage 4a fittings: eave LED lines, cables, cameras, paper lanterns over Nakamise.
     "led_magenta": MaterialSpec((0.02, 0.0, 0.02), emission=(1.0, 0.1, 0.6), emission_strength=4.0),
@@ -192,17 +191,17 @@ MATERIALS: dict[str, MaterialSpec] = {
     "yarol": MaterialSpec((1.0, 1.0, 1.0), image="yarol", tile=1.0, unlit="Cutout", cutoff=0.5),
     "yarol_neon": MaterialSpec((1.0, 1.0, 1.0), image="yarol-neon", tile=1.0, unlit="Cutout", cutoff=0.5),
     # r13 決めたこと 9: Oka Dojo's gate plaque (gold brush letters on dark wood) and the cloth with the cherry-blossom
-    # crest (the banners on the image's left half, the noren on its right), and phase A's interim trees: pale-pink
-    # cherries and dark-green pines (decision 12 swaps them for cards).
+    # crest (the banners on the image's left half, the noren on its right). Its trees are cards (``park_a``).
     "dojo_plaque": MaterialSpec((1.0, 1.0, 1.0), image="dojo-plaque", tile=1.0, unlit="Opaque"),
     "dojo_banner": MaterialSpec((1.0, 1.0, 1.0), image="dojo-banner", tile=1.0, unlit="Opaque"),
-    "dojo_sakura": MaterialSpec((0.92, 0.56, 0.66), roughness=0.9),
-    "dojo_pine": MaterialSpec((0.025, 0.07, 0.03), roughness=0.9),
     # r13 決めたこと 10: Hanayashiki's neon signs (``hanayashiki-signs``: glowing letters on transparent, unlit Cutout like
     # ``yarol_neon``), a violet neon for its bands and rims, and the red paint of its rides.
     "hana_signs": MaterialSpec((1.0, 1.0, 1.0), image="hanayashiki-signs", tile=1.0, unlit="Cutout", cutoff=0.5),
     "neon_violet": MaterialSpec((0.02, 0.0, 0.03), emission=(0.62, 0.18, 1.0), emission_strength=4.0),
     "hana_red": MaterialSpec((0.55, 0.03, 0.04), metallic=0.3, roughness=0.45),
+    # r13 決めたこと 11, 12: the image cards of ``cards.ATLASES`` (``cards.material``): the park's trees and treeline and
+    # Oka Dojo's trees. Crossed cards are seen from every side, so both faces draw (Sidedness ``Double``).
+    "park_a": MaterialSpec((1.0, 1.0, 1.0), image="park-a", tile=1.0, unlit="Cutout", cutoff=0.5, sidedness="Double"),
 }
 
 

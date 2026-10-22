@@ -17,13 +17,14 @@ each, every part in world coordinates:
 - ``dojo-garden``: the gravel courtyard, the stone path from the street through the gate to the hall's steps, the pond
   (``pond``) in a stone rim with stones on its shore, the vermilion arched bridge over it, stepping stones from the
   bridge to the path and the annex, four stone lanterns and three garden rocks
-- ``dojo-trees``: phase A's interim trees, pale-pink cherries and dark-green tiered pines (decision 12 swaps them for
-  cross cards)
+- ``dojo-trees``: three cherries and three black pines, crossed image cards (decision 12; ``cards.crossed``, the park's
+  atlas ``park-a``)
 - ``dojo-banners``: four banners (幟) with the crest in front of the south wall, facing the street
 
 The crest images are cards (one quad per face, two faces back to back where both sides are seen) listed in each
-object's ``sheets`` with the pond's water; every other part is a closed, outward solid. Ruling 8: the walls and the hall
-back the layout's dojo occluders (``occludes``), which stand with the far scenery.
+object's ``sheets`` with the pond's water and the trees (cards in a two-sided material); every other part is a
+closed, outward solid. Ruling 8: the walls and the hall back the layout's dojo occluders (``occludes``), which stand
+with the far scenery.
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ import math
 from typing import Any
 
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01 import shapes, wa
+from modeling.asakusa01 import cards, shapes, wa
 from modeling.asakusa01.sectors import register
 
 WOOD, DARK, TILE, PLASTER, STONE = "wa_wood", "wa_dark", "wa_tile", "wa_plaster", "wa_stone"
@@ -468,25 +469,7 @@ def garden_parts(d: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
-# --------------------------------------------------------------------------- trees and banners
-
-
-def tree_parts(i: int, t: dict[str, Any], base: float) -> list[g.MeshData]:
-    """Phase A's interim tree ``i``: a cherry is a trunk under a wide pale-pink crown; a pine a trunk with three flat
-    dark-green tiers, each a little off the trunk."""
-    x, z, h, r = t["x"], t["z"], t["height"], t["radius"]
-    if t["kind"] == "sakura":
-        crown = 0.65 * h
-        prof = [(0.5 * r, 0.0), (r, 0.3 * crown), (0.95 * r, 0.6 * crown), (0.55 * r, 0.88 * crown), (0.0, crown)]
-        return [g.cylinder(f"tree-{i}-trunk", (x, base + 0.25 * h, z), 0.26, 0.5 * h + 0.3, 8, WOOD),
-                wa.lathe(f"tree-{i}-crown", (x, base + h - crown, z), prof, 8, "dojo_sakura")]
-    parts = [g.cylinder(f"tree-{i}-trunk", (x, base + 0.42 * h, z), 0.22, 0.84 * h + 0.3, 8, WOOD)]
-    for k, (y, rr) in enumerate(((0.42, 1.0), (0.64, 0.78), (0.84, 0.5))):
-        off = 0.6 * r * (1 - rr) * (1 if k % 2 else -1)
-        tier = 0.2 * h
-        prof = [(0.35 * rr * r, 0.0), (rr * r, 0.3 * tier), (0.75 * rr * r, 0.65 * tier), (0.0, tier)]
-        parts.append(wa.lathe(f"tree-{i}-tier{k}", (x + off, base + y * h, z - off), prof, 8, "dojo_pine"))
-    return parts
+# --------------------------------------------------------------------------- banners
 
 
 def banner_parts(i: int, x: float, z: float, y0: float) -> list[g.MeshData]:
@@ -508,7 +491,7 @@ def dojo_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     origin = (0.0, 0.0, 0.0)
 
     def assembly(name: str, parts: list[g.MeshData], occludes: str | None = None) -> g.Assembly:
-        sheets = [p.name for p in parts if p.material in ("dojo_plaque", "dojo_banner", "pond")]
+        sheets = [p.name for p in parts if p.material in ("dojo_plaque", "dojo_banner", "pond", "park_a")]
         meta: dict[str, Any] = {"refine": REFINE}
         if sheets:
             meta["sheets"] = sheets
@@ -516,8 +499,7 @@ def dojo_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             meta["occludes"] = [o["id"] for o in d["occluders"] if o["id"].startswith(f"dojo-{occludes}-")]
         return g.Assembly(name, f"dojo-{name}", "dojo", origin, parts, meta)
 
-    base = d["court_y"] - 0.1
-    trees = [p for i, t in enumerate(d["trees"]) for p in tree_parts(i, t, base)]
+    trees = [cards.placed(t) for t in d["trees"]]          # 決めたこと 12: crossed image cards
     banners = [p for i, (x, z) in enumerate(d["banners"]) for p in banner_parts(i, x, z, d["ground"])]
     return [assembly("walls", wall_parts(d), "wall"), assembly("gate", gate_parts(d)), assembly("hall", hall_parts(d), "hall"),
             assembly("annex", annex_parts(d)), assembly("garden", garden_parts(d)), assembly("trees", trees),

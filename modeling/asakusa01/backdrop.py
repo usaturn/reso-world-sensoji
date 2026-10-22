@@ -2,8 +2,8 @@
 
 Box groups (rings, slum, north bank, Rokku; r11 the river ends and the riverside blocks; r13a the park's rim)
 become one mesh per group; the landmarks (Tokyo Tower, central district, church, mosque) are one mesh each (r13a:
-Hanayashiki left for its own sector ``hanayashiki``). r13a's Shinjuku Imperial Park is three: its ground, its pond and
-its trees. The Sky Tree is a Meshy model (#93,
+Hanayashiki left for its own sector ``hanayashiki``). r13a's Shinjuku Imperial Park is four: its ground, its pond, its
+trees and its treeline (image cards). The Sky Tree is a Meshy model (#93,
 ``skytree``) in place of stage 1's procedural trunk and decks.
 
 Stage 6 dresses the boxes (Spec 4.2, 5.1-1) while keeping their layout footprints: baked window bands
@@ -23,11 +23,11 @@ import random
 from typing import Any
 
 from modeling.asakusa01 import SEED
-from modeling.asakusa01 import far_ads
+from modeling.asakusa01 import cards, far_ads
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import shapes
-from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, PARK_PATH_LIFT,
-                                      PARK_TREE_HALF, RIVER_Z, SKYTREE, lawn_y, park_edge_z)
+from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, PARK_PATH_LIFT, RIVER_Z,
+                                      SKYTREE, lawn_y, park_edge_z)
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR, PROXY
 from modeling.asakusa01.sectors import register
@@ -451,21 +451,20 @@ def park_pond_parts(park: dict[str, Any]) -> list[g.MeshData]:
     return parts + [_stone(f"pond-stone-{i:02d}", (x, y, z), r, h) for i, (x, y, z, r, h) in enumerate(park["stones"])]
 
 
-def park_tree_parts(park: dict[str, Any]) -> list[g.MeshData]:
-    """Phase A's interim trees (決めたこと 6): the r12 park's tapered boxes, sunk a little into the ground."""
-    foot = 2 * PARK_TREE_HALF
-    return [shapes.frustum(f"park-tree-{i:03d}", (x, y, z), (foot, foot), (0.5, 0.5), h, "tree")
-            for i, (x, y, z, h) in enumerate(park["trees"])]
-
-
 def park_assemblies(item: dict[str, Any]) -> list[g.Assembly]:
-    """Shinjuku Imperial Park as three objects: its ground (lawn and paths), its pond and its trees."""
+    """Shinjuku Imperial Park as four objects: its ground (lawn and paths), its pond, its trees (決めたこと 12: crossed
+    image cards, ``cards.crossed``) and its treeline (single cards along the south and north edges, facing the site)."""
     ground, pond = park_ground_parts(item), park_pond_parts(item)
+    trees = [cards.placed(t) for t in item["trees"]]
+    line = [cards.placed(s, cross=False) for s in item["treeline"]]
     return [g.Assembly("park", "backdrop-park-ground", "backdrop", (0.0, 0.0, 0.0), ground,
                        {"sheets": [p.name for p in ground]}),
             g.Assembly("park", "backdrop-park-pond", "backdrop", (0.0, 0.0, 0.0), pond,
                        {"sheets": ["pond-water", "pond-bank"]}),
-            g.Assembly("park", "backdrop-park-trees", "backdrop", (0.0, 0.0, 0.0), park_tree_parts(item), {})]
+            g.Assembly("park", "backdrop-park-trees", "backdrop", (0.0, 0.0, 0.0), trees,
+                       {"sheets": [p.name for p in trees]}),
+            g.Assembly("park", "backdrop-park-treeline", "backdrop", (0.0, 0.0, 0.0), line,
+                       {"sheets": [p.name for p in line]})]
 
 
 SPECIAL = {"tokyo-tower": tokyo_tower_parts, "central": central_parts, "church": church_parts, "mosque": mosque_parts}

@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from modeling.asakusa01 import PROJECT_ROOT, mayoiga_bake
+from modeling.asakusa01 import PROJECT_ROOT, cards_bake, mayoiga_bake
 from modeling.asakusa01.materials import MATERIALS, SIGN_DIR
 from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, GARLAND, HOLO_TEXTS, SHOP_NAMES, SPONSORS,
                                         SPRITES, STRIPS, TICKER_TEXT)
@@ -438,6 +438,7 @@ def textures() -> dict[str, Image.Image]:
     out["dojo-plaque"] = dojo_plaque()                  # r13 決めたこと 9: Oka Dojo's plaque and its crest cloth
     out["dojo-banner"] = dojo_banner()
     out["hanayashiki-signs"] = hanayashiki_signs()      # r13 決めたこと 10: Hanayashiki's neon signs
+    out |= cards_bake.atlases()                          # r13 決めたこと 11, 12: the image cards (park-a)
     return out
 
 

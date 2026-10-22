@@ -5,7 +5,8 @@ import math
 from functools import cache
 
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01 import layout
+from modeling.asakusa01 import cards, layout
+from modeling.asakusa01.dojo import WALL_THICK
 from modeling.asakusa01.sectors import resource_report, sector_assemblies
 from tests.test_wa import _paired_edges
 
@@ -236,10 +237,10 @@ def test_garden_keeps_its_pieces_apart():
     assert all(_plan_apart(pond, b, 1.0) for b in (hall, annex, gate))
     path = g.bounds([p for p in _parts("dojo-garden") if p.name.startswith("path-")])
     assert all(_distance(((path[0][0]), z), rim) >= 2.0 for z in (path[0][2] + k for k in range(int(path[1][2] - path[0][2]))))
-    for i, t in enumerate(d["trees"]):
-        canopy = _bounds_named(f"tree-{i}-")
-        assert all(_plan_apart(canopy, b, 0.3) for b in (hall, annex, gate)), i
-        assert _distance((t["x"], t["z"]), rim) >= t["radius"], i
+    for t in d["trees"]:
+        canopy = g.bounds([_part(t["id"])])
+        assert all(_plan_apart(canopy, b, 0.3) for b in (hall, annex, gate)), t["id"]
+        assert _distance((t["x"], t["z"]), rim) >= cards.extent(t["kind"], t["size"])[0] / 2, t["id"]
     for i, (x, z) in enumerate(d["lanterns"]):
         lo, hi = _bounds_named(f"lantern-{i}-")
         assert _distance((x, z), rim) >= (hi[0] - lo[0]) / 2 + 0.3, i
@@ -269,7 +270,33 @@ def test_sheets_are_the_water_and_the_cards():
     for a in _data()[1]:
         for name in a.meta.get("sheets", ()):
             p = next(q for q in a.parts if q.name == name)
-            assert p.material in (*CARD_MATERIALS, "pond"), name
+            assert p.material in (*CARD_MATERIALS, "pond", "park_a"), name
+
+
+def test_trees_are_crossed_cherry_and_pine_cards_inside_the_wall():
+    # 決めたこと 12: the garden's trees are crossed image cards (two upright quads at right angles) of cherries 8-11 m and
+    # black pines 7-10 m (the picture's height), standing on the courtyard (their foot a little under its top), every
+    # quad inside the wall's inner face.
+    d = _dojo()
+    (xw, xe), (zs, zn) = d["wall"]["x"], d["wall"]["z"]
+    inner = max(WALL_THICK) / 2 + 0.3
+    ranges = {"sakura": layout.DOJO_SAKURA_H, "black-pine": layout.DOJO_PINE_H}
+    trees = _parts("dojo-trees")
+    assert len(trees) == len(d["trees"]) == 6 and {t["kind"] for t in d["trees"]} == set(ranges)
+    for t in d["trees"]:
+        m = _part(t["id"])
+        normals = [g.face_normal([m.vertices[i] for i in f]) for f in m.faces]
+        assert len(normals) == 2 and all(abs(n[1]) < 1e-9 for n in normals) and abs(g.dot(*normals)) < 1e-9
+        _, cy0, _, cy1 = cards.content(t["kind"])
+        lo, hi = ranges[t["kind"]]
+        for f in m.faces:
+            ys = [m.vertices[i][1] for i in f]
+            y0, y1 = min(ys), max(ys)
+            assert lo - 1e-6 <= (cy1 - cy0) * (y1 - y0) <= hi + 1e-6, t["id"]
+            assert d["court_y"] - 0.5 <= y0 + cy0 * (y1 - y0) < d["court_y"], t["id"]       # the picture's foot
+            for i in f:
+                x, _, z = m.vertices[i]
+                assert xw + inner <= x <= xe - inner and zs + inner <= z <= zn - inner, (t["id"], x, z)
 
 
 def test_triangles_stay_in_the_budget():

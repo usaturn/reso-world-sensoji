@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from modeling.asakusa01 import fittings, signage
+from modeling.asakusa01 import fittings, layout, signage
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.layout import (GROUND_RADIUS, RIVER_HALF_X, RIVER_Z, WATER_LIFT, ring_height)
 from modeling.asakusa01.sectors import register
@@ -69,7 +69,15 @@ def _solid(b: dict[str, Any], material: str) -> g.MeshData:
 
 def levee_parts(data: dict[str, Any]) -> list[g.MeshData]:
     lv = data["levee"]
-    parts = [_solid(lv["body"], "levee"), _solid(lv["parapet"], "levee")]
+    # r11: the west bridge's deck passes over the levee, so body and parapet are cut at the bridge's X range (the deck
+    # fills the gap): the west piece keeps the layout name, the east piece gets an "-e" suffix.
+    x0, x1 = data["bridge"]["x"]
+    parts = []
+    for key in ("body", "parapet"):
+        b = lv[key]
+        west = {**b, "max": [x0, *b["max"][1:]]}
+        east = {**b, "id": f"{b['id']}-e", "min": [x1, *b["min"][1:]]}
+        parts += [_solid(west, "levee"), _solid(east, "levee")]
     parts += [_solid(t, "levee") for t in lv["treads"]]
     parts += [_solid(b, "rail") for b in lv["barriers"]]
     return parts
@@ -204,6 +212,73 @@ def river_adverts(data: dict[str, Any]) -> list[g.Assembly]:
     return out
 
 
+# --------------------------------------------------------------------------- r11: sludge and driftwood
+
+FLOTSAM_BLOBS, FLOTSAM_LOGS = 14, 8
+FLOTSAM_X = 140.0                  # scattered across X +-140 in front of the site
+FLOTSAM_BANK = (6.0, 25.0)         # distance from the north or the south bank
+FLOTSAM_FLOAT = 0.05               # lift above water_level
+
+
+def _blob(name: str, x: float, y: float, z: float, rx: float, ry: float, rz: float, yaw: float) -> g.MeshData:
+    """A squashed sphere (8 around, 5 rings) of black sludge, turned by ``yaw`` about Y."""
+    rings, around = 5, 8
+    verts: list[g.Vec3] = [(0.0, ry, 0.0)]
+    for i in range(1, rings):
+        phi = math.pi * i / rings
+        for k in range(around):
+            th = 2 * math.pi * k / around
+            verts.append((rx * math.sin(phi) * math.cos(th), ry * math.cos(phi), rz * math.sin(phi) * math.sin(th)))
+    verts.append((0.0, -ry, 0.0))
+    faces = [(0, 1 + (k + 1) % around, 1 + k) for k in range(around)]
+    for i in range(rings - 2):
+        a, b = 1 + i * around, 1 + (i + 1) * around
+        faces += [(a + k, a + (k + 1) % around, b + (k + 1) % around, b + k) for k in range(around)]
+    last, base = len(verts) - 1, 1 + (rings - 2) * around
+    faces += [(last, base + k, base + (k + 1) % around) for k in range(around)]
+    m = g.mesh(name, verts, faces, "mud")
+    return g.outward(g.transformed(m, math.radians(yaw), (x, y, z)))
+
+
+def flotsam_parts(data: dict[str, Any]) -> list[g.MeshData]:
+    """14 sludge lumps and 8 driftwood logs on the black river, 6-25 m off either bank, clear of the adverts."""
+    rng = layout.stream("flotsam")
+    keep = [(g.bounds([p]), p) for a in river_adverts(data) for p in a.parts]
+
+    def spot(margin: float) -> tuple[float, float]:
+        while True:
+            x = rng.uniform(-FLOTSAM_X, FLOTSAM_X)
+            d = rng.uniform(*FLOTSAM_BANK)
+            z = RIVER_Z[0] + d if rng.random() < 0.5 else RIVER_Z[1] - d
+            if all(not (x - margin < hi[0] + RIVER_CLEAR and x + margin > lo[0] - RIVER_CLEAR
+                        and z - margin < hi[2] + RIVER_CLEAR and z + margin > lo[2] - RIVER_CLEAR)
+                   for (lo, hi), _ in keep):
+                return x, z
+
+    parts = []
+    for i in range(FLOTSAM_BLOBS):
+        rx = rng.uniform(0.7, 2.0)
+        x, z = spot(rx + 0.1)
+        ry = rng.uniform(0.15, 0.3)
+        parts.append(_blob(f"sludge-{i}", x, water_level(x, z) + FLOTSAM_FLOAT, z,
+                           rx, ry, rx * rng.uniform(0.6, 1.0), rng.uniform(0.0, 180.0)))
+    for i in range(FLOTSAM_LOGS):
+        length, r = rng.uniform(2.0, 5.0), rng.uniform(0.08, 0.18)
+        yaw = rng.uniform(0.0, math.pi)
+        x, z = spot(length / 2 + 0.1)
+        y = water_level(x, z) + FLOTSAM_FLOAT + r
+        dx, dz = math.cos(yaw) * length / 2, math.sin(yaw) * length / 2
+        bend = rng.uniform(-0.15, 0.15)
+        pts = [(x - dx, y, z - dz), (x - dx / 3, y + 0.04, z - dz / 3 + bend), (x + dx / 3, y + 0.04, z + dz / 3 + bend),
+               (x + dx, y, z + dz)]
+        parts.append(g.tube(f"driftwood-{i}", pts, r, 6, "root"))
+    return parts
+
+
+def river_flotsam(data: dict[str, Any]) -> list[g.Assembly]:
+    return [_assembly("river-flotsam", flotsam_parts(data))]
+
+
 @register("riverside")
 def riverside_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     return [*camera_poles(data),
@@ -212,4 +287,5 @@ def riverside_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
         _assembly("levee", levee_parts(data)),
         _assembly("site-ground", [_solid({"id": "site-ground", **data["site_ground"]}, "wa_paving")]),
         *river_adverts(data),
+        *river_flotsam(data),
     ]

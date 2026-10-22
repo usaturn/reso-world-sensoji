@@ -137,3 +137,38 @@ def test_the_forest_across_the_river_stays_in_view_from_v6():
 def test_river_adverts_triangle_budget():
     # Spec 6.7: 600-800k triangles in all; the river adverts take at most 4,000 of them.
     assert sum(g.triangle_count(p) for a in _adverts() for p in a.parts) <= 4_000
+
+
+def _gap(a_lo, a_hi, b_lo, b_hi):
+    """Plan-view distance between two boxes (0 when they overlap)."""
+    dx = max(a_lo[0] - b_hi[0], b_lo[0] - a_hi[0], 0.0)
+    dz = max(a_lo[2] - b_hi[2], b_lo[2] - a_hi[2], 0.0)
+    return math.hypot(dx, dz)
+
+
+def test_flotsam_floats_in_the_river_clear_of_the_adverts():
+    data = build_layout()
+    (flot,) = [a for a in riverside.river_flotsam(data) if a.name == "river-flotsam"]
+    boxes = [g.bounds([a_p]) for a in riverside.river_adverts(data) for a_p in a.parts]
+    assert len(flot.parts) == 22
+    for p in flot.parts:
+        lo, hi = g.bounds([p])
+        assert lo[2] >= RIVER_Z[0] and hi[2] <= RIVER_Z[1], p.name
+        w = riverside.water_level((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
+        assert lo[1] >= w - 0.3 and hi[1] <= w + 1.0, p.name
+        for blo, bhi in boxes:
+            assert _gap(lo, hi, blo, bhi) >= riverside.RIVER_CLEAR, p.name
+
+
+def test_levee_is_cut_where_the_bridge_crosses_it():
+    data = build_layout()
+    x0, x1 = data["bridge"]["x"]
+    parts = riverside.levee_parts(data)
+    for p in parts:
+        if p.name.startswith(("levee-body", "levee-parapet")):
+            lo, hi = g.bounds([p])
+            assert hi[0] <= x0 or lo[0] >= x1, p.name
+    # the two halves still reach both ends of the levee
+    ends = [g.bounds([p]) for p in parts if p.name.startswith("levee-body")]
+    assert min(lo[0] for lo, _ in ends) == data["levee"]["body"]["min"][0]
+    assert max(hi[0] for _, hi in ends) == data["levee"]["body"]["max"][0]

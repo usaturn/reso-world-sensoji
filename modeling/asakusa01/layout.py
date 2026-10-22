@@ -214,8 +214,9 @@ BANK_ROW = (1, (-170.0, -152.0), BANK_PLANTS)
 YAROL_LOT = ((-440.0, -400.0), (-200.0, -150.0))
 # r13 決めたこと 8 (Task 6): the bar Yarol east of the west bridge's south end. The building's box, its storefront card
 # (the image's aspect 1448 x 1086) and the roof neon (14 x 3.5 m), all facing north (+Z, toward the river and the site).
-YAROL_BUILDING = ((-432.0, -408.0), (-186.0, -172.0), 10.0)       # X range, Z range, height over the ground
-YAROL_LOT_PLOT = ((-434.0, -406.0), (-188.0, -170.0))             # the building plus a 2 m margin (card and neon stand in it)
+YAROL_BUILDING = ((-432.0, -408.0), (-186.0, -172.0), 14.0)       # X range, Z range, height: the box before the turn
+YAROL_YAW = 35.0                      # Ruling 7: the storefront faces this far clockwise from north (the building turns about its centre)
+YAROL_LOT_PLOT = ((-438.0, -402.0), (-197.0, -161.0))             # holds the turned building, card and neon; inside YAROL_LOT
 YAROL_FACADE = (16.0, 16.0 * 1086 / 1448, 0.2, 0.15)               # card width, height, bottom over the ground, off the wall
 YAROL_NEON = (14.0, 3.5, 0.4, 0.2)                                  # width, height, bottom over the roof edge, off the card
 # r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths from the one
@@ -1658,7 +1659,8 @@ def _yarol() -> dict[str, Any]:
     nw, nh, nbottom, noff = YAROL_NEON
     return {
         "lot": {"x": list(YAROL_LOT_PLOT[0]), "z": list(YAROL_LOT_PLOT[1])}, "ground": ground,
-        "building": {"min": [x0, ground, z0], "max": [x1, ground + height, z1]},
+        "yaw": YAROL_YAW, "centre": [xc, (z0 + z1) / 2],
+        "building": {"min": [x0, ground, z0], "max": [x1, ground + height, z1]},       # before the turn
         "facade": {"x": xc, "z": z1 + foff, "width": fw, "height": round(fh, 3), "bottom": round(ground + fbottom, 3)},
         "neon": {"x": xc, "z": z1 + foff + noff, "width": nw, "height": nh, "bottom": round(ground + height + nbottom, 3)},
     }

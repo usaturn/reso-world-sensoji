@@ -1,13 +1,15 @@
 """Sector ``southbank`` (r13 決めたこと 8, Task 6): the south bank across the river, east of the west bridge's end.
 
 Phase A holds one object, the bar Yarol (``southbank-yarol``, one assembly, one mesh), standing on the forest floor at
-X -432 to -408, Z -186 to -172: a dark armoured 10 m box with a roof edge, pipes up its corners and along its sides, the
+X -432 to -408, Z -186 to -172 before the turn: a dark armoured 14 m box with a roof edge, pipes up its corners and along its sides, the
 storefront image (``yarol``, 16 m wide) 0.15 m off the north wall and the blue neon sign (``yarol_neon``, 14 x 3.5 m)
-over the roof edge, both facing north (+Z) toward the river and the site. Every part is in world coordinates. Phase B
+over the roof edge (above the card), both facing yaw 35 degrees (Ruling 7), so the promenade sees them nearly face-on.
+Every part is in world coordinates, the turn baked in. Phase B
 adds the slum cards to this sector.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from modeling.asakusa01 import geometry as g
@@ -31,7 +33,20 @@ def card(name: str, cx: float, z: float, width: float, bottom: float, height: fl
     return m
 
 
+def turned(m: g.MeshData, centre: tuple[float, float], yaw: float) -> g.MeshData:
+    """Turn a part ``yaw`` degrees clockwise (seen from above, north to east) about ``centre``: +Z becomes (sin, cos)."""
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    verts = tuple((centre[0] + (x - centre[0]) * c + (z - centre[1]) * s, y, centre[1] - (x - centre[0]) * s + (z - centre[1]) * c)
+                  for x, y, z in m.vertices)
+    return g.MeshData(m.name, verts, m.faces, m.material, m.uv)
+
+
 def yarol_parts(y: dict[str, Any]) -> list[g.MeshData]:
+    """The bar built facing north, then every part turned to ``y["yaw"]`` about the building's centre (Ruling 7)."""
+    return [turned(m, tuple(y["centre"]), y["yaw"]) for m in _north_parts(y)]
+
+
+def _north_parts(y: dict[str, Any]) -> list[g.MeshData]:
     (x0, gy, z0), (x1, top, z1) = y["building"]["min"], y["building"]["max"]
     xc, zc = (x0 + x1) / 2, (z0 + z1) / 2
     parts = [g.box("yarol-body", (xc, (gy + top) / 2, zc), (x1 - x0, top - gy, z1 - z0), WALL)]

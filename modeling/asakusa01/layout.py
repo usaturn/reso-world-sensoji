@@ -139,7 +139,7 @@ ROAD_TOP, KERB_TOP = 0.11, 0.15    # asphalt 1 cm over the site ground (top 0.10
 EDGE_LINE_IN = 0.25                # the edge lines (and the ends of the stop lines) stand this far in from the kerbs
 STOP_LINE_X = 5.0                  # eastbound stops at X -5, westbound at X +5, each across its own lane
 CROSSWALK_X, CROSSWALK_Z = (-3.0, 3.0), (-7.6, -2.4)   # in front of the Kaminarimon's opening (half width 2.5)
-CROSSWALK_BARS, CROSSWALK_BAR = 7, 0.45
+CROSSWALK_BARS, CROSSWALK_BAR = 6, 0.45
 BOLLARD_Z, BOLLARD_STEP = -1.5, 2.5                    # inside the plaza kerb
 BOLLARD_X = (CROSSWALK_X[1] + 0.5, OUTER_X[0] - 1.0)   # |X|: clear of the crosswalk, clear of the outer buildings
 STUD_X = (7.0, 37.0, 6.0)          # |X| of the studs on the centre line (from, to, step); the crosswalk's side
@@ -393,9 +393,11 @@ def road_top(x: float, z: float) -> float:
 
 def _roadway() -> dict[str, Any]:
     """Kaminarimon-dori on the site and the far roads (Spec 12.3 雷門通り, 川沿いの道路; 決めたこと 1-4)."""
-    (z0, z1), (cx0, cx1) = ROAD_Z, CROSSWALK_X
-    pitch = (cx1 - cx0 - CROSSWALK_BAR) / (CROSSWALK_BARS - 1)
-    bars = [[round(cx0 + i * pitch, 3), round(cx0 + i * pitch + CROSSWALK_BAR, 3)] for i in range(CROSSWALK_BARS)]
+    (z0, z1), cx1 = ROAD_Z, CROSSWALK_X[1]
+    # r12 (decision 1): zebra stripes run parallel to the traffic (X); each is [z0, z1], spread evenly over CROSSWALK_Z.
+    pitch = (CROSSWALK_Z[1] - CROSSWALK_Z[0] - CROSSWALK_BAR) / (CROSSWALK_BARS - 1)
+    bars = [[round(CROSSWALK_Z[0] + i * pitch, 3), round(CROSSWALK_Z[0] + i * pitch + CROSSWALK_BAR, 3)]
+            for i in range(CROSSWALK_BARS)]
     near, far = BOLLARD_X
     n = int((far - near) // BOLLARD_STEP) + 1
     bollards = sorted([s * round(near + i * BOLLARD_STEP, 3), BOLLARD_Z] for i in range(n) for s in (-1.0, 1.0))

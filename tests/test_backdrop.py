@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import numpy as np
+import pytest
 
 from modeling.asakusa01 import PROJECT_ROOT, cards, far_ads
 from modeling.asakusa01 import geometry as g
@@ -673,3 +674,37 @@ def test_park_rim_towers_are_high_rises():
     names = {p.name for a in sector_assemblies(data, "backdrop") if a.name == "backdrop-park-rim" for p in a.parts}
     rim = next(i for i in data["backdrop"] if i["id"] == "park-rim")["boxes"]
     assert rim and all(f"{b['id']}-cap" in names for b in rim)
+
+
+def test_arcologies_stand_behind_tokyo_tower_facing_the_site():
+    # 決めたこと 16: seven cards in one mesh far to the north-west, 290-325 degrees at 2,250-2,450 m, none within 2 degrees
+    # of Tokyo Tower's bearing (the tower stays readable in front), Iwayato in the middle, each as high as its
+    # catalogue says with its foot 5 m under the ground ring and its front turned to the site's centre; the old
+    # central skyline is gone.
+    from modeling.asakusa01 import layout
+    data = build_layout()
+    assert not any(i["kind"] == "central" for i in data["backdrop"])
+    tower = next(i for i in data["backdrop"] if i["id"] == "tokyo-tower")
+    tower_bearing = bearing_from((0.0, 0.0), tower["position"][0], tower["position"][2])
+    asm, = [a for a in sector_assemblies(data, "backdrop") if a.name == "backdrop-arcology"]
+    assert [p.material for p in asm.parts] == ["arcology_a"] * 7
+    bearings = {}
+    for p in asm.parts:
+        (a, b, y0, y1), = _quads(p)
+        name = p.name.removeprefix("arcology-")
+        c = next(c for i in data["backdrop"] if i["kind"] == "arcology" for c in i["cards"]
+                             if c["id"] == p.name)
+        bearings[name] = bearing_from((0.0, 0.0), c["x"], c["z"])
+        d = math.hypot(c["x"], c["z"])
+        assert 290.0 <= bearings[name] <= 325.0 and 2250.0 <= d <= 2450.0, name
+        assert abs(bearings[name] - tower_bearing) >= 2.0, name
+        cy0, cy1 = cards.content(name)[1::2]
+        foot, top = y0 + cy0 * (y1 - y0), y0 + cy1 * (y1 - y0)
+        assert top - foot == pytest.approx(cards.CARDS[name].size[1], abs=0.01), name
+        assert foot == pytest.approx(layout.ring_height(d) - 5.0, abs=0.01), name
+        n = g.face_normal([p.vertices[i] for i in p.faces[0]])
+        assert math.degrees(math.atan2(n[0], n[2])) % 360.0 == pytest.approx(
+            bearing_from((c["x"], c["z"]), *SITE_CENTRE), abs=0.01), name
+    assert set(bearings) == set(cards.ATLASES["arcology-a"])
+    assert abs(bearings["iwayato"] - 310.0) <= 2.0
+    assert max(cards.CARDS[n].size[1] for n in bearings) == cards.CARDS["iwayato"].size[1]

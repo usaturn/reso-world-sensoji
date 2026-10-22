@@ -71,6 +71,14 @@ CENTRAL = {"distance": 1900.0, "assumed_distance": 8000.0,
            "towers": (("iwayato", 250.0, 3000.0, 160.0), ("arco-1", 241.0, 1700.0, 260.0),
                       ("arco-2", 246.0, 1500.0, 220.0), ("arco-3", 255.0, 1900.0, 280.0),
                       ("arco-4", 259.0, 1600.0, 240.0))}
+# r13 決めたこと 16 (Task 14): the corporate arcologies of the central district as image cards (``cards``, atlas
+# ``arcology-a``) far to the north-west behind Tokyo Tower, Iwayato Building in the middle; (card, bearing, distance).
+# Heights are the cards' catalogue sizes. None stands within ARCOLOGY_GAP_DEG of the tower's bearing; they overlap.
+ARCOLOGIES = (("terraware", 291.5, 2430.0), ("chihaya", 296.5, 2340.0), ("heiron", 300.0, 2400.0),
+              ("iwayato", 310.0, 2350.0), ("iwasaki", 314.5, 2290.0), ("shin-tokyo-denryoku", 319.0, 2420.0),
+              ("cfc", 324.0, 2330.0))
+ARCOLOGY_SINK = 5.0                # the foot stands this far under the ground ring
+ARCOLOGY_GAP_DEG = 2.0
 FAR_CLIP: float | None = None      # set after the stage-1 range check (Spec 7.3)
 FAR_FRACTION = 0.8
 
@@ -1922,6 +1930,18 @@ def _park(limits: Sequence[Callable[[float, float, float], float | None]] = ()) 
     return park
 
 
+def _arcologies() -> list[dict[str, Any]]:
+    """決めたこと 16: each arcology's card, upright facing SITE_CENTRE, its picture's middle on its bearing and distance,
+    its foot ARCOLOGY_SINK under the ground ring there (``cards.placed`` keys)."""
+    out = []
+    for kind, bearing, distance in ARCOLOGIES:
+        x, z = polar(bearing, distance)
+        out.append({"id": f"arcology-{kind}", "kind": kind, "x": round(x, 2), "z": round(z, 2),
+                    "bottom": round(ring_height(distance) - ARCOLOGY_SINK, 3), "size": cards.CARDS[kind].size[1],
+                    "yaw": round(bearing_from((x, z), *SITE_CENTRE), 4), "mirror": False})
+    return out
+
+
 def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict[str, Any]]:
     sky = place_far(SKYTREE["bearing"], SKYTREE["distance"], SKYTREE["height"], far_clip)
     tower = place_far(TOKYO_TOWER["bearing"], TOKYO_TOWER["distance"], TOKYO_TOWER["height"], far_clip)
@@ -1932,7 +1952,8 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         central.append(p)
     keepouts = [(sky["position"][0], sky["position"][2], SKYTREE_KEEP),
                 (tower["position"][0], tower["position"][2], 120.0)]
-    keepouts += [(c["position"][0], c["position"][2], c["width"]) for c in central]
+    keepouts += [(c["position"][0], c["position"][2], c["width"]) for c in central]     # still drawn on: 決めたこと 16 only
+                                                                                       # leaves the towers out at the end
 
     named = [
         _box("rokku-1", "led-building", 60.0, 95.0, 20.0, 45.0, 0.0, 34.0, occluder=True, led="w"),
@@ -2011,7 +2032,7 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
     return [
         {"id": "skytree", "kind": "skytree", **sky},
         {"id": "tokyo-tower", "kind": "tokyo-tower", **tower, "occluder_box": tower_legs},
-        {"id": "central", "kind": "central", "towers": central},
+        {"id": "arcology", "kind": "arcology", "cards": _arcologies()},   # 決めたこと 16: replaces the central skyline
         {"id": "named", "kind": "boxes", "boxes": named},
         {"id": "northbank", "kind": "boxes", "boxes": northbank},
         {"id": "slum", "kind": "boxes", "boxes": slum},

@@ -209,6 +209,8 @@ MATERIALS: dict[str, MaterialSpec] = {
     "river_vista": MaterialSpec((1.0, 1.0, 1.0), image="river-a", tile=1.0, unlit="Cutout", cutoff=0.5),
     # r13 決めたこと 15: Hanayashiki's haunted-house storefront and neon panda (``hanayashiki-deco``), facing west.
     "hana_deco": MaterialSpec((1.0, 1.0, 1.0), image="hanayashiki-deco", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 16: the arcologies far to the north-west (``arcology-a``, baked toward the sky's blue-grey), facing the site.
+    "arcology_a": MaterialSpec((1.0, 1.0, 1.0), image="arcology-a", tile=1.0, unlit="Cutout", cutoff=0.5),
     "river_haze": MaterialSpec((1.0, 1.0, 1.0), image="haze", tile=1.0, unlit="Alpha"),
 }
 

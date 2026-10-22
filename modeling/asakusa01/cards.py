@@ -74,6 +74,16 @@ CARDS: dict[str, Card] = {
     # entrance (``layout._hana_deco``).
     "haunted-house": Card("hanayashiki", "wide", ("width", 11.0, 13.0)),   # お化け屋敷の店構え
     "panda-neon": Card("hanayashiki", "portrait", ("height", 3.0, 9.0)),   # パンダのネオン
+    # r13 決めたこと 16: the corporate arcologies of the central district, the user's images of 2026-10-22
+    # (docs_draft/arcology/): far to the north-west behind Tokyo Tower (``layout._arcologies``, ``ARCOLOGIES``), each
+    # one fixed height (the real height scaled to a 4 km view at 2,350 m).
+    "iwayato": Card("arcology", "portrait", ("height", 600.0, 600.0)),              # イワヤトビル
+    "shin-tokyo-denryoku": Card("arcology", "portrait", ("height", 450.0, 450.0)),  # 新東京電力
+    "heiron": Card("arcology", "portrait", ("height", 500.0, 500.0)),               # ヘイロン
+    "terraware": Card("arcology", "portrait", ("height", 500.0, 500.0)),            # テラウェア
+    "iwasaki": Card("arcology", "portrait", ("height", 550.0, 550.0)),              # イワサキ
+    "chihaya": Card("arcology", "portrait", ("height", 450.0, 450.0)),              # 千早
+    "cfc": Card("arcology", "portrait", ("height", 400.0, 400.0)),                  # CFC
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing order
@@ -82,6 +92,7 @@ ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing
                "shack-tower"),
     "river-a": ("river-east", "river-west"),
     "hanayashiki-deco": ("haunted-house", "panda-neon"),
+    "arcology-a": ("iwayato", "shin-tokyo-denryoku", "heiron", "terraware", "iwasaki", "chihaya", "cfc"),
 }
 # 決めたこと 14 and 15 name these atlases' materials
 MATERIAL_NAMES = {"river-a": "river_vista", "hanayashiki-deco": "hana_deco"}

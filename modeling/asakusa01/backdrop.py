@@ -2,7 +2,7 @@
 
 Box groups (rings, north bank, Rokku; r11 the river ends and the riverside blocks; r13a the park's rim) become one
 mesh per group (r13 決めたこと 13: none stands across the river any more, so the ``slum`` group is empty and left out;
-the slum is image cards in the sector ``southbank``); the landmarks (Tokyo Tower, central district, church, mosque) are one mesh each (r13a:
+the slum is image cards in the sector ``southbank``); the landmarks (Tokyo Tower, the arcologies of the central district, church, mosque) are one mesh each (r13a:
 Hanayashiki left for its own sector ``hanayashiki``). r13a's Shinjuku Imperial Park is four: its ground, its pond, its
 trees and its treeline (image cards). The Sky Tree is a Meshy model (#93,
 ``skytree``) in place of stage 1's procedural trunk and decks.
@@ -266,16 +266,9 @@ def tokyo_tower_parts(item: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
-def central_parts(item: dict[str, Any]) -> list[g.MeshData]:
-    parts = []
-    for t in item["towers"]:
-        x, y, z = t["position"]
-        w, h = t["width"], t["height"]
-        parts.append(shapes.frustum(t["id"], (x, y, z), (w, w), (w * 0.45, w * 0.45), h, "far_arcology"))
-        parts.append(g.box(f"{t['id']}-crown", (x, y + h + 4.0, z), (w * 0.3, 8.0, w * 0.3), "led"))
-        parts.append(g.box(f"{t['id']}-spire", (x, y + h + 8.0 + h * 0.06, z), (w * 0.04, h * 0.12, w * 0.04),
-                           "far_plant"))
-    return parts
+def arcology_parts(item: dict[str, Any]) -> list[g.MeshData]:
+    """r13 決めたこと 16 (Task 14): the corporate arcologies, one card each (``cards.placed``) in one mesh."""
+    return [cards.placed(c, cross=False) for c in item["cards"]]
 
 
 def church_parts(item: dict[str, Any]) -> list[g.MeshData]:
@@ -429,7 +422,7 @@ def park_assemblies(item: dict[str, Any]) -> list[g.Assembly]:
                        {"sheets": [p.name for p in line]})]
 
 
-SPECIAL = {"tokyo-tower": tokyo_tower_parts, "central": central_parts, "church": church_parts, "mosque": mosque_parts}
+SPECIAL = {"tokyo-tower": tokyo_tower_parts, "arcology": arcology_parts, "church": church_parts, "mosque": mosque_parts}
 
 
 @register("backdrop")
@@ -455,5 +448,7 @@ def backdrop_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
         else:
             parts = SPECIAL[item["kind"]](item)
             meta = {"occludes": [item["occluder_box"]["id"]]} if "occluder_box" in item else {}
+            if item["kind"] == "arcology":              # flat cards, not closed shapes
+                meta["sheets"] = [p.name for p in parts]
         out.append(g.Assembly(item["kind"], f"backdrop-{item['id']}", "backdrop", (0.0, 0.0, 0.0), parts, meta))
     return out

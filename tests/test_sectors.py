@@ -144,7 +144,15 @@ def test_closed_shapes_are_outward():
     data = build_layout()
     for s in ("backdrop", *BUILDINGS, "nakamise", "overhead", "fair"):
         for a in sector_assemblies(data, s):
+            by_name = {p.name: p for p in a.parts}
             for p in a.parts:
+                if p.name.endswith("-top") and p.name[:-4] in by_name:
+                    continue                                    # r13a: a box's roof quad, checked with its walls
+                if f"{p.name}-top" in by_name:                  # the walls and their roof quad close the box together
+                    roof = by_name[f"{p.name}-top"]
+                    at = {v: i for i, v in enumerate(p.vertices)}   # the roof's corners are the walls' own
+                    p = g.mesh(p.name, p.vertices,
+                               p.faces + tuple(tuple(at[roof.vertices[i]] for i in f) for f in roof.faces), p.material)
                 assert g.signed_volume(p) > 0, p.name
                 assert _paired_edges(p), p.name
                 assert min(_area(p, f) for f in p.faces) > 1e-9, p.name       # final review M-3

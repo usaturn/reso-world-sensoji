@@ -71,8 +71,17 @@ def _box(b: dict[str, Any], material: str) -> g.MeshData:
                  [b["max"][i] - b["min"][i] for i in range(3)], material)
 
 
-def _slab(name: str, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, material: str) -> g.MeshData:
-    return g.box(name, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), material)
+def _slab(name: str, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float,
+          material: str) -> list[g.MeshData]:
+    """A box whose five side/bottom faces keep ``material`` and whose top face is its own ``far_roof`` quad (r13a: seen
+    from the sky the facade's windows no longer show on the roof). The wall part keeps the box's eight vertices, so its
+    bounds and the walls' UVs are those of the plain box; the triangle count is the same."""
+    box = g.box(name, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), material)
+    if material == "far_roof":
+        return [box]
+    walls = g.mesh(name, box.vertices, [f for k, f in enumerate(box.faces) if k != 4], material)
+    top = g.mesh(f"{name}-top", [box.vertices[i] for i in box.faces[4]], [(0, 1, 2, 3)], "far_roof")
+    return [walls, top]
 
 
 def _rng(kind: str, b: dict[str, Any]) -> random.Random:
@@ -122,12 +131,12 @@ def tower_parts(b: dict[str, Any], material: str | None = None) -> list[g.MeshDa
     if y1 - y0 > SETBACK_MIN_H and rng.random() < 0.45:
         split = y0 + (y1 - y0) * rng.uniform(0.6, 0.78)
         ix, iz = (x1 - x0) * rng.uniform(0.1, 0.2), (z1 - z0) * rng.uniform(0.1, 0.2)
-        parts.append(_slab(f"{b['id']}-base", x0, x1, z0, z1, y0, split, facade))
+        parts.extend(_slab(f"{b['id']}-base", x0, x1, z0, z1, y0, split, facade))
         x0, x1, z0, z1 = x0 + ix, x1 - ix, z0 + iz, z1 - iz
-        parts.append(_slab(f"{b['id']}-body", x0, x1, z0, z1, split, top, facade))
+        parts.extend(_slab(f"{b['id']}-body", x0, x1, z0, z1, split, top, facade))
     else:
-        parts.append(_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, top, facade))
-    parts.append(_slab(f"{b['id']}-cap", x0, x1, z0, z1, top, y1, "far_roof"))
+        parts.extend(_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, top, facade))
+    parts.extend(_slab(f"{b['id']}-cap", x0, x1, z0, z1, top, y1, "far_roof"))
     return parts + _roof(b["id"], rng, x0, x1, z0, z1, y1, b.get("headroom", ROOF_HEADROOM))
 
 
@@ -137,12 +146,13 @@ def broken_parts(b: dict[str, Any]) -> list[g.MeshData]:
     rng = _rng("broken", b)
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
     cut = y1 - rng.uniform(12.0, 24.0)
-    parts = [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, cut, "far_slum")]
+    parts = _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, cut, "far_slum")
     xm, zm = x0 + (x1 - x0) * rng.uniform(0.35, 0.65), z0 + (z1 - z0) * rng.uniform(0.35, 0.65)
     quarters = ((x0, xm, z0, zm), (xm, x1, z0, zm), (x0, xm, zm, z1), (xm, x1, zm, z1))
     for k in sorted(rng.sample(range(4), rng.choice((2, 3)))):
         qx0, qx1, qz0, qz1 = quarters[k]
-        parts.append(_slab(f"{b['id']}-stub-{k}", qx0, qx1, qz0, qz1, cut, rng.uniform(cut + 3.0, y1), "far_slum"))
+        parts.extend(_slab(f"{b['id']}-stub-{k}", qx0, qx1, qz0, qz1, cut, rng.uniform(cut + 3.0, y1),
+                           "far_slum"))
     return parts
 
 
@@ -153,10 +163,10 @@ def midrise_parts(b: dict[str, Any], cap: bool = False) -> list[g.MeshData]:
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
     headroom = b.get("headroom", ROOF_HEADROOM)
     if cap:
-        return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1 - CAP, "far_midrise"),
-                _slab(f"{b['id']}-cap", x0, x1, z0, z1, y1 - CAP, y1, "far_roof"),
+        return [*_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1 - CAP, "far_midrise"),
+                *_slab(f"{b['id']}-cap", x0, x1, z0, z1, y1 - CAP, y1, "far_roof"),
                 *_roof(b["id"], rng, x0, x1, z0, z1, y1, headroom)]
-    parts = [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_midrise")]
+    parts = _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_midrise")
     if rng.random() < TANK_SHARE and headroom >= 1.5:
         s, h = rng.uniform(2.5, 4.0), min(rng.uniform(2.0, 3.5), headroom)
         tx, tz = rng.uniform(x0 + s / 2 + 0.5, x1 - s / 2 - 0.5), rng.uniform(z0 + s / 2 + 0.5, z1 - s / 2 - 0.5)
@@ -169,7 +179,7 @@ def slum_parts(b: dict[str, Any]) -> list[g.MeshData]:
     5 cm proud of the wall, so a neighbour flush against that face hides it instead of being cut by it)."""
     rng = _rng("slum", b)
     (x0, y0, z0), (x1, y1, z1) = b["min"], b["max"]
-    parts = [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_slum")]
+    parts = _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_slum")
     if z1 > NEON_ROWS_Z and rng.random() < NEON_SHARE:
         upright = rng.random() < 0.5
         if upright:
@@ -204,8 +214,8 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
     if group in ("riverfront-w", "riverfront-e") and abs(x0 + x1) < 2 * RIVERFRONT_FINE_X:
         return midrise_parts(b, cap=True)               # r13a (決めたこと 3): finer blocks (windows, roof) near the promenade
     if group in ("riverfront-w", "riverfront-e", "north-road"):     # r11: one mid-rise slab each (12 triangles)
-        return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_midrise")]
-    return [_slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "city" if group == "named" else "rail")]
+        return _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "far_midrise")
+    return _slab(f"{b['id']}-body", x0, x1, z0, z1, y0, y1, "city" if group == "named" else "rail")
 
 
 def facing(b: dict[str, Any]) -> str:

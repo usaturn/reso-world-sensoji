@@ -15,7 +15,7 @@ from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, sector_assemblies
 
-PART = re.compile(r"^(.+)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|led|ad|stub-\d)$")
+PART = re.compile(r"^(.+?)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|led|ad|stub-\d)(-top)?$")
 
 
 def _rising_into(eye, centre, half_deg, floor_deg, reach, parts):
@@ -383,3 +383,25 @@ def test_riverfront_blocks_near_the_promenade_have_windows_and_a_roof():
             else:
                 far += has_cap
     assert near >= 1 and far == 0
+
+
+def test_far_building_tops_are_roofs_and_their_walls_keep_the_facade():
+    # r13a (決めたこと 4): seen from the sky the facade's windows must not show on a rooftop. Every up-facing face of
+    # a far building's box (a part named ...-body/-base/-stub-N and its -top) is far_roof; the walls stay as they were.
+    data = build_layout()
+    boxes = tops = 0
+    for a in sector_assemblies(data, "backdrop"):
+        for p in a.parts:
+            if not re.search(r"-(body|base|stub-\d)$", p.name):
+                continue
+            boxes += 1
+            if p.material == "far_roof":
+                continue
+            assert all(
+                not all(abs(p.vertices[i][1] - p.vertices[f[0]][1]) < 1e-9 for i in f)
+                or p.vertices[f[0]][1] == min(v[1] for v in p.vertices) for f in p.faces), p.name
+            top = next(q for q in a.parts if q.name == f"{p.name}-top")
+            tops += 1
+            assert top.material == "far_roof" and len(top.faces) == 1
+            assert {v[1] for v in top.vertices} == {max(v[1] for v in p.vertices)}
+    assert boxes >= 100 and tops >= 100

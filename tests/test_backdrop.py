@@ -726,3 +726,30 @@ def test_no_arcology_reaches_within_a_degree_of_tokyo_tower_from_the_walkable_si
             ends = [bearing_from(eye, c["x"] - s * math.cos(a) * w / 2, c["z"] + s * math.sin(a) * w / 2) for s in (-1, 1)]
             off = [(b - towards + 180.0) % 360.0 - 180.0 for b in ends]
             assert min(off) >= 1.0 or max(off) <= -1.0, (c["id"], v, off)
+
+
+def test_the_ground_west_of_the_north_road_and_the_park_is_built_up():
+    # Ruling 20 (final fix): once the old park went, the ground between the north road and the park's west edge and
+    # the rings west of them (``layout.WEST_INFILL``) read as bare from the air. Low blocks on a stream of their own
+    # (``west-infill``) cover it: every 40 x 40 m cell of it off the north road and its verge (paved, not bare) meets a
+    # far box in plan, and the new blocks are at least 15 m high (the Tokyo Tower corridor's limit allows that where it
+    # crosses them).
+    from modeling.asakusa01 import layout
+    data = build_layout()
+    (x0, x1), (z0, z1) = layout.WEST_INFILL
+    road = data["roadway"]["north_road"]
+    road_x0, road_z1 = road["x"][0] - layout.ROAD_VERGE, road["z"][1] + layout.ROAD_VERGE
+    boxes = [b for item in data["backdrop"] for b in item.get("boxes", [])]
+    bare = []
+    for i in range(math.ceil((x1 - x0) / 40.0)):
+        for j in range(math.ceil((z1 - z0) / 40.0)):
+            cx0, cz0 = x0 + 40.0 * i, z0 + 40.0 * j
+            cx1, cz1 = min(cx0 + 40.0, x1), min(cz0 + 40.0, z1)
+            if cz1 <= road_z1:
+                cx1 = min(cx1, road_x0)                            # the cell's part west of the road
+            if cx1 > cx0 and not any(b["min"][0] < cx1 and cx0 < b["max"][0] and b["min"][2] < cz1 and cz0 < b["max"][2]
+                                     for b in boxes):
+                bare.append((cx0, cz0))
+    assert not bare, bare
+    infill = next(item for item in data["backdrop"] if item["id"] == "west-infill")["boxes"]
+    assert infill and all(b["max"][1] - b["min"][1] >= 15.0 for b in infill)

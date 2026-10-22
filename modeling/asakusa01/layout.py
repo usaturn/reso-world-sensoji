@@ -104,7 +104,7 @@ SKYTREE_VIEW_MARGIN_DEG = 0.5
 FAR_KEEP = 0.5
 FAR_MIN_SIDE = 8.0
 FAR_PRIORITY = ("named", "river-ends", "corridor-far", "ring-a", "ring-b", "northbank", "riverfront-w", "riverfront-e",
-                "north-road", "slum", "park-rim")
+                "north-road", "slum", "park-rim", "west-infill")
 
 RANGE_MARKERS = ((500.0, 40.0), (1000.0, 50.0), (1400.0, 60.0), (2000.0, 70.0))   # (distance, bearing)
 
@@ -170,6 +170,13 @@ ROAD_VERGE = 2.0                   # far boxes keep this far off the sides of th
 BRIDGE_X = (-460.0, -440.0)        # the north and the south road and the bridge between them (centre line X -450)
 NORTH_ROAD_Z = (NORTH_WALK[1], 330.0)
 SOUTH_ROAD_Z = (-760.0, -170.0)
+# r13a Ruling 20 (final fix): the ground west of the north road and of the park's west edge, out to the line of ring-b's
+# inner faces (X -620) and from ring-a's last box (Z 240) to the park's rim (Z 1,030), was bare from the air once the
+# r12 park went. Low blocks on a stream of their own fill it (``_west_infill``): a grid of WEST_INFILL_CELL cells, each
+# block WEST_INFILL_SIZE across and WEST_INFILL_H high (under the Tokyo Tower corridor's limit where it crosses them),
+# none on the north road or its verge. They settle last, so every other box stays as it was.
+WEST_INFILL = ((-620.0, -438.0), (240.0, 1030.0))
+WEST_INFILL_CELL, WEST_INFILL_SIZE, WEST_INFILL_H = 30.0, (18.0, 26.0), (15.0, 32.0)
 
 # The west bridge and its checkpoint (Spec 12.3 西の橋と検問所; 決めたこと 9). The deck's top runs from the riverside
 # road (Z -8) up over the levee to 6 m above the water (Z -38 to -128) and down to the south road (Z -170).
@@ -1416,6 +1423,18 @@ def _clear_avenue_and_park(boxes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _west_infill(limit) -> list[dict[str, Any]]:
+    """Ruling 20: the low blocks of WEST_INFILL (stream ``west-infill``), off the north road and its verge; ``limit``
+    (the Tokyo Tower corridor's) lowers those in its wedge. The park, the avenue and the boxes placed before them cut
+    them back afterwards (``_settle``, ``_clear_avenue_and_park``)."""
+    road_x, road_z = BRIDGE_X[0] - ROAD_VERGE, NORTH_ROAD_Z[1] + ROAD_VERGE
+
+    def skip(x: float, z: float, half: float) -> bool:
+        return x + half > road_x and z - half < road_z
+
+    return _grid("west-infill", *WEST_INFILL, WEST_INFILL_CELL, WEST_INFILL_SIZE, WEST_INFILL_H, skip, limit)
+
+
 def _park_rim(sky: dict[str, Any], keepouts: list[tuple[float, float, float]]) -> list[dict[str, Any]]:
     """決めたこと 6: high-rises along the park's north edge, one in each of PARK_RIM_COUNT slots across PARK_RIM_X and
     wider than its slot, on a stream of their own. Ruling 2: a tower that would come within SKYTREE_KEEP of the Sky
@@ -1988,7 +2007,7 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
                          for side, front, out in (("w", road_side[0], -1.0), ("e", road_side[1], 1.0))
                          for b in _frontage("north-road", rng, 2, NORTH_ROAD_Z, front, out)]
     groups = {"named": named, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b, "northbank": northbank,
-              "slum": slum, **r11, "park-rim": _park_rim(sky, keepouts)}
+              "slum": slum, **r11, "park-rim": _park_rim(sky, keepouts), "west-infill": _west_infill(limit)}
     _settle(groups)
     for boxes in groups.values():           # r13a (決めたこと 5, 6, 9): cleared after they are generated and settled
         boxes[:] = _clear_dojo_lot(_clear_avenue_and_park(boxes))
@@ -2011,6 +2030,7 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         {"id": "ring-b", "kind": "boxes", "boxes": ring_b},
         {"id": "corridor-far", "kind": "boxes", "boxes": far},
         {"id": "park-rim", "kind": "boxes", "boxes": groups["park-rim"]},
+        {"id": "west-infill", "kind": "boxes", "boxes": groups["west-infill"]},
         *({"id": k, "kind": "boxes", "boxes": v, "r11": True} for k, v in r11.items()),
         *({"id": k, "kind": k, **v} for k, v in special.items()),
         {"id": "park", "kind": "park", **_park((limit, skytree_limit(sky, masses)))},

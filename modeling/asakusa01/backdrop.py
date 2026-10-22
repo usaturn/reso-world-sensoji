@@ -171,7 +171,7 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
         return tower_parts(b)
     if group == "named":                                # r13a: Oka Dojo left the group for its own sector
         return midrise_parts(b, cap=True)
-    if group in ("northbank", "corridor-far"):
+    if group in ("northbank", "corridor-far", "west-infill"):          # r13a Ruling 20: the blocks west of the park
         return midrise_parts(b)
     if group == "park-rim":                             # r13a: the park's rim (r13 決めたこと 14: the river ends left)
         return tower_parts(b)

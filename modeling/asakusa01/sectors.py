@@ -14,11 +14,11 @@ from modeling.asakusa01.geometry import Assembly, merge_assembly
 # ``blockout`` left the world in stage 3 (every mass is built by its own sector); it stays a build target so
 # the placeholder rules keep their tests.
 SECTORS: tuple[str, ...] = ("riverside", "backdrop", "gate", "hozomon", "hondo", "precinct", "nakamise", "overhead",
-                            "fair", "plaza", "traffic", "props", "roadway", "bridge", "forest", "southbank")
+                            "fair", "plaza", "traffic", "props", "roadway", "bridge", "forest", "southbank", "dojo")
 BUILD_TARGETS: tuple[str, ...] = (*SECTORS, "blockout", "range-test")
 REGISTRY: dict[str, Callable[[dict[str, Any]], list[Assembly]]] = {}
 _MODULES = ("riverside", "blockout", "backdrop", "range_test", "gate", "hozomon", "hondo", "precinct", "nakamise", "overhead",
-            "stalls", "plaza", "traffic", "props", "roadway", "bridge", "forest", "southbank")
+            "stalls", "plaza", "traffic", "props", "roadway", "bridge", "forest", "southbank", "dojo")
 
 
 def register(name: str):

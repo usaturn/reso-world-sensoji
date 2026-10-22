@@ -475,9 +475,11 @@ def test_clearing_the_avenue_and_the_park_leaves_every_other_far_box_as_it_was(m
 def test_far_boxes_close_the_north_over_the_park():
     # Ruling 4: with the park cleared, the north is closed by the park's rim (and by the high-rises beyond the park's
     # corners). At eye height the site's own buildings close the north whatever stands beyond the park, so this casts
-    # the sightline rays from every viewpoint and the promenade's against the far boxes alone.
+    # the sightline rays from every viewpoint and the promenade's against the far boxes alone. Ruling 8: Oka Dojo's wall
+    # and main hall stand with them; Ruling 9: the rim's column west of the park closes the park's north-west corner.
     data = build_layout()
     far = {b["id"] for item in data["backdrop"] for b in item.get("boxes", [])}
+    far |= {o["id"] for o in data["dojo"]["occluders"]}
     data["occluders"] = [o for o in data["occluders"] if o["id"] in far]
     data["viewpoints"] = data["viewpoints"] + layout.promenade_viewpoints()
     assert [f for f in sightline_failures(data) if f["az"] >= 300 or f["az"] <= 60] == []

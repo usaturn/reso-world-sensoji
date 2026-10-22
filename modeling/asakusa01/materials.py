@@ -191,6 +191,13 @@ MATERIALS: dict[str, MaterialSpec] = {
     # r13 決めたこと 8: the bar Yarol's storefront and its roof neon (unlit and bright, so the neon reads as light).
     "yarol": MaterialSpec((1.0, 1.0, 1.0), image="yarol", tile=1.0, unlit="Cutout", cutoff=0.5),
     "yarol_neon": MaterialSpec((1.0, 1.0, 1.0), image="yarol-neon", tile=1.0, unlit="Cutout", cutoff=0.5),
+    # r13 決めたこと 9: Oka Dojo's gate plaque (gold brush letters on dark wood) and the cloth with the cherry-blossom
+    # crest (the banners on the image's left half, the noren on its right), and phase A's interim trees: pale-pink
+    # cherries and dark-green pines (decision 12 swaps them for cards).
+    "dojo_plaque": MaterialSpec((1.0, 1.0, 1.0), image="dojo-plaque", tile=1.0, unlit="Opaque"),
+    "dojo_banner": MaterialSpec((1.0, 1.0, 1.0), image="dojo-banner", tile=1.0, unlit="Opaque"),
+    "dojo_sakura": MaterialSpec((0.92, 0.56, 0.66), roughness=0.9),
+    "dojo_pine": MaterialSpec((0.025, 0.07, 0.03), roughness=0.9),
 }
 
 

@@ -435,7 +435,90 @@ def textures() -> dict[str, Image.Image]:
     out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, -b, -c)
     out["yarol"] = Image.open(PROJECT_ROOT / "assets" / "landmarks" / "yarol.png").convert("RGBA")   # r13 決めたこと 8
     out["yarol-neon"] = yarol_neon()
+    out["dojo-plaque"] = dojo_plaque()                  # r13 決めたこと 9: Oka Dojo's plaque and its crest cloth
+    out["dojo-banner"] = dojo_banner()
     return out
+
+
+# --------------------------------------------------------------------------- r13: Oka Dojo
+
+DOJO_WOOD: RGB = (46, 26, 16)
+DOJO_CLOTH: RGB = (238, 234, 222)
+DOJO_INK: RGB = (18, 16, 16)
+
+
+def dojo_plaque() -> Image.Image:
+    """1024 x 256 (the 3.2 x 0.8 m card on the gate): 「桜花道場」 in gold brush letters on dark wood with a little
+    grain, in a gold double frame, read left to right."""
+    w, h = 1024, 256
+    img = Image.new("RGB", (w, h), DOJO_WOOD)
+    d = ImageDraw.Draw(img)
+    rng = random.Random("asakusa01:dojo-plaque")
+    for _ in range(70):                                 # grain: thin darker and lighter streaks along the board
+        y = rng.uniform(0, h)
+        tone = rng.choice((-10, -6, 6, 9))
+        d.line([(0, y), (w, y + rng.uniform(-6, 6))], fill=tuple(max(0, c + tone) for c in DOJO_WOOD), width=rng.choice((1, 2)))
+    d.rectangle((8, 8, w - 9, h - 9), outline=GOLD, width=7)
+    d.rectangle((24, 24, w - 25, h - 25), outline=GOLD, width=2)
+    text = "桜花道場"
+    f = fit(text, "yuji", (int(w * 0.82), int(h * 0.68)), 220)
+    shadow = Image.new("RGB", (w, h), (0, 0, 0))
+    centred(ImageDraw.Draw(shadow), (6, 6, w + 6, h + 6), text, f, (255, 255, 255))
+    img = Image.composite(Image.new("RGB", (w, h), (20, 10, 6)), img, shadow.convert("L").point(lambda v: v * 3 // 5))
+    centred(ImageDraw.Draw(img), (0, 0, w, h), text, f, GOLD)
+    return img
+
+
+def _sakura_crest(size: int) -> Image.Image:
+    """The crest, ``size`` px square on transparent: a black disc with a white five-petal cherry blossom in it (one
+    petal up, each petal notched at its tip), a black heart and five stamens. Drawn four times larger, then reduced."""
+    s = size * 4
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c, r = s / 2, s / 2 - 2
+    d.ellipse((c - r, c - r, c + r, c + r), fill=DOJO_INK + (255,))
+    inner, outer, width = 0.1 * r, 0.84 * r, 0.33 * r
+    for k in range(5):
+        a = math.radians(-90 + 72 * k)
+        ax, ay, px, py = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+
+        def at(along: float, across: float) -> tuple[float, float]:
+            return c + ax * along + px * across, c + ay * along + py * across
+
+        steps = [i / 16 for i in range(17)]
+        left = [at(inner + (outer - inner) * t, -width * math.sin(math.pi * (0.12 + 0.76 * t))) for t in steps]
+        right = [at(inner + (outer - inner) * t, width * math.sin(math.pi * (0.12 + 0.76 * t))) for t in reversed(steps)]
+        notch = at(outer - 0.13 * r, 0.0)
+        d.polygon(left + [notch] + right, fill=DOJO_CLOTH + (255,))
+    d.ellipse((c - 0.13 * r, c - 0.13 * r, c + 0.13 * r, c + 0.13 * r), fill=DOJO_INK + (255,))
+    for k in range(5):                                  # stamens between the petals
+        a = math.radians(-54 + 72 * k)
+        x1, y1 = c + math.cos(a) * 0.32 * r, c + math.sin(a) * 0.32 * r
+        d.line([(c, c), (x1, y1)], fill=DOJO_INK + (255,), width=max(2, int(0.035 * r)))
+        d.ellipse((x1 - 0.045 * r, y1 - 0.045 * r, x1 + 0.045 * r, y1 + 0.045 * r), fill=DOJO_INK + (255,))
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def dojo_banner() -> Image.Image:
+    """``dojo.BANNER_IMAGE`` (1024 x 1536) of off-white cloth: on the left half the banner (幟, 1:3), the crest at its
+    top over 「桜花道場」 written downwards, a black band at its head; on the right half the noren's cloth, the crest
+    centred ``dojo.NOREN_CREST_V`` up from the bottom and plain cloth below it (the outer panels)."""
+    from modeling.asakusa01.dojo import BANNER_IMAGE, NOREN_CREST_V
+    w, h = BANNER_IMAGE
+    half = w // 2
+    img = Image.new("RGB", (w, h), DOJO_CLOTH)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, half - 1, 70), fill=DOJO_INK)                       # the banner's head band
+    d.rectangle((half - 14, 0, half - 1, h), fill=(214, 208, 194))         # the hem on the pole's far side
+    crest = _sakura_crest(380)
+    img.paste(crest, ((half - 380) // 2, 120), crest)
+    text = "桜花道場"
+    f = font("yuji", 210)
+    for i, ch in enumerate(text):                       # one character per line, top to bottom (縦書き)
+        centred(d, (0, 540 + i * 235, half, 540 + (i + 1) * 235), ch, f, DOJO_INK)
+    noren = _sakura_crest(340)
+    img.paste(noren, (half + (half - 340) // 2, round(h * (1 - NOREN_CREST_V)) - 170), noren)
+    return img
 
 
 # --------------------------------------------------------------------------- r11: emblem and road sign

@@ -1,6 +1,6 @@
 """Sector ``backdrop``: far scenery without colliders (Spec 4.2).
 
-Box groups (rings, slum, north bank, Rokku, dojo; r11 the river ends and the riverside blocks; r13a the park's rim)
+Box groups (rings, slum, north bank, Rokku; r11 the river ends and the riverside blocks; r13a the park's rim)
 become one mesh per group; the landmarks (Tokyo Tower, central district, Hanayashiki, church, mosque) are one mesh each.
 r13a's Shinjuku Imperial Park is three: its ground, its pond and its trees. The Sky Tree is a Meshy model (#93,
 ``skytree``) in place of stage 1's procedural trunk and decks.
@@ -204,7 +204,7 @@ def _far_parts(group: str, b: dict[str, Any]) -> list[g.MeshData]:
         if b["max"][2] < RIVER_Z[0]:                        # across the river: the slum's own high-rises
             return broken_parts(b) if _rng("south", b).random() < BROKEN_SHARE else tower_parts(b, "far_slum")
         return tower_parts(b)
-    if group == "named" and b["kind"] != "dojo":
+    if group == "named":                                # r13a: Oka Dojo left the group for its own sector
         return midrise_parts(b, cap=True)
     if group in ("northbank", "corridor-far"):
         return midrise_parts(b)

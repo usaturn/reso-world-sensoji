@@ -219,6 +219,32 @@ YAROL_YAW = 35.0                      # Ruling 7: the storefront faces this far 
 YAROL_LOT_PLOT = ((-438.0, -402.0), (-197.0, -161.0))             # holds the turned building, card and neon; inside YAROL_LOT
 YAROL_FACADE = (16.0, 16.0 * 1086 / 1448, 0.2, 0.15)               # card width, height, bottom over the ground, off the wall
 YAROL_NEON = (14.0, 3.5, 0.4, 0.2)                                  # width, height, bottom over the roof edge, off the card
+# r13 決めたこと 9 (Task 7): Oka Dojo (sector ``dojo``), a walled compound north-west of the temple, seen over its walls
+# and from the air (not walkable). Ruling 8: a far box reaching into its lot is cut back to the lot's edge after it is
+# generated (``_clear_dojo_lot``). The wall's centre lines stand 0.8 m in from the lot's west, east and north edges and
+# 3 m in from its south edge, so the gate's front eave and the banners in front of the wall stay in the lot; the gate
+# stands in the middle of the south wall and the wall's runs end DOJO_GATE_HALF either side of its axis, in its main
+# pillars. Plans are (x0, x1), (z0, z1) in metres.
+DOJO_LOT = ((-100.0, -45.0), (155.0, 212.0))
+DOJO_WALL = ((-99.2, -45.8), (158.0, 211.2))
+DOJO_GATE_HALF = 3.0
+DOJO_COURT = 0.12                                   # the gravel courtyard's top over the ground
+DOJO_HALL = ((-87.5, -57.5), (188.5, 206.5))        # the main hall's body (間口 30 m, 奥行き 18 m), facing the gate
+DOJO_ANNEX = ((-97.0, -87.0), (160.0, 168.0))       # the annex's body (間口 10 m, 奥行き 8 m), facing north over the pond
+DOJO_POND = ((-87.0, 177.75), (8.5, 4.6), 0.7, 24)  # centre, half axes of the shore's ellipse, stone rim's width, sides
+DOJO_BRIDGE = (-88.0, 0.6)                          # the arched bridge's axis (along Z), its landings beyond the rim
+DOJO_LANTERNS = ((-77.5, 164.5), (-67.5, 164.5), (-77.5, 182.0), (-67.5, 182.0))
+DOJO_ROCKS = ((-64.0, 171.5, 0.9), (-57.0, 174.5, 0.7), (-60.0, 167.0, 0.8))   # garden rocks: x, z, radius
+DOJO_BANNERS = ((-14.0, -7.0, 7.0, 14.0), 1.2)      # X from the gate's axis, Z in from the lot's south edge
+# Ruling 8: the dojo's wall and main hall stand with the far scenery as occluders, inside the geometry of ``dojo.py``
+# (test_dojo checks it): the wall's plaster (half thickness, top), the hall's body up to its head beams, and a core
+# under the roof DOJO_HALL_ROOF[0] either side of the ridge, as long as the ridge, up to DOJO_HALL_ROOF[1].
+DOJO_WALL_CORE = (0.2, 3.0)
+DOJO_HALL_BODY, DOJO_HALL_ROOF = 5.4, (3.0, 11.5, 10.4)   # body top; roof core's half depth, half length, top
+# Phase A's interim trees (decision 12 swaps them for cards): kind, x, z, height, canopy radius.
+DOJO_TREES = (("sakura", -51.0, 165.0, 8.5, 3.6), ("sakura", -50.6, 200.0, 8.0, 3.4),
+              ("sakura", -94.6, 203.5, 8.0, 3.4), ("pine", -62.5, 178.0, 6.5, 2.6),
+              ("pine", -82.0, 164.5, 6.0, 2.4), ("pine", -52.0, 182.0, 6.0, 2.4))
 # r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths from the one
 # before it in plan, east of it, so neighbours overlap by 35-55 %. Its depth is drawn in its band no farther from the
 # one before than FOREST_ROW_DEPTH of that step (final review: small ground flowers in the bank's 18 m band).
@@ -306,6 +332,10 @@ SKYTREE_KEEP = 160.0
 PARK_RIM_X, PARK_RIM_Z, PARK_RIM_H, PARK_RIM_COUNT = (-600.0, 700.0), (1300.0, 1450.0), (60.0, 180.0), 18
 PARK_RIM_BEHIND_Z = (1550.0, 1650.0)
 PARK_RIM_CLOSE_DEG = 3.5
+# Ruling 9 (Task 7): west of the park, between ring-b (cut back at the park's west edge by Ruling 3) and the rim's row, the
+# rim goes on south as a column of PARK_RIM_WEST[2] towers over PARK_RIM_WEST's Z, their east faces on the park's side of
+# PARK_RIM_WEST's X, unbroken along Z and at least as high as the line PARK_RIM_CLOSE_DEG over the promenade.
+PARK_RIM_WEST = ((-600.0, -440.0), (1030.0, 1300.0), 4)
 
 
 def stream(name: str) -> random.Random:
@@ -1225,6 +1255,32 @@ def _in_plan(b: dict[str, Any], poly: list[tuple[float, float]]) -> bool:
     return True
 
 
+def _clear_dojo_lot(boxes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ruling 8 (決めたこと 9): a far box reaching into Oka Dojo's lot is cut back to the lot's edge on its centre's side
+    (as Ruling 3 at the park's edges: ``_trim`` keeps it or leaves it out), or left out when its centre stands in the lot.
+    Applied after the boxes are generated, so every stream keeps its draws."""
+    (x0, x1), (z0, z1) = DOJO_LOT
+    out = []
+    for b in boxes:
+        if b["max"][0] <= x0 or b["min"][0] >= x1 or b["max"][2] <= z0 or b["min"][2] >= z1:
+            out.append(b)
+            continue
+        cx, cz = (b["min"][0] + b["max"][0]) / 2, (b["min"][2] + b["max"][2]) / 2
+        if cx < x0:
+            cut = _trim(b, 0, b["min"][0], x0)
+        elif cx > x1:
+            cut = _trim(b, 0, x1, b["max"][0])
+        elif cz < z0:
+            cut = _trim(b, 2, b["min"][2], z0)
+        elif cz > z1:
+            cut = _trim(b, 2, z1, b["max"][2])
+        else:
+            cut = False
+        if cut:
+            out.append(b)
+    return out
+
+
 def _clear_avenue_and_park(boxes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """決めたこと 5, 6: leave out the far boxes on the avenue's band and those in the park; Ruling 3: a box whose
     centre stands beyond the park's west, east or north edge is cut back to that edge instead (or left out, as _trim
@@ -1250,12 +1306,12 @@ def _clear_avenue_and_park(boxes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def _park_rim(sky: dict[str, Any]) -> list[dict[str, Any]]:
+def _park_rim(sky: dict[str, Any], keepouts: list[tuple[float, float, float]]) -> list[dict[str, Any]]:
     """決めたこと 6: high-rises along the park's north edge, one in each of PARK_RIM_COUNT slots across PARK_RIM_X and
     wider than its slot, on a stream of their own. Ruling 2: a tower that would come within SKYTREE_KEEP of the Sky
     Tree's axis stands behind the tree, in PARK_RIM_BEHIND_Z, at least as high as the line PARK_RIM_CLOSE_DEG over the
     eye on the promenade's river edge. Where two neighbours meet in plan, the eastern one steps back to the western
-    one's east face."""
+    one's east face. Ruling 9: then the column west of the park (``_park_rim_west``), drawn after the row."""
     rng, boxes = stream("park-rim"), []
     (x0, x1), (z0, z1), (b0, b1) = PARK_RIM_X, PARK_RIM_Z, PARK_RIM_BEHIND_Z
     keep = (sky["position"][0], sky["position"][2], SKYTREE_KEEP)
@@ -1273,6 +1329,32 @@ def _park_rim(sky: dict[str, Any]) -> list[dict[str, Any]]:
     for a, b in zip(boxes, boxes[1:]):    # neighbours in plan: the later steps back to the earlier's east face, so the
         if _plan_overlap(a, b):           # row stays unbroken (_settle would cut along Z and might leave one out)
             b["min"][0] = a["max"][0]
+    return boxes + _park_rim_west(rng, keepouts)
+
+
+def _park_rim_west(rng: random.Random, keepouts: list[tuple[float, float, float]]) -> list[dict[str, Any]]:
+    """Ruling 9: the rim's column west of the park, one tower per slot along PARK_RIM_WEST's Z and deeper than its slot
+    (the later steps back to the earlier's north face, so the column stays unbroken from the first slot's south end to
+    the last one's north end), its east face up to 8 m west of PARK_RIM_WEST's east edge. A tower stands at least as
+    high as the line PARK_RIM_CLOSE_DEG over the promenade's river edge, seen at its nearest corner; none stands on a
+    keepout (Tokyo Tower, the central towers)."""
+    (x0, x1), (z0, z1), count = PARK_RIM_WEST
+    slot, rise = (z1 - z0) / count, math.tan(math.radians(PARK_RIM_CLOSE_DEG))
+    boxes: list[dict[str, Any]] = []
+    for i in range(count):
+        d, w, h = slot * rng.uniform(1.2, 1.4), rng.uniform(40.0, 70.0), rng.uniform(*PARK_RIM_H)
+        cz = min(max(z0 + (i + 0.5) * slot + rng.uniform(-6.0, 6.0), z0 + d / 2), z1 - d / 2)
+        east = x1 - rng.uniform(0.0, 8.0)
+        west = max(east - w, x0)
+        if not _clear_of((west + east) / 2, cz, keepouts):
+            continue
+        near = math.hypot(east, cz - d / 2 - PROMENADE_Z[0])
+        top = PROMENADE_TOP + EYE + near * rise
+        y0 = ring_height(math.hypot((west + east) / 2, cz)) - 0.5
+        box = _far_box(f"park-rim-w{i}", west, east, cz - d / 2, cz + d / 2, max(h, top - y0))
+        if boxes and _plan_overlap(boxes[-1], box):
+            box["min"][2] = boxes[-1]["max"][2]
+        boxes.append(box)
     return boxes
 
 
@@ -1463,7 +1545,6 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         _box("rokku-2", "led-building", 100.0, 130.0, 15.0, 50.0, 0.0, 48.0, occluder=True, led="w"),
         _box("rokku-3", "led-building", 60.0, 90.0, 55.0, 85.0, 0.0, 26.0, occluder=True, led="w"),
         _box("rokku-4", "led-building", 140.0, 175.0, 30.0, 70.0, 0.0, 60.0, occluder=True, led="w"),
-        _box("dojo", "dojo", -62.0, -44.0, 92.0, 108.0, 0.0, 9.0, occluder=True),
     ]
     special = {
         "hanayashiki": {"center": [160.0, 0.0, 120.0], "wheel_radius": 20.0, "coaster": [[130.0, 95.0], [195.0, 150.0]]},
@@ -1522,10 +1603,10 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
                          for side, front, out in (("w", road_side[0], -1.0), ("e", road_side[1], 1.0))
                          for b in _frontage("north-road", rng, 2, NORTH_ROAD_Z, front, out)]
     groups = {"named": named, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b, "northbank": northbank,
-              "slum": slum, **r11, "park-rim": _park_rim(sky)}
+              "slum": slum, **r11, "park-rim": _park_rim(sky, keepouts)}
     _settle(groups, R12_PARK)
     for boxes in groups.values():           # r13a (決めたこと 5, 6, 9): cleared after they are generated and settled
-        boxes[:] = _clear_avenue_and_park(boxes)
+        boxes[:] = _clear_dojo_lot(_clear_avenue_and_park(boxes))
     _cap(groups, (limit, skytree_limit(sky, masses)))
     return [
         {"id": "skytree", "kind": "skytree", **sky},
@@ -1630,6 +1711,8 @@ def _cameras() -> dict[str, dict[str, Any]]:
         # from the promenade towards Tokyo Tower and the arcologies.
         "north": ([0.0, 70.0, 150.0], 0.0, -8.0, 70),
         "northwest": ([-35.0, prom, -12.0], 305.0, 6.0, 50),
+        # r13a (決めたこと 9, Ruling 10): Oka Dojo, from above the precinct's west buildings.
+        "dojo": ([-22.0, 35.0, 140.0], 310.0, -20.0, 60),
     }
     cams = {k: {"position": p, "target": _target(p, b, e), "fieldOfView": fov, "width": 1280, "height": 720}
             for k, (p, b, e, fov) in views.items()}
@@ -1666,6 +1749,56 @@ def _yarol() -> dict[str, Any]:
     }
 
 
+def _dojo() -> dict[str, Any]:
+    """Task 7 (決めたこと 9): the plan of Oka Dojo for the sector ``dojo``. ``ground`` is the ground ring's height at the
+    lot's highest corner (it rises 4 cm across the lot); the walls' footings and the courtyard reach below the ring. The
+    pond's shore is an ellipse with two gentle waves, its stone rim the shore pushed out by the rim's width; the bridge
+    runs along Z over the pond and lands DOJO_BRIDGE[1] beyond the rim on both sides."""
+    (x0, x1), (z0, z1) = DOJO_LOT
+    ground = round(max(ring_height(math.hypot(x, z)) for x in (x0, x1) for z in (z0, z1)), 3)
+    (cx, cz), (a, b), rim_w, sides = DOJO_POND
+    shore, rim = [], []
+    for k in range(sides):
+        t = math.tau * k / sides
+        s = 1.0 + 0.07 * math.sin(3 * t + 0.6) + 0.05 * math.sin(5 * t + 2.1)
+        shore.append([round(cx + a * s * math.cos(t), 3), round(cz + b * s * math.sin(t), 3)])
+        rim.append([round(cx + (a * s + rim_w) * math.cos(t), 3), round(cz + (b * s + rim_w) * math.sin(t), 3)])
+    bx, landing = DOJO_BRIDGE
+    cross = [p[1] + (bx - p[0]) * (q[1] - p[1]) / (q[0] - p[0]) for p, q in zip(rim, rim[1:] + rim[:1])
+             if (p[0] - bx) * (q[0] - bx) < 0]
+    gate_x = (x0 + x1) / 2
+    dxs, banner_in = DOJO_BANNERS
+    (xw, xe), (zs, zn) = DOJO_WALL
+    t, wall_top = DOJO_WALL_CORE
+    (hx0, hx1), (hz0, hz1) = DOJO_HALL
+    hx, hz = (hx0 + hx1) / 2, (hz0 + hz1) / 2
+    depth, length, roof_top = DOJO_HALL_ROOF
+    cores = [("wall-s-w", (xw - t, zs - t), (gate_x - DOJO_GATE_HALF, zs + t), wall_top),
+             ("wall-s-e", (gate_x + DOJO_GATE_HALF, zs - t), (xe + t, zs + t), wall_top),
+             ("wall-n", (xw - t, zn - t), (xe + t, zn + t), wall_top),
+             ("wall-w", (xw - t, zs + t), (xw + t, zn - t), wall_top),
+             ("wall-e", (xe - t, zs + t), (xe + t, zn - t), wall_top),
+             ("hall-body", (hx0 + 0.2, hz0 + 0.2), (hx1 - 0.2, hz1 - 0.2), DOJO_HALL_BODY),
+             ("hall-roof", (hx - length, hz - depth), (hx + length, hz + depth), roof_top)]
+
+    return {
+        "lot": {"x": list(DOJO_LOT[0]), "z": list(DOJO_LOT[1])}, "ground": ground,
+        "court_y": round(ground + DOJO_COURT, 3),
+        "wall": {"x": list(DOJO_WALL[0]), "z": list(DOJO_WALL[1])},
+        "gate": {"x": gate_x, "z": DOJO_WALL[1][0], "half": DOJO_GATE_HALF},
+        "hall": {"x": list(DOJO_HALL[0]), "z": list(DOJO_HALL[1])},
+        "annex": {"x": list(DOJO_ANNEX[0]), "z": list(DOJO_ANNEX[1])},
+        "pond": {"centre": [cx, cz], "shore": shore, "rim": rim},
+        "bridge": {"x": bx, "z": [round(min(cross) - landing, 3), round(max(cross) + landing, 3)]},
+        "lanterns": [list(p) for p in DOJO_LANTERNS],
+        "rocks": [list(p) for p in DOJO_ROCKS],
+        "banners": [[gate_x + dx, z0 + banner_in] for dx in dxs],
+        "trees": [{"kind": k, "x": x, "z": z, "height": h, "radius": r} for k, x, z, h, r in DOJO_TREES],
+        "occluders": [{"id": f"dojo-{name}", "min": [lo[0], round(ground - 0.2, 3), lo[1]],
+                       "max": [hi[0], round(ground + top, 3), hi[1]]} for name, lo, hi, top in cores],
+    }
+
+
 def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
     masses = _site_masses() + _fair_stalls() + _prop_rooms()
     levee = _levee()
@@ -1678,6 +1811,8 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
             occluders.append(item["occluder_box"])
     forest = _forest(backdrop)
     occluders += _forest_occluders(forest["cards"])
+    dojo = _dojo()
+    occluders += dojo["occluders"]                    # Ruling 8: Oka Dojo's wall and main hall
     return {
         "seed": SEED, "far_clip": far_clip, "ground_radius": GROUND_RADIUS, "site_ground": SITE_GROUND,
         "masses": masses, "levee": levee, "backdrop": backdrop,
@@ -1685,7 +1820,7 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
         "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
-        "yarol": _yarol(),
+        "yarol": _yarol(), "dojo": dojo,
     }
 
 

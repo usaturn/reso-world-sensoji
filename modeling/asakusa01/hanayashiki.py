@@ -10,11 +10,12 @@ is east, +Z north, and the site lies to the west. Nine objects, one mesh each, e
   round the first storey, window bands on the upper two, a neon band under every storey's top, blade signs
   (``sign-blades``) on the south faces, the deck's paving and railing, the external stairs up the west side and pipes
   on the east and north faces
-- ``hanayashiki-tower``: the neon tower 「花やしき」: a plinth, a dark column 45 m over the deck wound with two neon
-  helices, a funnel up to the drum (12 m across, 6 m high) with violet neon rims, 「花やしき」 round the drum twice
-  (the first centred due west), a dome, an antenna and a red beacon
-- ``hanayashiki-coaster``: the roller coaster's closed loop (``coaster.path``): two rails, a pink neon spine under
-  them, ties, steel supports from the deck (an A-frame where the track runs high) and a train of four cars
+- ``hanayashiki-tower``: the neon tower 「花やしき」 on the deck's south-west: a plinth, a dark column 78 m over the
+  deck wound with two neon helices, a funnel up to the drum (12 m across, 6 m high, its top 98 m over the ground: Ruling
+  12/14) with violet neon rims, 「花やしき」 round the drum twice (the first facing the site's middle, ``tower.faces``),
+  a dome, an antenna and a red beacon
+- ``hanayashiki-coaster``: the roller coaster's closed loop (``coaster.path``) round the rides: two rails, a pink neon
+  spine under them, ties, steel supports from the deck (an A-frame where the track runs high) and a train of four cars
 - ``hanayashiki-carousel``: the carousel: base, turning floor, centre column, posts, a red and white striped roof with
   a lit valance and a finial, twelve horses on poles
 - ``hanayashiki-cups``: the teacups: base, turntable with a neon rim, a teapot in the middle and six cups on saucers
@@ -328,8 +329,9 @@ def _helix(name: str, x: float, z: float, radius: float, y0: float, y1: float, p
 
 
 def drum_signs(d: dict[str, Any]) -> list[g.MeshData]:
-    """「花やしき」 twice round the drum, the first centred due west: closed curved bands (``signage.arc_band``) whose
-    outer face carries the ``hana`` cell, as long as the cell's aspect makes them."""
+    """「花やしき」 twice round the drum, the first centred on the direction to ``tower.faces`` (the site's middle), the
+    second opposite: closed curved bands (``signage.arc_band``) whose outer face carries the ``hana`` cell, as long as
+    the cell's aspect makes them."""
     t = d["tower"]
     top = d["deck"] + t["column"]
     radius = t["drum"]["radius"] + SIGN_BAND[1]
@@ -337,7 +339,9 @@ def drum_signs(d: dict[str, Any]) -> list[g.MeshData]:
     span = (y1 - y0) * sign_aspect("hana") / radius
     u0, v0, u1, v1 = sign_uv("hana")
     parts = []
-    for k, centre in enumerate((1.5 * math.pi, 0.5 * math.pi)):     # arc angles run from south towards east: west first
+    fx, fz = t["faces"][0] - t["x"], t["faces"][1] - t["z"]
+    towards = math.atan2(fx, -fz)                       # arc angles run from south towards east
+    for k, centre in enumerate((towards, towards + math.pi)):
         band = signage.arc_band(f"tower-sign{k}", t["x"], t["z"], radius, y0, y1, centre - span / 2,
                                 centre + span / 2, u0, u1, SIGN, depth=0.04, segments=20)
         uv = tuple((u, v0 + v * (v1 - v0)) for u, v in band.uv)

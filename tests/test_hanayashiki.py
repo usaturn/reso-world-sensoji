@@ -1,7 +1,7 @@
 """Sector ``hanayashiki`` (r13 決めたこと 10, Task 8): Hanayashiki stands in its lot on the ground, its tower and coaster
-rise as the layout plans them over the deck, its signs face west towards the site, it keeps clear of the precinct's
-outer buildings, the Rokku blocks and the air lanes, camera ``east`` sees its tower and coaster, and it stays in its
-budget."""
+rise as the layout plans them over the deck, its signs face the site, the drum's sign shows over the precinct's east
+buildings from the site's viewpoints (Ruling 12/14), it keeps clear of the precinct's outer buildings, the Rokku blocks
+and the air lanes, camera ``east`` sees its tower and coaster, and it stays in its budget."""
 import math
 from functools import cache
 
@@ -73,13 +73,25 @@ def test_tower_rises_its_column_and_carries_the_drum():
     assert funnel[1][1] <= lo[1] + 1e-6 and funnel[0][1] < lo[1] - 1.0        # the funnel carries the drum's underside
 
 
-def test_coaster_loops_through_the_old_points_over_the_deck_between_its_rises():
+def _turn_radius(a, b, c):
+    """Radius of the circle through three points in plan (infinite on a straight)."""
+    a, b, c = (a[0], a[2]), (b[0], b[2]), (c[0], c[2])
+    area = abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
+    return math.dist(a, b) * math.dist(b, c) * math.dist(a, c) / (4 * area) if area > 1e-9 else math.inf
+
+
+def test_coaster_is_a_smooth_loop_over_the_deck_between_its_rises_clear_of_the_tower():
+    # Ruling 14: one closed loop turning on radii of 8 m and more, 6-18 m over the deck, clear of the tower.
     d = _d()
     path, deck, (low, high) = d["coaster"]["path"], d["deck"], d["coaster"]["rise"]
-    for x, z in d["coaster"]["through"]:
-        assert min(math.dist((x, z), (p[0], p[2])) for p in path) < 1e-6
     steps = [math.dist(a, b) for a, b in zip(path, path[1:] + path[:1])]
     assert max(steps) < 3.0                                              # one closed loop, no jumps
+    n = len(path)
+    assert min(_turn_radius(path[i - 1], path[i], path[(i + 1) % n]) for i in range(n)) >= 8.0
+    t = d["tower"]
+    reach = max(math.hypot(v[0] - t["x"], v[2] - t["z"]) for p in _parts("hanayashiki-tower")
+                if p.name.startswith(("tower-column", "tower-helix")) for v in p.vertices)
+    assert min(math.hypot(p[0] - t["x"], p[2] - t["z"]) for p in path) > reach + hana.GAUGE / 2 + 3.0
     rises = [p[1] - deck for p in path]
     assert low - 1e-6 <= min(rises) and max(rises) <= high + 1e-6
     assert max(rises) - min(rises) > (high - low) / 2                    # it climbs and drops
@@ -122,7 +134,7 @@ def _card_axes(m):
     return n, g.sub(pts[(u1, v0)], pts[(u0, v0)]), g.sub(pts[(u0, v1)], pts[(u0, v0)])
 
 
-def test_signs_face_west_towards_the_site_and_read_from_it():
+def test_signs_face_the_site_and_read_from_it():
     site = (0.0, (layout.SITE_Z0 + layout.SITE_Z1) / 2)
     cards = [p for p in _parts("hanayashiki-signs") if p.material == hana.SIGN]
     assert len(cards) == len(hana.SIGN_CELLS)
@@ -133,13 +145,18 @@ def test_signs_face_west_towards_the_site_and_read_from_it():
         assert n[0] < -0.99 and g.dot(n, to_site) > math.cos(math.radians(30.0)), m.name
         assert du[2] < -0.5 and abs(du[1]) < 1e-6 and dv[1] > 0.5, m.name   # left to right (north to south), upright
     t = _d()["tower"]
-    band = _part("tower-sign0")                                          # the drum's first 「花やしき」, due west
+    band = _part("tower-sign0")                                          # the drum's first 「花やしき」, towards the site
     outer = [(v, uv) for v, uv in zip(band.vertices, band.uv) if math.hypot(v[0] - t["x"], v[2] - t["z"]) >
              t["drum"]["radius"] + hana.SIGN_BAND[1] - 1e-6]
     middle = sorted(outer, key=lambda e: abs(e[1][0] - sum(uv[0] for _, uv in outer) / len(outer)))[0][0]
-    assert middle[0] < t["x"] - t["drum"]["radius"] and abs(middle[2] - t["z"]) < 0.5
-    lowest = sorted((uv[0], v[2]) for v, uv in outer if v[1] == min(w[1] for w, _ in outer))
-    assert lowest[0][1] > lowest[-1][1]                                  # U grows southwards: left to right
+    out = g.norm((middle[0] - t["x"], 0.0, middle[2] - t["z"]))
+    to_site = g.norm((site[0] - t["x"], 0.0, site[1] - t["z"]))
+    assert g.dot(out, to_site) > math.cos(math.radians(3.0))           # its middle faces the site's middle
+    bottom = min(w[1] for w, _ in outer)
+    facing = math.atan2(to_site[0], -to_site[2])                         # arc angles run from south towards east
+    ring = sorted((uv[0], (math.atan2(v[0] - t["x"], -(v[2] - t["z"])) - facing + math.pi) % math.tau - math.pi)
+                  for v, uv in outer if v[1] == bottom)
+    assert ring[0][1] < ring[-1][1]           # U grows with the angle from south towards east: left to right outside
 
 
 def test_keeps_clear_of_the_outer_buildings_the_rokku_blocks_and_the_far_boxes():
@@ -158,6 +175,28 @@ def test_air_lanes_keep_clear_of_it():
         r1, r2, y1, y2 = sweep(hub)
         axis = (hub.origin[0], hub.origin[2])
         assert lane_hits(axis, r1 - MARGIN, r2 + MARGIN, y1 - MARGIN, y2 + MARGIN, parts) == [], hub.name
+
+
+def test_the_drums_sign_shows_over_the_east_buildings_from_the_site():
+    # Ruling 12/14: from at least five of the site's viewpoints a ray reaches the drum's upper half on the side facing
+    # the viewpoint, inside the first sign's arc, past every other sector's triangles.
+    d = _d()
+    t = d["tower"]
+    top, radius = d["deck"] + t["column"] + t["drum"]["height"], t["drum"]["radius"] + hana.SIGN_BAND[1]
+    band = _part("tower-sign0")
+    angles = [math.atan2(v[0] - t["x"], -(v[2] - t["z"])) for v in band.vertices]
+    centre = math.atan2(t["faces"][0] - t["x"], -(t["faces"][1] - t["z"]))
+    half = max(abs((a - centre + math.pi) % math.tau - math.pi) for a in angles)
+    seen = []
+    for v in _data()[0]["viewpoints"]:
+        a = math.atan2(v[0] - t["x"], -(v[2] - t["z"]))
+        if abs((a - centre + math.pi) % math.tau - math.pi) > half:
+            continue                                                     # it sees the drum, not the sign's face
+        face = (t["x"] + (radius + 0.05) * math.sin(a), t["z"] - (radius + 0.05) * math.cos(a))
+        if any(not _blocked(v, (face[0], top - dy, face[1])) for dy in (1.0, 2.0, 3.0)):
+            seen.append(v)
+    print("drum sign seen from", len(seen), seen)
+    assert len(seen) >= 5
 
 
 @cache

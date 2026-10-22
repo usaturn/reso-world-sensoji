@@ -255,21 +255,24 @@ HANA_LOT = ((110.0, 210.0), (85.0, 165.0))
 HANA_PODIUM = ((112.0, 209.0), (87.0, 164.0))      # the first storey; the lot's 2 m west and south of it hold the stair
 HANA_STOREYS = (5.0, 9.5, 14.0)                    # tops of the three storeys (the last is the deck)
 HANA_SETBACK = 3.0
-# The neon tower 「花やしき」 on the deck's north-west, outside the coaster's loop: its axis, the column (45 m over the
-# deck, its radius) and the neon drum on top (radius, height).
-HANA_TOWER = ((125.0, 154.0), 45.0, 2.0, (6.0, 6.0))
-# The roller coaster: one closed loop over the deck through stage 1's two coaster points (the first two of HANA_LOOP's
-# passes), its rails HANA_RISE over the deck; a centripetal Catmull-Rom curve through HANA_LOOP, sampled about every
-# HANA_STEP metres (every point of HANA_LOOP is a sample).
-HANA_COASTER = ((130.0, 95.0), (195.0, 150.0))
-HANA_LOOP = (HANA_COASTER[0], (160.0, 95.0), (194.0, 97.5), (204.0, 116.0), (203.0, 136.0), HANA_COASTER[1],
-             (180.0, 158.5), (158.0, 158.0), (142.0, 152.0), (130.0, 140.0), (124.5, 122.0), (124.5, 103.0))
+# The neon tower 「花やしき」 on the deck's south-west, outside the coaster's loop: its axis, the column (over the deck,
+# its radius) and the neon drum on top (radius, height). Ruling 12/14: the column is 78 m so the drum's top stands 98 m
+# over the ground, where its upper half shows over the precinct's east buildings from six of the site's viewpoints
+# (from the north-west of the deck a 95 m drum showed to one). HANA_FACES is the site's middle: the drum's first sign
+# faces it.
+HANA_TOWER = ((123.0, 104.0), 78.0, 2.0, (6.0, 6.0))
+HANA_FACES = (0.0, (SITE_Z0 + SITE_Z1) / 2)
+# The roller coaster: one closed loop over the deck (Ruling 14: no longer through stage 1's two coaster points), clear
+# of the tower, its rails HANA_RISE over the deck; a centripetal Catmull-Rom curve through HANA_LOOP (turning on radii
+# of 9.8 m and more), sampled about every HANA_STEP metres (every point of HANA_LOOP is a sample).
+HANA_LOOP = ((140.0, 97.0), (170.0, 96.0), (196.0, 98.0), (204.0, 116.0), (203.0, 137.0), (195.0, 151.0),
+             (178.0, 158.5), (156.0, 158.0), (139.0, 155.0), (131.0, 142.0), (130.5, 123.0), (132.5, 106.0))
 HANA_RISE = (6.0, 18.0)
 HANA_STEP = 2.0
 # The rides inside the loop: (x, z) of the centre and the radius of the carousel, the teacups and the DISKO; the haunted
 # house and the panda cars' track as plans. The coaster's supports keep clear of them (sector ``hanayashiki``).
 HANA_RIDES = {"carousel": ((162.0, 126.0), 7.5), "cups": ((186.0, 118.0), 7.5), "disko": ((142.0, 110.0), 5.5)}
-HANA_HAUNTED = ((136.0, 149.0), (132.0, 144.0), 7.0)      # plan and wall height; its front faces west
+HANA_HAUNTED = ((139.0, 152.0), (132.0, 144.0), 7.0)      # plan and wall height; its front faces west
 HANA_PANDAS = ((166.0, 186.0), (140.0, 150.0))
 # The external stairs on the west: (x0, x1) of each flight, the Z of its foot, its direction along Z (+1 north) and its
 # treads. Flight k climbs from the ground (k = 0) or the terrace of storey k to the next level; a landing HANA_LANDING
@@ -1744,9 +1747,9 @@ def _cameras() -> dict[str, dict[str, Any]]:
         # r13a (決めたこと 9, Ruling 10): Oka Dojo, from above the precinct's west buildings.
         "dojo": ([-22.0, 35.0, 140.0], 310.0, -20.0, 60),
         # r13a (決めたこと 10): Hanayashiki over the precinct's east buildings. From the decision's spot ([20, eye,
-        # 110], 75, 15, 60) the camera sees only outer-e08's wall 5 m in front of it (nothing at the lot under some 68 m
-        # shows over the east buildings from the walkable site), so it looks down from 34 m over outer-e09's roof.
-        "east": ([40.0, 60.0, 128.0], 86.0, -14.0, 55),
+        # 110], 75, 15, 60) the camera sees only outer-e08's wall 5 m in front of it, so it looks across from 30 m over
+        # outer-e10's roof (Ruling 13), framed for the 98 m tower on the deck's south-west (Ruling 14).
+        "east": ([35.0, 55.0, 150.0], 108.0, -2.0, 62),
     }
     cams = {k: {"position": p, "target": _target(p, b, e), "fieldOfView": fov, "width": 1280, "height": 720}
             for k, (p, b, e, fov) in views.items()}
@@ -1882,8 +1885,9 @@ def _hanayashiki() -> dict[str, Any]:
     return {
         "lot": {"x": list(HANA_LOT[0]), "z": list(HANA_LOT[1])}, "ground": ground,
         "footing": round(min(corners) - 0.3, 3), "storeys": storeys, "deck": deck,
-        "tower": {"x": tx, "z": tz, "column": column, "radius": radius, "drum": {"radius": drum_r, "height": drum_h}},
-        "coaster": {"through": [list(p) for p in HANA_COASTER], "rise": list(HANA_RISE), "path": path},
+        "tower": {"x": tx, "z": tz, "column": column, "radius": radius, "drum": {"radius": drum_r, "height": drum_h},
+                  "faces": list(HANA_FACES)},
+        "coaster": {"rise": list(HANA_RISE), "path": path},
         "rides": {k: {"x": c[0], "z": c[1], "radius": r} for k, (c, r) in HANA_RIDES.items()},
         "haunted": {"x": list(HANA_HAUNTED[0]), "z": list(HANA_HAUNTED[1]), "height": HANA_HAUNTED[2]},
         "pandas": {"x": list(HANA_PANDAS[0]), "z": list(HANA_PANDAS[1])},

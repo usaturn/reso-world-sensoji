@@ -198,6 +198,11 @@ MATERIALS: dict[str, MaterialSpec] = {
     "dojo_banner": MaterialSpec((1.0, 1.0, 1.0), image="dojo-banner", tile=1.0, unlit="Opaque"),
     "dojo_sakura": MaterialSpec((0.92, 0.56, 0.66), roughness=0.9),
     "dojo_pine": MaterialSpec((0.025, 0.07, 0.03), roughness=0.9),
+    # r13 決めたこと 10: Hanayashiki's neon signs (``hanayashiki-signs``: glowing letters on transparent, unlit Cutout like
+    # ``yarol_neon``), a violet neon for its bands and rims, and the red paint of its rides.
+    "hana_signs": MaterialSpec((1.0, 1.0, 1.0), image="hanayashiki-signs", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "neon_violet": MaterialSpec((0.02, 0.0, 0.03), emission=(0.62, 0.18, 1.0), emission_strength=4.0),
+    "hana_red": MaterialSpec((0.55, 0.03, 0.04), metallic=0.3, roughness=0.45),
 }
 
 

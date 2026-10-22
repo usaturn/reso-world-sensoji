@@ -1,0 +1,235 @@
+"""Sector ``hanayashiki`` (r13 決めたこと 10, Task 8): Hanayashiki stands in its lot on the ground, its tower and coaster
+rise as the layout plans them over the deck, its signs face west towards the site, it keeps clear of the precinct's
+outer buildings, the Rokku blocks and the air lanes, camera ``east`` sees its tower and coaster, and it stays in its
+budget."""
+import math
+from functools import cache
+
+import numpy as np
+
+from modeling.asakusa01 import geometry as g
+from modeling.asakusa01 import hanayashiki as hana
+from modeling.asakusa01 import layout
+from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
+from tests.air_lanes import MARGIN, lane_hits, sweep, traffic
+from tests.test_wa import _paired_edges
+
+
+@cache
+def _data():
+    data = layout.build_layout()
+    return data, sector_assemblies(data, "hanayashiki")
+
+
+def _d():
+    return _data()[0]["hanayashiki"]
+
+
+def _parts(*assemblies):
+    return [p for a in _data()[1] if not assemblies or a.name in assemblies for p in a.parts]
+
+
+def _part(name):
+    return next(p for p in _parts() if p.name == name)
+
+
+def _plan_overlap(lo, hi, lo2, hi2, margin=0.0):
+    return all(lo[k] < hi2[k] + margin and lo2[k] < hi[k] + margin for k in (0, 2))
+
+
+def test_it_stands_in_its_lot_on_the_ground():
+    d = _d()
+    (x0, x1), (z0, z1) = d["lot"]["x"], d["lot"]["z"]
+    for a in _data()[1]:
+        lo, hi = g.bounds(a.parts)
+        assert x0 <= lo[0] and hi[0] <= x1 and z0 <= lo[2] and hi[2] <= z1, a.name
+        assert lo[1] >= d["footing"] - 1e-6, a.name                       # nothing sunk deeper than the footing
+        if a.name not in ("hanayashiki-podium", "hanayashiki-signs"):     # the tower, coaster and rides: on the deck
+            assert d["deck"] - 0.15 <= lo[1] <= d["deck"] + 0.15, a.name
+    lowest = min(layout.ring_height(math.hypot(x, z)) for x in (x0, x1) for z in (z0, z1))
+    for p in _parts("hanayashiki-podium"):
+        if p.name == "storey1" or p.name.startswith("flight0-") and not p.name.startswith("flight0-handrail"):
+            assert g.bounds([p])[0][1] < lowest - 0.05, p.name             # no gap under the podium or its stair
+    deck = g.bounds([_part("deck")])
+    assert abs(deck[1][1] - d["deck"]) < 1e-6                           # the paving is the deck's top
+    for k, s in enumerate(d["storeys"]):                                 # each storey steps back on the west and south
+        lo, hi = g.bounds([_part(f"storey{k + 1}")])
+        assert (lo[0], lo[2], hi[0], hi[2]) == (s["x"][0], s["z"][0], s["x"][1], s["z"][1])
+        if k:
+            prev = d["storeys"][k - 1]
+            assert s["x"][0] > prev["x"][0] and s["z"][0] > prev["z"][0] and s["top"] > prev["top"]
+
+
+def test_tower_rises_its_column_and_carries_the_drum():
+    d = _d()
+    t, deck = d["tower"], d["deck"]
+    lo, hi = g.bounds([_part("tower-column")])
+    assert abs(hi[1] - (deck + t["column"])) < 0.06 and lo[1] <= deck
+    assert abs((hi[0] - lo[0]) / 2 - t["radius"]) < 0.01
+    lo, hi = g.bounds([_part("tower-drum")])
+    assert abs(lo[1] - (deck + t["column"])) < 1e-6 and abs(hi[1] - lo[1] - t["drum"]["height"]) < 1e-6
+    assert abs((hi[0] - lo[0]) / 2 - t["drum"]["radius"]) < 0.01 and abs((lo[0] + hi[0]) / 2 - t["x"]) < 1e-6
+    funnel = g.bounds([_part("tower-funnel")])
+    assert funnel[1][1] <= lo[1] + 1e-6 and funnel[0][1] < lo[1] - 1.0        # the funnel carries the drum's underside
+
+
+def test_coaster_loops_through_the_old_points_over_the_deck_between_its_rises():
+    d = _d()
+    path, deck, (low, high) = d["coaster"]["path"], d["deck"], d["coaster"]["rise"]
+    for x, z in d["coaster"]["through"]:
+        assert min(math.dist((x, z), (p[0], p[2])) for p in path) < 1e-6
+    steps = [math.dist(a, b) for a, b in zip(path, path[1:] + path[:1])]
+    assert max(steps) < 3.0                                              # one closed loop, no jumps
+    rises = [p[1] - deck for p in path]
+    assert low - 1e-6 <= min(rises) and max(rises) <= high + 1e-6
+    assert max(rises) - min(rises) > (high - low) / 2                    # it climbs and drops
+    s = d["storeys"][-1]
+    assert all(s["x"][0] < p[0] < s["x"][1] and s["z"][0] < p[2] < s["z"][1] for p in path)
+    for name in ("coaster-rail-l", "coaster-rail-r"):                    # the rails follow the path's heights
+        lo, hi = g.bounds([_part(name)])
+        assert lo[1] >= deck + low - hana.RAIL_R - 1e-6 and hi[1] <= deck + high + hana.RAIL_R + 1e-6
+
+
+def test_coaster_supports_stand_on_the_deck_clear_of_the_rides():
+    d = _d()
+    s, deck = d["storeys"][-1], d["deck"]
+    feet = [g.bounds([p]) for p in _parts("hanayashiki-coaster") if p.name.startswith("coaster-foot")]
+    legs = [g.bounds([p]) for p in _parts("hanayashiki-coaster") if p.name.startswith("coaster-leg")]
+    assert len(feet) == len(legs) >= len(d["coaster"]["path"]) // hana.SUPPORT_EVERY // 2
+    for lo, hi in feet:
+        assert s["x"][0] <= lo[0] and hi[0] <= s["x"][1] and s["z"][0] <= lo[2] and hi[2] <= s["z"][1]
+        assert lo[1] <= deck + 1e-6
+    others = [g.bounds([p]) for p in _parts() if not p.name.startswith(("coaster-", "deck", "rail-", "storey"))
+              and g.bounds([p])[1][1] > deck + 0.2]
+    for lo, hi in feet + legs:
+        assert not any(_plan_overlap(lo, hi, lo2, hi2, 0.5) for lo2, hi2 in others)
+    under = hana.SPINE[0] + hana.SPINE[1] + 0.5                          # the spine's underside, and a little room
+    for p in _parts():                                                   # nothing on the deck reaches into the track
+        if p.name.startswith(("coaster-", "deck", "storey", "rail-")):
+            continue
+        lo, hi = g.bounds([p])
+        near = [q for q in d["coaster"]["path"]
+                if lo[0] - 1.5 <= q[0] <= hi[0] + 1.5 and lo[2] - 1.5 <= q[2] <= hi[2] + 1.5]
+        assert all(hi[1] < q[1] - under or lo[1] > q[1] + 2.0 for q in near), p.name
+
+
+def _card_axes(m):
+    """The card's normal and the UV gradients in the world: where U and V grow on its front face."""
+    front = max(m.faces, key=lambda f: g.dot(g.face_normal([m.vertices[i] for i in f]), (-1.0, 0.0, 0.0)))
+    n = g.face_normal([m.vertices[i] for i in front])
+    pts = {m.uv[i]: m.vertices[i] for i in front}
+    (u0, v0), (u1, v1) = min(pts), max(pts)
+    return n, g.sub(pts[(u1, v0)], pts[(u0, v0)]), g.sub(pts[(u0, v1)], pts[(u0, v0)])
+
+
+def test_signs_face_west_towards_the_site_and_read_from_it():
+    site = (0.0, (layout.SITE_Z0 + layout.SITE_Z1) / 2)
+    cards = [p for p in _parts("hanayashiki-signs") if p.material == hana.SIGN]
+    assert len(cards) == len(hana.SIGN_CELLS)
+    for m in cards:
+        n, du, dv = _card_axes(m)
+        lo, hi = g.bounds([m])
+        to_site = g.norm((site[0] - (lo[0] + hi[0]) / 2, 0.0, site[1] - (lo[2] + hi[2]) / 2))
+        assert n[0] < -0.99 and g.dot(n, to_site) > math.cos(math.radians(30.0)), m.name
+        assert du[2] < -0.5 and abs(du[1]) < 1e-6 and dv[1] > 0.5, m.name   # left to right (north to south), upright
+    t = _d()["tower"]
+    band = _part("tower-sign0")                                          # the drum's first 「花やしき」, due west
+    outer = [(v, uv) for v, uv in zip(band.vertices, band.uv) if math.hypot(v[0] - t["x"], v[2] - t["z"]) >
+             t["drum"]["radius"] + hana.SIGN_BAND[1] - 1e-6]
+    middle = sorted(outer, key=lambda e: abs(e[1][0] - sum(uv[0] for _, uv in outer) / len(outer)))[0][0]
+    assert middle[0] < t["x"] - t["drum"]["radius"] and abs(middle[2] - t["z"]) < 0.5
+    lowest = sorted((uv[0], v[2]) for v, uv in outer if v[1] == min(w[1] for w, _ in outer))
+    assert lowest[0][1] > lowest[-1][1]                                  # U grows southwards: left to right
+
+
+def test_keeps_clear_of_the_outer_buildings_the_rokku_blocks_and_the_far_boxes():
+    data = _data()[0]
+    keep = [m for m in data["masses"] if m["id"].startswith("outer-")]
+    keep += [b for item in data["backdrop"] for b in item.get("boxes", [])]
+    assert any(b["id"].startswith("rokku-") for b in keep)
+    for p in _parts():
+        lo, hi = g.bounds([p])
+        assert not [b["id"] for b in keep if _plan_overlap(lo, hi, b["min"], b["max"], 1.0)], p.name
+
+
+def test_air_lanes_keep_clear_of_it():
+    parts = [(p.name, p, *g.bounds([p])) for p in _parts()]
+    for hub in traffic("airlane"):
+        r1, r2, y1, y2 = sweep(hub)
+        axis = (hub.origin[0], hub.origin[2])
+        assert lane_hits(axis, r1 - MARGIN, r2 + MARGIN, y1 - MARGIN, y2 + MARGIN, parts) == [], hub.name
+
+
+@cache
+def _world():
+    """Every other sector's triangles (world space) with each part's bounds, for the camera's rays."""
+    data = _data()[0]
+    out = []
+    for s in SECTORS:
+        if s in ("traffic", "hanayashiki"):
+            continue
+        for a in sector_assemblies(data, s):
+            for p in a.parts:
+                v = np.array(p.vertices) + np.array(a.origin)
+                tris = np.array([[v[f[0]], v[f[k]], v[f[k + 1]]] for f in p.faces for k in range(1, len(f) - 1)])
+                out.append((v.min(axis=0), v.max(axis=0), tris))
+    return np.array([lo for lo, _, _ in out]), np.array([hi for _, hi, _ in out]), [t for _, _, t in out]
+
+
+def _blocked(eye, target):
+    """Does the segment from ``eye`` to ``target`` cross a triangle of another sector (Moller-Trumbore on the parts
+    whose bounds it crosses)?"""
+    los, his, tris = _world()
+    e, d = np.array(eye, float), np.array(target, float) - np.array(eye, float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        a, b = (los - e) / d, (his - e) / d
+    tmin, tmax = np.nanmax(np.minimum(a, b), axis=1), np.nanmin(np.maximum(a, b), axis=1)
+    for i in np.nonzero((tmax >= np.maximum(tmin, 0.0)) & (tmin < 1.0))[0]:
+        v0, v1, v2 = tris[i][:, 0], tris[i][:, 1], tris[i][:, 2]
+        e1, e2 = v1 - v0, v2 - v0
+        h = np.cross(d, e2)
+        det = (e1 * h).sum(axis=1)
+        ok = np.abs(det) > 1e-12
+        f = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        s = e - v0
+        u = f * (s * h).sum(axis=1)
+        q = np.cross(s, e1)
+        w = f * (q * d).sum(axis=1)
+        t = f * (e2 * q).sum(axis=1)
+        if (ok & (u >= 0) & (w >= 0) & (u + w <= 1) & (t > 1e-6) & (t < 1.0 - 1e-6)).any():
+            return True
+    return False
+
+
+def test_camera_east_sees_the_tower_and_the_coaster_over_the_outer_buildings():
+    data = _data()[0]
+    cam, d = data["cameras"]["east"], _d()
+    eye = cam["position"]
+    forward = g.norm(g.sub(cam["target"], eye))
+    right = g.norm(g.cross((0.0, 1.0, 0.0), forward))
+    up = g.cross(forward, right)
+    f = cam["height"] / 2 / math.tan(math.radians(cam["fieldOfView"] / 2))      # vertical field of view
+    t = d["tower"]
+    top = d["deck"] + t["column"]
+    drum = [(t["x"] - t["drum"]["radius"] - 0.2, top + dy, t["z"] + dz)            # the west face of the drum's sign
+            for dy in (1.5, 3.0, 4.5) for dz in (-2.0, 0.0, 2.0)]
+    track = d["coaster"]["path"][::6]
+    for p in drum + track:
+        v = g.sub(p, eye)
+        depth = g.dot(v, forward)
+        x, y = g.dot(v, right) / depth * f, g.dot(v, up) / depth * f
+        assert depth > 0 and abs(x) < cam["width"] / 2 and abs(y) < cam["height"] / 2, p     # in the frame
+    assert not any(_blocked(eye, p) for p in drum)                       # the drum's sign over the outer buildings
+    assert sum(not _blocked(eye, p) for p in track) >= 0.9 * len(track)  # and most of the coaster
+
+
+def test_solid_parts_are_closed_and_outward():
+    for p in _parts():
+        assert g.signed_volume(p) > 0, p.name
+        assert _paired_edges(p), p.name
+
+
+def test_triangles_stay_in_the_budget():
+    report = resource_report(_data()[1], "hanayashiki")
+    print("hanayashiki triangles", report["triangles"], report["triangles_per_object"])
+    assert report["triangles"] <= 25_000

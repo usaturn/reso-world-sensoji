@@ -437,6 +437,7 @@ def textures() -> dict[str, Image.Image]:
     out["yarol-neon"] = yarol_neon()
     out["dojo-plaque"] = dojo_plaque()                  # r13 決めたこと 9: Oka Dojo's plaque and its crest cloth
     out["dojo-banner"] = dojo_banner()
+    out["hanayashiki-signs"] = hanayashiki_signs()      # r13 決めたこと 10: Hanayashiki's neon signs
     return out
 
 
@@ -519,6 +520,64 @@ def dojo_banner() -> Image.Image:
     noren = _sakura_crest(340)
     img.paste(noren, (half + (half - 340) // 2, round(h * (1 - NOREN_CREST_V)) - 170), noren)
     return img
+
+
+# --------------------------------------------------------------------------- r13: Hanayashiki
+
+NEON_PINK: RGB = (255, 70, 190)
+NEON_CYAN: RGB = (60, 230, 255)
+NEON_PURPLE: RGB = (176, 84, 255)
+NEON_YELLOW: RGB = (255, 222, 60)
+# r13 決めたこと 10: the cells of ``hanayashiki-signs`` (``hanayashiki.SIGN_CELLS``): text, letters' colour, frame's colour.
+HANAYASHIKI_SIGNS: dict[str, tuple[str, RGB, RGB]] = {
+    "hana": ("花やしき", NEON_PINK, NEON_CYAN), "hana-v": ("花やしき", NEON_PINK, NEON_PURPLE),
+    "panda": ("パンダカー", NEON_CYAN, NEON_PINK), "obake": ("お化け屋敷", NEON_PURPLE, NEON_PINK),
+    "disko": ("DISKO", NEON_YELLOW, NEON_PURPLE),
+}
+
+
+def _neon_text(d: ImageDraw.ImageDraw, box: tuple[int, int, int, int], text: str, f: ImageFont.FreeTypeFont,
+               colour: RGB) -> None:
+    """``text`` centred in ``box`` as neon tubes: the letters in a pale core of ``colour`` inside a stroke of it."""
+    check_glyphs(text, f)
+    stroke = max(3, f.size // 18)
+    left, top, right, bottom = f.getbbox(text, stroke_width=stroke)
+    x = (box[0] + box[2]) / 2 - (left + right) / 2
+    y = (box[1] + box[3]) / 2 - (top + bottom) / 2
+    core = tuple(min(255, c + (255 - c) * 3 // 5) for c in colour)
+    d.text((x, y), text, font=f, fill=core, stroke_width=stroke, stroke_fill=colour)
+
+
+def hanayashiki_signs() -> Image.Image:
+    """r13 決めたこと 10: Hanayashiki's neon signs on transparent (``hanayashiki.SIGN_IMAGE``, cells
+    ``hanayashiki.SIGN_CELLS``): 「花やしき」 across and down in pink, 「パンダカー」 in cyan, 「お化け屋敷」 in purple and
+    「DISKO」 in yellow, each inside a rounded neon frame of another colour; ``glow``'s halo, alpha from its brightness
+    (Cutout, like ``yarol_neon``)."""
+    from modeling.asakusa01.hanayashiki import SIGN_CELLS, SIGN_IMAGE
+    w, h = SIGN_IMAGE
+    layer = Image.new("RGB", (w, h), (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for cell, (text, colour, frame) in HANAYASHIKI_SIGNS.items():
+        left, top, right, bottom = SIGN_CELLS[cell]
+        cw, ch = right - left, bottom - top
+        pad, line = max(14, min(cw, ch) // 16), max(8, min(cw, ch) // 40)
+        d.rounded_rectangle((left + pad, top + pad, right - pad, bottom - pad), radius=min(cw, ch) // 6,
+                            outline=frame, width=line)
+        inner = (left + 3 * pad, top + 3 * pad, right - 3 * pad, bottom - 3 * pad)
+        if cw >= ch:
+            f = fit(text, "dela", (int((inner[2] - inner[0]) * 0.94), int((inner[3] - inner[1]) * 0.86)), 400)
+            _neon_text(d, inner, text, f, colour)
+        else:                                           # one character per line, top to bottom (縦書き)
+            step = (inner[3] - inner[1]) / len(text)
+            f = font("dela", int(min(inner[2] - inner[0], step) * 0.8))
+            for i, char in enumerate(text):
+                _neon_text(d, (inner[0], round(inner[1] + i * step), inner[2], round(inner[1] + (i + 1) * step)), char,
+                           f, colour)
+    lit = glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 10)
+    alpha = lit.convert("L").point(lambda v: min(255, v * 3))
+    out = lit.convert("RGBA")
+    out.putalpha(alpha)
+    return out
 
 
 # --------------------------------------------------------------------------- r11: emblem and road sign

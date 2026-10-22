@@ -245,6 +245,37 @@ DOJO_HALL_BODY, DOJO_HALL_ROOF = 5.4, (3.0, 11.5, 10.4)   # body top; roof core'
 DOJO_TREES = (("sakura", -51.0, 165.0, 8.5, 3.6), ("sakura", -50.6, 200.0, 8.0, 3.4),
               ("sakura", -94.6, 203.5, 8.0, 3.4), ("pine", -62.5, 178.0, 6.5, 2.6),
               ("pine", -82.0, 164.5, 6.0, 2.4), ("pine", -52.0, 182.0, 6.0, 2.4))
+# r13 決めたこと 10 (Task 8): Hanayashiki (sector ``hanayashiki``), the old amusement park east of the temple rebuilt
+# as a neon amusement deck on a concrete podium in place of stage 1's wheel and coaster; backdrop (not walkable), seen
+# from the air and over the precinct's east buildings. Its lot stays the far scenery's reserve (no far box is generated
+# in it). The podium's three storeys step back HANA_SETBACK on the west and the south (the sides towards the site and
+# the river), each step a terrace; the third storey's roof is the deck. Plans are (x0, x1), (z0, z1); heights are over
+# ``ground``.
+HANA_LOT = ((110.0, 210.0), (85.0, 165.0))
+HANA_PODIUM = ((112.0, 209.0), (87.0, 164.0))      # the first storey; the lot's 2 m west and south of it hold the stair
+HANA_STOREYS = (5.0, 9.5, 14.0)                    # tops of the three storeys (the last is the deck)
+HANA_SETBACK = 3.0
+# The neon tower 「花やしき」 on the deck's north-west, outside the coaster's loop: its axis, the column (45 m over the
+# deck, its radius) and the neon drum on top (radius, height).
+HANA_TOWER = ((125.0, 154.0), 45.0, 2.0, (6.0, 6.0))
+# The roller coaster: one closed loop over the deck through stage 1's two coaster points (the first two of HANA_LOOP's
+# passes), its rails HANA_RISE over the deck; a centripetal Catmull-Rom curve through HANA_LOOP, sampled about every
+# HANA_STEP metres (every point of HANA_LOOP is a sample).
+HANA_COASTER = ((130.0, 95.0), (195.0, 150.0))
+HANA_LOOP = (HANA_COASTER[0], (160.0, 95.0), (194.0, 97.5), (204.0, 116.0), (203.0, 136.0), HANA_COASTER[1],
+             (180.0, 158.5), (158.0, 158.0), (142.0, 152.0), (130.0, 140.0), (124.5, 122.0), (124.5, 103.0))
+HANA_RISE = (6.0, 18.0)
+HANA_STEP = 2.0
+# The rides inside the loop: (x, z) of the centre and the radius of the carousel, the teacups and the DISKO; the haunted
+# house and the panda cars' track as plans. The coaster's supports keep clear of them (sector ``hanayashiki``).
+HANA_RIDES = {"carousel": ((162.0, 126.0), 7.5), "cups": ((186.0, 118.0), 7.5), "disko": ((142.0, 110.0), 5.5)}
+HANA_HAUNTED = ((136.0, 149.0), (132.0, 144.0), 7.0)      # plan and wall height; its front faces west
+HANA_PANDAS = ((166.0, 186.0), (140.0, 150.0))
+# The external stairs on the west: (x0, x1) of each flight, the Z of its foot, its direction along Z (+1 north) and its
+# treads. Flight k climbs from the ground (k = 0) or the terrace of storey k to the next level; a landing HANA_LANDING
+# long at its top meets that level (the first storey's terrace from outside it, then the next terrace, then the deck).
+HANA_FLIGHTS = (((110.3, 111.9), 141.0, 1.0, 10), ((113.3, 114.9), 152.0, -1.0, 9), ((116.2, 117.8), 141.0, 1.0, 9))
+HANA_RUN, HANA_LANDING = 0.85, 2.0
 # r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths from the one
 # before it in plan, east of it, so neighbours overlap by 35-55 %. Its depth is drawn in its band no farther from the
 # one before than FOREST_ROW_DEPTH of that step (final review: small ground flowers in the bank's 18 m band).
@@ -1546,13 +1577,12 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         _box("rokku-3", "led-building", 60.0, 90.0, 55.0, 85.0, 0.0, 26.0, occluder=True, led="w"),
         _box("rokku-4", "led-building", 140.0, 175.0, 30.0, 70.0, 0.0, 60.0, occluder=True, led="w"),
     ]
-    special = {
-        "hanayashiki": {"center": [160.0, 0.0, 120.0], "wheel_radius": 20.0, "coaster": [[130.0, 95.0], [195.0, 150.0]]},
+    special = {        # r13a (決めたこと 10): Hanayashiki left for its own sector (``_hanayashiki``)
         "church": {"base": [14.0, 0.0, 205.0], "size": [14.0, 22.0], "spire": 52.0},
         "mosque": {"base": [-28.0, 0.0, 235.0], "radius": 11.0, "drum": 14.0, "dome": 12.0, "minaret": 46.0},
     }
     reserved = [(b["min"][0] - 6, b["max"][0] + 6, b["min"][2] - 6, b["max"][2] + 6) for b in named]
-    reserved += [(110.0, 210.0, 85.0, 165.0)]          # hanayashiki
+    reserved += [(*HANA_LOT[0], *HANA_LOT[1])]          # Hanayashiki's lot (sector ``hanayashiki``)
     reserved += [(-10.0, 40.0, 185.0, 235.0), (-50.0, -5.0, 215.0, 255.0)]   # church, mosque
 
     def north_skip(x: float, z: float, half: float) -> bool:
@@ -1713,6 +1743,10 @@ def _cameras() -> dict[str, dict[str, Any]]:
         "northwest": ([-35.0, prom, -12.0], 305.0, 6.0, 50),
         # r13a (決めたこと 9, Ruling 10): Oka Dojo, from above the precinct's west buildings.
         "dojo": ([-22.0, 35.0, 140.0], 310.0, -20.0, 60),
+        # r13a (決めたこと 10): Hanayashiki over the precinct's east buildings. From the decision's spot ([20, eye,
+        # 110], 75, 15, 60) the camera sees only outer-e08's wall 5 m in front of it (nothing at the lot under some 68 m
+        # shows over the east buildings from the walkable site), so it looks down from 34 m over outer-e09's roof.
+        "east": ([40.0, 60.0, 128.0], 86.0, -14.0, 55),
     }
     cams = {k: {"position": p, "target": _target(p, b, e), "fieldOfView": fov, "width": 1280, "height": 720}
             for k, (p, b, e, fov) in views.items()}
@@ -1799,6 +1833,65 @@ def _dojo() -> dict[str, Any]:
     }
 
 
+def _loop_curve(points: Sequence[tuple[float, float]], step: float) -> list[tuple[float, float]]:
+    """A closed centripetal Catmull-Rom curve through ``points`` in plan (in order; the last runs back to the first),
+    sampled about every ``step`` metres along each span from its first point, so every point is itself a sample."""
+    n, out = len(points), []
+
+    def mix(a: tuple[float, float], b: tuple[float, float], ta: float, tb: float, t: float) -> tuple[float, float]:
+        w = (t - ta) / (tb - ta)
+        return a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w
+
+    for i in range(n):
+        p0, p1, p2, p3 = (points[(i + k) % n] for k in (-1, 0, 1, 2))
+        t1 = math.dist(p0, p1) ** 0.5
+        t2 = t1 + math.dist(p1, p2) ** 0.5
+        t3 = t2 + math.dist(p2, p3) ** 0.5
+        samples = max(2, round(math.dist(p1, p2) / step))
+        for j in range(samples):
+            t = t1 + (t2 - t1) * j / samples
+            a1, a2, a3 = mix(p0, p1, 0.0, t1, t), mix(p1, p2, t1, t2, t), mix(p2, p3, t2, t3, t)
+            out.append(mix(mix(a1, a2, 0.0, t2, t), mix(a2, a3, t1, t3, t), t1, t2, t))
+    return out
+
+
+def _hanayashiki() -> dict[str, Any]:
+    """Task 8 (決めたこと 10): the plan of Hanayashiki for the sector ``hanayashiki``. ``ground`` is the ground ring at the
+    lot's highest corner, ``footing`` 0.3 m under it at the lowest (the podium reaches down to it). Storey k's plan is
+    the podium's set back k HANA_SETBACK on the west and the south. The coaster's ``path`` runs round its loop (closed:
+    the last point runs back to the first), its rails between HANA_RISE over the deck: a lift to the top over the deck's
+    south-east, then hills and dips (the rise is 12 m plus 6 m of two waves whose weights add up to one)."""
+    (x0, x1), (z0, z1) = HANA_LOT
+    corners = [ring_height(math.hypot(x, z)) for x in (x0, x1) for z in (z0, z1)]
+    ground = round(max(corners), 3)
+    (px0, px1), (pz0, pz1) = HANA_PODIUM
+    storeys = [{"x": [px0 + k * HANA_SETBACK, px1], "z": [pz0 + k * HANA_SETBACK, pz1], "top": round(ground + top, 3)}
+               for k, top in enumerate(HANA_STOREYS)]
+    deck = storeys[-1]["top"]
+    plan = _loop_curve(HANA_LOOP, HANA_STEP)
+    lengths = [0.0]
+    for a, b in zip(plan, plan[1:] + plan[:1]):
+        lengths.append(lengths[-1] + math.dist(a, b))
+    low, high = HANA_RISE
+    path = []
+    for (x, z), s in zip(plan, lengths):
+        f = s / lengths[-1]
+        wave = 0.62 * math.sin(math.tau * (f - 0.12)) + 0.38 * math.sin(3 * math.tau * f + 0.5)
+        path.append([round(x, 3), round(deck + (low + high) / 2 + (high - low) / 2 * wave, 3), round(z, 3)])
+    (tx, tz), column, radius, (drum_r, drum_h) = HANA_TOWER
+    return {
+        "lot": {"x": list(HANA_LOT[0]), "z": list(HANA_LOT[1])}, "ground": ground,
+        "footing": round(min(corners) - 0.3, 3), "storeys": storeys, "deck": deck,
+        "tower": {"x": tx, "z": tz, "column": column, "radius": radius, "drum": {"radius": drum_r, "height": drum_h}},
+        "coaster": {"through": [list(p) for p in HANA_COASTER], "rise": list(HANA_RISE), "path": path},
+        "rides": {k: {"x": c[0], "z": c[1], "radius": r} for k, (c, r) in HANA_RIDES.items()},
+        "haunted": {"x": list(HANA_HAUNTED[0]), "z": list(HANA_HAUNTED[1]), "height": HANA_HAUNTED[2]},
+        "pandas": {"x": list(HANA_PANDAS[0]), "z": list(HANA_PANDAS[1])},
+        "flights": [{"x": list(xs), "foot": zf, "dir": d, "treads": n, "run": HANA_RUN, "landing": HANA_LANDING}
+                    for xs, zf, d, n in HANA_FLIGHTS],
+    }
+
+
 def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
     masses = _site_masses() + _fair_stalls() + _prop_rooms()
     levee = _levee()
@@ -1820,7 +1913,7 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
         "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
-        "yarol": _yarol(), "dojo": dojo,
+        "yarol": _yarol(), "dojo": dojo, "hanayashiki": _hanayashiki(),
     }
 
 

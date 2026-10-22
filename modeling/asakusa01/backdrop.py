@@ -1,8 +1,9 @@
 """Sector ``backdrop``: far scenery without colliders (Spec 4.2).
 
 Box groups (rings, slum, north bank, Rokku; r11 the river ends and the riverside blocks; r13a the park's rim)
-become one mesh per group; the landmarks (Tokyo Tower, central district, Hanayashiki, church, mosque) are one mesh each.
-r13a's Shinjuku Imperial Park is three: its ground, its pond and its trees. The Sky Tree is a Meshy model (#93,
+become one mesh per group; the landmarks (Tokyo Tower, central district, church, mosque) are one mesh each (r13a:
+Hanayashiki left for its own sector ``hanayashiki``). r13a's Shinjuku Imperial Park is three: its ground, its pond and
+its trees. The Sky Tree is a Meshy model (#93,
 ``skytree``) in place of stage 1's procedural trunk and decks.
 
 Stage 6 dresses the boxes (Spec 4.2, 5.1-1) while keeping their layout footprints: baked window bands
@@ -315,23 +316,6 @@ def central_parts(item: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
-def hanayashiki_parts(item: dict[str, Any]) -> list[g.MeshData]:
-    cx, cy, cz = item["center"]
-    r = item["wheel_radius"]
-    wheel = g.torus("hana-wheel", (0.0, 0.0, 0.0), r, 0.8, 32, 6, "crane")
-    wheel = g.transformed_xyz(wheel, math.pi / 2, 0.0, 0.0, (cx, cy + r + 4.0, cz))
-    parts = [wheel, g.box("hana-wheel-legs", (cx, cy + (r + 4.0) / 2, cz), (2.0, r + 4.0, 6.0), "rail")]
-    (x0, z0), (x1, z1) = item["coaster"]
-    rng = random.Random(SEED + 9)
-    for i in range(10):                         # coaster supports with a rail beam on top
-        t = i / 9
-        x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
-        h = 8.0 + 10.0 * math.sin(math.pi * t) + rng.uniform(-2.0, 2.0)
-        parts.append(g.box(f"hana-post-{i}", (x, cy + h / 2, z), (0.8, h, 0.8), "rail"))
-        parts.append(g.box(f"hana-rail-{i}", (x, cy + h + 0.4, z), (6.0, 0.8, 6.0), "neon_red"))
-    return parts
-
-
 def church_parts(item: dict[str, Any]) -> list[g.MeshData]:
     x, y, z = item["base"]
     w, d = item["size"]
@@ -484,8 +468,7 @@ def park_assemblies(item: dict[str, Any]) -> list[g.Assembly]:
             g.Assembly("park", "backdrop-park-trees", "backdrop", (0.0, 0.0, 0.0), park_tree_parts(item), {})]
 
 
-SPECIAL = {"tokyo-tower": tokyo_tower_parts, "central": central_parts,
-           "hanayashiki": hanayashiki_parts, "church": church_parts, "mosque": mosque_parts}
+SPECIAL = {"tokyo-tower": tokyo_tower_parts, "central": central_parts, "church": church_parts, "mosque": mosque_parts}
 
 
 @register("backdrop")

@@ -76,14 +76,16 @@ CARDS: dict[str, Card] = {
     "panda-neon": Card("hanayashiki", "portrait", ("height", 3.0, 9.0)),   # パンダのネオン
     # r13 決めたこと 16: the corporate arcologies of the central district, the user's images of 2026-10-22
     # (docs_draft/arcology/): far to the north-west behind Tokyo Tower (``layout._arcologies``, ``ARCOLOGIES``), each
-    # one fixed height (the real height scaled to a 4 km view at 2,350 m).
-    "iwayato": Card("arcology", "portrait", ("height", 600.0, 600.0)),              # イワヤトビル
-    "shin-tokyo-denryoku": Card("arcology", "portrait", ("height", 450.0, 450.0)),  # 新東京電力
-    "heiron": Card("arcology", "portrait", ("height", 500.0, 500.0)),               # ヘイロン
-    "terraware": Card("arcology", "portrait", ("height", 500.0, 500.0)),            # テラウェア
-    "iwasaki": Card("arcology", "portrait", ("height", 550.0, 550.0)),              # イワサキ
-    "chihaya": Card("arcology", "portrait", ("height", 450.0, 450.0)),              # 千早
-    "cfc": Card("arcology", "portrait", ("height", 400.0, 400.0)),                  # CFC
+    # one fixed height. Ruling 21 (r13a, live captures): at the decision's 400-600 m they stood no taller than the
+    # ~200 m ring towers in front of them, so they are 1.8 times that (1-1.5 km arcologies 3-4 km away) and rise over
+    # the city as megastructures.
+    "iwayato": Card("arcology", "portrait", ("height", 1080.0, 1080.0)),              # イワヤトビル
+    "shin-tokyo-denryoku": Card("arcology", "portrait", ("height", 810.0, 810.0)),  # 新東京電力
+    "heiron": Card("arcology", "portrait", ("height", 900.0, 900.0)),               # ヘイロン
+    "terraware": Card("arcology", "portrait", ("height", 900.0, 900.0)),            # テラウェア
+    "iwasaki": Card("arcology", "portrait", ("height", 990.0, 990.0)),              # イワサキ
+    "chihaya": Card("arcology", "portrait", ("height", 810.0, 810.0)),              # 千早
+    "cfc": Card("arcology", "portrait", ("height", 720.0, 720.0)),                  # CFC
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # each atlas's cards in packing order

@@ -678,7 +678,8 @@ def test_park_rim_towers_are_high_rises():
 
 
 def test_arcologies_stand_behind_tokyo_tower_facing_the_site():
-    # 決めたこと 16: seven cards in one mesh far to the north-west, 290-325 degrees at 2,250-2,450 m, none within 2 degrees
+    # 決めたこと 16 (Ruling 21 widened the bearings to 285-330 for the taller cards): seven cards in one mesh far to the
+    # north-west at 2,250-2,450 m, none within 2 degrees
     # of Tokyo Tower's bearing (the tower stays readable in front), Iwayato in the middle, each as high as its
     # catalogue says with its foot 5 m under the ground ring and its front turned to the site's centre; the old
     # central skyline is gone.
@@ -697,7 +698,7 @@ def test_arcologies_stand_behind_tokyo_tower_facing_the_site():
                              if c["id"] == p.name)
         bearings[name] = bearing_from((0.0, 0.0), c["x"], c["z"])
         d = math.hypot(c["x"], c["z"])
-        assert 290.0 <= bearings[name] <= 325.0 and 2250.0 <= d <= 2450.0, name
+        assert 285.0 <= bearings[name] <= 330.0 and 2250.0 <= d <= 2450.0, name
         assert abs(bearings[name] - tower_bearing) >= 2.0, name
         cy0, cy1 = cards.content(name)[1::2]
         foot, top = y0 + cy0 * (y1 - y0), y0 + cy1 * (y1 - y0)

@@ -52,7 +52,8 @@ MATERIALS: dict[str, MaterialSpec] = {
     "levee": MaterialSpec((0.46, 0.45, 0.43), roughness=0.9),
     "rail": MaterialSpec((0.22, 0.23, 0.25), metallic=0.8, roughness=0.4),
     # r11: the black polluted river: dark oil with thin iridescent bands, drifting slowly (Panner2D on the PBS).
-    "water": MaterialSpec((1.0, 1.0, 1.0), roughness=0.08, surface="oil-water", tile=60.0, projection="ground",
+    # Rough enough that the sky does not mirror on it from the levee (0.08 read pale blue-grey in the r11 captures).
+    "water": MaterialSpec((1.0, 1.0, 1.0), roughness=0.55, surface="oil-water", tile=60.0, projection="ground",
                           scroll=(0.004, 0.0015)),
     "blockout": MaterialSpec((0.55, 0.55, 0.55)),
     "blockout_vermilion": MaterialSpec((0.60, 0.09, 0.05), roughness=0.7),

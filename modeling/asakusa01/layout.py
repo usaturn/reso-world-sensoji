@@ -516,6 +516,24 @@ def _angle(x: float, z: float) -> float:
     return math.atan2(x - SITE_CENTRE[0], SITE_CENTRE[1] - z)
 
 
+FOREST_L4_BLOCK = 0.6              # Ruling 3: a layer-4 card blocks the sight over this share of its content height
+
+
+def _forest_occluders(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ruling 3: one box ``forest-l4-<n>`` per layer-4 card, the lower FOREST_L4_BLOCK of its content turned to its
+    yaw (the box is the axis-aligned hull of that slab, so its depth along X/Z is what the card's yaw leaves)."""
+    out = []
+    for c in cards:
+        if c["layer"] != 4:
+            continue
+        a = math.radians(c["yaw"])
+        ex, ez = abs(math.cos(a)) * c["width"] / 2, abs(math.sin(a)) * c["width"] / 2
+        out.append({"id": c["id"], "min": [round(c["x"] - ex, 3), c["bottom"], round(c["z"] - ez, 3)],
+                    "max": [round(c["x"] + ex, 3), round(c["bottom"] + FOREST_L4_BLOCK * c["height"], 3),
+                            round(c["z"] + ez, 3)]})
+    return out
+
+
 def _forest() -> dict[str, Any]:
     """The Mayoigamori cards (Spec 12.3 マヨイガモリ, 12.6; 決めたこと 10, Rulings 2 and 8), all drawn from the stream
     ``forest``. Layers 1 and 2 are rows along X; the ground flowers on the bank are a row of their own in layer 1
@@ -983,13 +1001,15 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
         occluders += [b for b in item.get("boxes", []) if b.get("occluder")]
         if "occluder_box" in item:
             occluders.append(item["occluder_box"])
+    forest = _forest()
+    occluders += _forest_occluders(forest["cards"])
     return {
         "seed": SEED, "far_clip": far_clip, "ground_radius": GROUND_RADIUS, "site_ground": SITE_GROUND,
         "masses": masses, "levee": levee, "backdrop": backdrop,
         "occluders": [{"id": o["id"], "min": o["min"], "max": o["max"]} for o in occluders],
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
-        "roadway": _roadway(), "bridge": _bridge(), "forest": _forest(),
+        "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
     }
 
 

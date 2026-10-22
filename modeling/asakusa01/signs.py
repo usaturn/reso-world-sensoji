@@ -432,7 +432,7 @@ def textures() -> dict[str, Image.Image]:
     out["offering-screen"] = offering_screen()
     out["army-emblem"] = army_emblem()                  # r11: the Kawato army's emblem and the road sign
     out["kaminarimon-dori"] = road_sign()
-    out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, forest-b)
+    out |= mayoiga_bake.atlases()                        # r11: the forest cards (forest-a, -b, -c)
     return out
 
 

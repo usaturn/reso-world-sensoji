@@ -187,6 +187,7 @@ MATERIALS: dict[str, MaterialSpec] = {
     "root": MaterialSpec((0.09, 0.07, 0.05), roughness=0.8),
     "forest_a": MaterialSpec((1.0, 1.0, 1.0), image="forest-a", tile=1.0, unlit="Cutout", cutoff=0.5),
     "forest_b": MaterialSpec((1.0, 1.0, 1.0), image="forest-b", tile=1.0, unlit="Cutout", cutoff=0.5),
+    "forest_c": MaterialSpec((1.0, 1.0, 1.0), image="forest-c", tile=1.0, unlit="Cutout", cutoff=0.5),
 }
 
 

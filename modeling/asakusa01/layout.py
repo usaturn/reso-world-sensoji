@@ -194,7 +194,14 @@ CARD_SINK = 0.3                    # a card's foot is sunk this far into the flo
 # kinds it may draw or None for every kind of its layer). Ruling 8 (r11), r12 Ruling 8: the ground flowers stand only
 # on the bank, a row of their own between the front rows and the water; the front rows draw the other plants.
 FOREST_GROUND_FLOWERS = ("rafflesia", "hydnora", "stapelia")
-FOREST_FRONT_PLANTS = tuple(k for k, v in mayoiga.KINDS.items() if 1 in v.layers and k not in FOREST_GROUND_FLOWERS)
+# r13 決めたこと 7: the bank row draws the ground flowers and five more plants (BANK_WEIGHTS: the others weigh 1); the
+# front rows never draw them. FOREST_ROWS' "bank" is the r12 row: it still runs (its draws on the stream ``forest`` keep
+# layers 1-4 where they were) but its cards are dropped; the cards of the bank are those of BANK_ROW, drawn from the
+# stream ``forest-bank-row`` once layer 1 is laid (the parachute plants hang from its plants).
+BANK_PLANTS = FOREST_GROUND_FLOWERS + ("dragon-arum", "dead-horse-arum", "fanged-pitcher-plant", "medusas-head",
+                                       "parachute-plant")
+BANK_WEIGHTS = {"rafflesia": 0.25}
+FOREST_FRONT_PLANTS = tuple(k for k, v in mayoiga.KINDS.items() if 1 in v.layers and k not in BANK_PLANTS)
 FOREST_ROWS: dict[str, tuple[int, tuple[float, float], tuple[str, ...] | None]] = {
     "bank": (1, (-170.0, -152.0), FOREST_GROUND_FLOWERS),
     "l1a": (1, (-188.0, -160.0), FOREST_FRONT_PLANTS), "l1b": (1, (-202.0, -188.0), FOREST_FRONT_PLANTS),
@@ -202,6 +209,9 @@ FOREST_ROWS: dict[str, tuple[int, tuple[float, float], tuple[str, ...] | None]] 
     "l2a": (2, (-255.0, -222.0), None), "l2b": (2, (-288.0, -255.0), None), "l2c": (2, (-320.0, -288.0), None),
     "l3a": (3, (-440.0, -350.0), None), "l3b": (3, (-520.0, -440.0), None),
 }
+BANK_ROW = (1, (-170.0, -152.0), BANK_PLANTS)
+# r13 決めたこと 7 (Yarol's lot, Task 6): no card of the forest reaches into it, seen in plan (the slot's whole quad).
+YAROL_LOT = ((-440.0, -400.0), (-200.0, -150.0))
 # r12 (決めたこと 5): a row's next card stands this share (drawn evenly) of the two cards' half widths from the one
 # before it in plan, east of it, so neighbours overlap by 35-55 %. Its depth is drawn in its band no farther from the
 # one before than FOREST_ROW_DEPTH of that step (final review: small ground flowers in the bank's 18 m band).
@@ -217,6 +227,16 @@ PELICAN_HANG = (40.0, 70.0)        # Ruling 2: the pelican flower's vine hangs, 
 # PELICAN_MIN_HANG over the floor), then shrunk.
 PELICAN_UNDER = 10.0
 PELICAN_MIN_HANG = 20.0
+# r13 決めたこと 7: a hanging parachute plant of the bank row hangs from the layer-1 plants behind the bank by the same
+# rule (by elevation from SITE_CENTRE's eye), its foot 8-20 m over the floor and its quad's top PARACHUTE_UNDER under
+# the lowest top edge of the standing layer-1 plants that cover it (none covers it: it is left out).
+PARACHUTE_HANG = (8.0, 20.0)
+PARACHUTE_UNDER = 5.0
+PARACHUTE_MIN_HANG = 8.0
+# kind -> (foot height over the floor drawn from, the top's distance under the plants behind, the lowest foot, the layer
+# of the plants it hangs from)
+HANG_RULES = {"pelican-flower": (PELICAN_HANG, PELICAN_UNDER, PELICAN_MIN_HANG, 2),
+              "parachute-plant": (PARACHUTE_HANG, PARACHUTE_UNDER, PARACHUTE_MIN_HANG, 1)}
 # Spec 12.7: from every viewpoint a card is seen within 20 degrees of face on. Near cards well east or west of the
 # site (the bank and layer 1 at |X| 105-325) would turn further than that towards the precinct's viewpoints, so a row
 # card steps back (south, inside its band) until it keeps this limit, or its slot stays empty.
@@ -665,10 +685,30 @@ def _card_foot(card: dict[str, Any]) -> float:
     away at most; a hanging card keeps its bottom."""
     (x0, x1), (z0, z1) = FOREST_X, FOREST_BANK_Z
     x, z = card["x"], card["z"]
-    if card["kind"] == "pelican-flower" or not (x0 <= x <= x1 and z0 <= z <= z1):
+    if card["kind"] in mayoiga.HANGING or not (x0 <= x <= x1 and z0 <= z <= z1):
         return card["bottom"]
     water = ring_height(math.hypot(x, z) + math.hypot(*FOREST_BANK_CELL)) + WATER_LIFT
     return max(card["bottom"], water + FOREST_BANK_RISE - CARD_SINK)
+
+
+def _in_yarol_lot(ends: tuple[tuple[float, float], tuple[float, float]]) -> bool:
+    """Whether a card's segment in plan (its quad's ends) touches YAROL_LOT (Liang-Barsky clipping)."""
+    (ax, az), (bx, bz) = ends
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-(bx - ax), ax - YAROL_LOT[0][0]), (bx - ax, YAROL_LOT[0][1] - ax),
+                 (-(bz - az), az - YAROL_LOT[1][0]), (bz - az, YAROL_LOT[1][1] - az)):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                return False
+            continue
+        t = q / p
+        if p < 0.0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return False
+    return True
 
 
 def _turn(x: float, z: float, views: list[list[float]]) -> float:
@@ -714,14 +754,19 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
     then shrunk, under the layer-2 trees behind it (Ruling 6: the trees' rows are laid first). A card that shrinks
     is placed again at its new size, so it still overlaps the card before it."""
     rng, cards, views = stream("forest"), [], _viewpoints()
-    lanes, trees = _air_lanes(backdrop), []          # trees: (west angle, east angle, top, distance) of layer 2
+    lanes = _air_lanes(backdrop)
+    caps_of: dict[int, list[tuple[float, float, float, float]]] = {1: [], 2: []}   # the layer's plants a vine hangs from:
+    # (west angle, east angle, top, distance); layer 2 holds all its trees, layer 1 the standing plants that were kept
     sx, sz = SITE_CENTRE
     eye = GROUND_TOP + EYE                           # the eye at SITE_CENTRE
 
-    def pick(layer: int, avoid: set[str | None], only: tuple[str, ...] | None = None) -> str:
-        names, weights = _card_kinds(layer, only)
+    def pick(layer: int, avoid: set[str | None], only: tuple[str, ...] | None = None, r: random.Random = rng,
+             weights: dict[str, float] | None = None) -> str:
+        names, ws = _card_kinds(layer, only)
+        if weights is not None:
+            ws = [weights.get(k, 1.0) for k in names]
         keep = [i for i, k in enumerate(names) if k not in avoid]
-        return rng.choices([names[i] for i in keep], [weights[i] for i in keep])[0]
+        return r.choices([names[i] for i in keep], [ws[i] for i in keep])[0]
 
     def face_on(centre: Callable[[float, float], float], z: float, half: float,
                 band: tuple[float, float]) -> tuple[float, float] | None:
@@ -784,13 +829,15 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
         return scale
 
     def under_trees(card: dict[str, Any]) -> float | None:
-        """Ruling 6: the highest a hanging card's quad may top out, PELICAN_UNDER under the lowest top edge of the
-        layer-2 trees that cover it as seen from SITE_CENTRE; None if no tree does. A tree's top edge at the height T
-        and (its far end's) distance D hides up to eye + (T - eye) d / D at the card's distance d."""
+        """Ruling 6: the highest a hanging card's quad may top out, HANG_RULES' distance under the lowest top edge of
+        the plants it hangs from (a pelican flower: the layer-2 trees, a parachute plant: the standing layer-1 plants,
+        r13) that cover it as seen from SITE_CENTRE; None if none does. A plant's top edge at the height T and (its far
+        end's) distance D hides up to eye + (T - eye) d / D at the card's distance d."""
+        _, under, _, layer = HANG_RULES[card["kind"]]
         west, east = span(card)
         d = math.hypot(card["x"] - sx, card["z"] - sz)
-        caps = [eye + (top - eye) * d / far for a, b, top, far in trees if a < east and b > west]
-        return min(caps) - PELICAN_UNDER if caps else None
+        caps = [eye + (top - eye) * d / far for a, b, top, far in caps_of[layer] if a < east and b > west]
+        return min(caps) - under if caps else None
 
     def place(layer: int, row: str, kind: str, size: tuple[float, float], z: float, band: tuple[float, float],
               hang: float | None, mirror: bool, centre: Callable[[float, float], float]) -> dict[str, Any] | None:
@@ -822,10 +869,12 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
             card = make(layer, row, kind, *spot, w, h, hang, mirror)
             scale = lane_scale(card)
             limit = under_trees(card) if hang is not None and scale >= 1.0 else None
+            if limit is None and kind == "parachute-plant":
+                return None                     # r13: nothing to hang from behind it
             if limit is not None:
                 top = mayoiga.quad(card, card["bottom"])[3]
                 if top > limit - AIR_LANE_GAP / 2:
-                    lower = min(top - (limit - AIR_LANE_GAP), hang - PELICAN_MIN_HANG)
+                    lower = min(top - (limit - AIR_LANE_GAP), hang - HANG_RULES[kind][2])
                     if lower > 1e-3:
                         hang -= lower
                         continue
@@ -840,32 +889,43 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
     def add(card: dict[str, Any]) -> None:
         layer = card["layer"]
         cards.append(dict(card, id=f"forest-l{layer}-{sum(c['layer'] == layer for c in cards):03d}"))
-        if layer == 2:
-            far = max(math.hypot(x - sx, z - sz) for x, z in _ends(card["x"], card["z"], card["width"] / 2))
-            trees.append((*span(card), card["bottom"] + card["height"], far))
 
-    # Ruling 6: the trees' rows first, so a hanging pelican-flower in layer 1 can be fitted under them.
-    for name in sorted(FOREST_ROWS, key=lambda n: FOREST_ROWS[n][0] != 2):
-        layer, band, only = FOREST_ROWS[name]
+    def note(card: dict[str, Any]) -> None:
+        """Remember a placed card of layer 2, or a standing one of layer 1, as something a vine may hang from."""
+        layer = card["layer"]
+        if layer in caps_of and card["kind"] not in mayoiga.HANGING:
+            far = max(math.hypot(x - sx, z - sz) for x, z in _ends(card["x"], card["z"], card["width"] / 2))
+            caps_of[layer].append((*span(card), card["bottom"] + card["height"], far))
+
+    def lay(name: str, layer: int, band: tuple[float, float], r: random.Random, choose: Callable[[set[str | None]], str],
+            keep: bool) -> None:
+        """One row, west to east, drawn from ``r``; ``keep`` False runs its draws and drops its cards (the r12 bank
+        row, see BANK_PLANTS). A kept card whose quad reaches into YAROL_LOT is dropped too, after the row has taken it
+        as placed (so the cards after it do not move)."""
         x, z0, half, last, placed = None, 0.0, 0.0, None, None   # the slot before (x, z, half width), the card before
         for _ in range(256):
-            kind = pick(layer, {last}, only)
-            size = _card_size(rng, kind)
+            kind = choose({last})
+            size = _card_size(r, kind)
             if x is None:
-                centre, z = west_edge, rng.uniform(*band)
+                centre, z = west_edge, r.uniform(*band)
             else:
-                g = rng.uniform(*FOREST_ROW_STEP)
+                g = r.uniform(*FOREST_ROW_STEP)
                 reach = FOREST_ROW_DEPTH * g * (half + size[0] / 2)
                 lo, hi = max(band[0], z0 - reach), min(band[1], z0 + reach)
-                u = rng.random()
+                u = r.random()
                 z = lo + u * (hi - lo) if lo < hi else min(max(z0, band[0]), band[1])
                 centre = partial(after, x, z0, half, g)
-            hang = rng.uniform(*PELICAN_HANG) if kind == "pelican-flower" else None
-            card = place(layer, name, kind, size, z, band, hang, rng.random() < 0.5, centre)
+            hang = r.uniform(*HANG_RULES[kind][0]) if kind in HANG_RULES else None
+            card = place(layer, name, kind, size, z, band, hang, r.random() < 0.5, centre)
             if card is not None and placed is not None and card["x"] <= placed:
                 break                          # pulled back off the east edge west of the card before: that one ends
             if card is not None:
-                add(card)
+                if layer == 2:
+                    note(card)
+                if keep and not _in_yarol_lot(mayoiga.quad(card, card["bottom"])[:2]):
+                    add(card)
+                    if layer == 1 and name != "bank":       # the bank's own cards are low; vines hang from the plants behind
+                        note(card)
                 last, placed, x, z0, half = kind, card["x"], card["x"], card["z"], card["width"] / 2
                 end = _ends(card["x"], card["z"], half)[1][0]
             else:
@@ -875,6 +935,16 @@ def _forest(backdrop: list[dict[str, Any]]) -> dict[str, Any]:
                 break
         else:
             raise RuntimeError(f"forest row {name} never reached the footprint's east edge")
+
+    # Ruling 6: the trees' rows first, so a hanging pelican-flower in layer 1 can be fitted under them.
+    for name in sorted(FOREST_ROWS, key=lambda n: FOREST_ROWS[n][0] != 2):
+        layer, band, only = FOREST_ROWS[name]
+        lay(name, layer, band, rng, lambda avoid, layer=layer, only=only: pick(layer, avoid, only), name != "bank")
+
+    # r13: the bank's own row, from its own stream, once layer 1 stands (the parachute plants hang from it).
+    bank_rng = stream("forest-bank-row")
+    lay("bank", BANK_ROW[0], BANK_ROW[1], bank_rng,
+        lambda avoid: pick(1, avoid, BANK_ROW[2], bank_rng, BANK_WEIGHTS), True)
 
     # Layer 4: the first card's west end stands on the footprint's west edge; each next card stands across the line
     # from SITE_CENTRE at the angle that puts its west end FOREST_L4_OVERLAP of its own angular width over the east

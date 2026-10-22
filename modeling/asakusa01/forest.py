@@ -4,7 +4,7 @@ An assembly per layer and atlas of image cards and one for the bank, every part 
 baked in):
 
 * ``forest-l1-a`` ... ``forest-l4``: the image cards of one layer (layer 1 holds the bank's ground flowers too), one
-  mesh per layer and atlas (``-a``/``-b``; r12: layer 2's trees all sit in atlas a, so it has ``forest-l2-a`` only;
+  mesh per layer and atlas (``-a``/``-b``/``-c``; r12: layer 2's trees all sit in atlas a, so it has ``forest-l2-a`` only;
   layers 3 and 4 hold treeline strips of both atlases, so those two meshes carry both materials). A card is one
   4-vertex quad with explicit UVs: the whole atlas slot is the quad, scaled evenly so the plant's content box
   (``mayoiga.content``) gets the card's width and height, with the content's foot at the card's ``bottom`` (Ruling 11)
@@ -36,7 +36,7 @@ def card_bottom(card: dict[str, Any], bank: Bank) -> float:
     """Ruling 19: a card standing on the bank keeps its foot 0.3 m under the mud's top (never lower than the layout's
     ``bottom``); a hanging card keeps its bottom."""
     (x0, x1), (z0, z1) = layout.FOREST_X, layout.FOREST_BANK_Z
-    if card["kind"] == "pelican-flower" or not (x0 <= card["x"] <= x1 and z0 <= card["z"] <= z1):
+    if card["kind"] in mayoiga.HANGING or not (x0 <= card["x"] <= x1 and z0 <= card["z"] <= z1):
         return card["bottom"]
     return max(card["bottom"], round(bank.top(card["x"], card["z"]) - layout.CARD_SINK, 3))
 

@@ -310,7 +310,9 @@ def test_forest_rows_overlap_from_west_to_east():
     for name in layout.FOREST_ROWS:
         row = [c for c in cards if c["row"] == name]
         assert [c["x"] for c in row] == sorted(c["x"] for c in row), name
-        assert _plan_ends(row[0])[0][0] - fx0 <= row[0]["width"], name
+        # r13: the cards that would reach into Yarol's lot at the west end are dropped, so the row starts one card's
+        # width from the lot's east edge at the latest
+        assert _plan_ends(row[0])[0][0] - max(fx0, layout.YAROL_LOT[0][1]) <= row[0]["width"], name
         assert fx1 - _plan_ends(row[-1])[1][0] <= row[-1]["width"], name
         for a, b in zip(row, row[1:]):
             if math.dist((a["x"], a["z"]), (b["x"], b["z"])) < (a["width"] + b["width"]) / 2:

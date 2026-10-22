@@ -1,6 +1,6 @@
 """Catalogue of the Mayoigamori image cards (Spec 12.3, 12.4, 12.6; r11). No Pillow: layout and the forest sector read it.
 
-Every card is one slot of a 4096 x 4096 atlas (``forest-a``, ``forest-b``; baked by ``mayoiga_bake``). A hero plant
+Every card is one slot of a 4096 x 4096 atlas (``forest-a``, ``forest-b``, ``forest-c``; baked by ``mayoiga_bake``). A hero plant
 takes a 1024 x 1536 slot, filled left to right from the top left, four to a row; a treeline strip takes the bottom
 1024 rows (a full-width 4096 x 1024 slot). The plant is fitted into its slot, standing on the slot's bottom edge
 (``assets/mayoiga/tools/prepare.py`` writes ``assets/mayoiga/cards.json``).
@@ -46,6 +46,12 @@ KINDS: dict[str, Kind] = {
     "rafflesia": Kind("user", "hero", (1,), ("width", 18.0, 28.0)),
     "hydnora": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
     "stapelia": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
+    # r13 決めたこと 7: five more plants for the bank row only (layout.BANK_PLANTS); the parachute plant hangs.
+    "dragon-arum": Kind("user", "hero", (1,), ("height", 20.0, 30.0)),
+    "dead-horse-arum": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),
+    "fanged-pitcher-plant": Kind("user", "hero", (1,), ("height", 18.0, 28.0)),
+    "medusas-head": Kind("user", "hero", (1,), ("height", 12.0, 20.0)),
+    "parachute-plant": Kind("user", "hero", (1,), ("height", 15.0, 25.0)),    # the whole hanging vine
     "treeline-a": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
     "treeline-b": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
 }
@@ -54,7 +60,9 @@ ATLASES: dict[str, tuple[str, ...]] = {          # slot order inside each atlas 
     "forest-a": ("tree", "pitcher", "flytrap", "banyan", "titan-arum", "cobra-lily", "dolls-eyes", "cape-sundew",
                  "treeline-a"),
     "forest-b": ("bat-flower", "pelican-flower", "rafflesia", "hydnora", "stapelia", "treeline-b"),
+    "forest-c": ("dragon-arum", "dead-horse-arum", "fanged-pitcher-plant", "medusas-head", "parachute-plant"),    # r13
 }
+HANGING = ("pelican-flower", "parachute-plant")      # vines that hang: their ``bottom`` is above the floor
 
 
 def atlas_of(name: str) -> str:

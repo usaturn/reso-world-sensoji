@@ -1,0 +1,129 @@
+"""Sector ``forest`` (r11, Spec 12.3 マヨイガモリ): image cards that face the site, and the muddy bank at the water."""
+import math
+from functools import cache
+
+from modeling.asakusa01 import layout, mayoiga, riverside
+from modeling.asakusa01 import geometry as g
+from modeling.asakusa01.sectors import resource_report, sector_assemblies
+
+BANK_MAX_TRIANGLES = 6000
+
+
+@cache
+def _data():
+    data = layout.build_layout()
+    return data, {a.name: a for a in sector_assemblies(data, "forest")}
+
+
+def _card_parts():
+    """(card, its quad) for every card; the quad's name starts with the card's id."""
+    data, assemblies = _data()
+    quads = {p.name: p for a in assemblies.values() for p in a.parts if p.name.startswith("forest-l")}
+    return [(c, quads[c["id"]]) for c in data["forest"]["cards"]]
+
+
+def test_every_card_has_a_quad():
+    data, assemblies = _data()
+    assert len(_card_parts()) == len(data["forest"]["cards"])
+    assert all(len(p.vertices) == 4 and len(p.faces) == 1 for _, p in _card_parts())
+    assert set(assemblies) <= {"forest-bank", "forest-l3", "forest-l4",
+                               *(f"forest-l{n}-{s}" for n in (1, 2) for s in "ab")}
+
+
+def test_card_uvs_stay_inside_their_atlas_slot():
+    for c, quad in _card_parts():
+        u0, v0, u1, v1 = mayoiga.uv_rect(c["kind"])
+        assert quad.material == "forest_" + mayoiga.atlas_of(c["kind"])[-1]
+        for u, v in quad.uv:
+            assert u0 - 1e-9 <= u <= u1 + 1e-9 and v0 - 1e-9 <= v <= v1 + 1e-9, c["id"]
+        assert {round(u, 9) for u, _ in quad.uv} == {round(u0, 9), round(u1, 9)}
+        assert {round(v, 9) for _, v in quad.uv} == {round(v0, 9), round(v1, 9)}
+
+
+def _content_box(c, quad):
+    """The quad's bottom-left, bottom-right and top-left corners by their UVs, the slot and the content fractions."""
+    u0, v0, u1, v1 = mayoiga.uv_rect(c["kind"])
+    cx0, cy0, cx1, cy1 = mayoiga.content(c["kind"])
+    pts = {(round(uv[0], 9), round(uv[1], 9)): p for p, uv in zip(quad.vertices, quad.uv)}
+    bl, br = pts[(round(u0, 9), round(v0, 9))], pts[(round(u1, 9), round(v0, 9))]
+    tl = pts[(round(u0, 9), round(v1, 9))]
+    return bl, br, tl, (u0, v0, u1, v1), (cx0, cy0, cx1, cy1)
+
+
+def test_cards_have_their_catalogue_size():
+    for c, quad in _card_parts():
+        bl, br, tl, _, (cx0, cy0, cx1, cy1) = _content_box(c, quad)
+        slot_w = math.dist((bl[0], bl[2]), (br[0], br[2]))
+        slot_h = tl[1] - bl[1]
+        assert abs((cx1 - cx0) * slot_w / c["width"] - 1) < 0.01, c["id"]
+        assert abs((cy1 - cy0) * slot_h / c["height"] - 1) < 0.01, c["id"]
+        # the plant's foot is at the card's bottom (Ruling 11) and its middle stands at (x, z)
+        assert abs(bl[1] + cy0 * slot_h - c["bottom"]) < 1e-3, c["id"]
+        flipped = c["mirror"]
+        mid = (cx0 + cx1) / 2
+        t = (1.0 - mid) if flipped else mid
+        # fraction t along the slot, counted from the quad's left (low U for an unmirrored card)
+        left, right = (br, bl) if flipped else (bl, br)
+        px, pz = left[0] + t * (right[0] - left[0]), left[2] + t * (right[2] - left[2])
+        assert math.hypot(px - c["x"], pz - c["z"]) < 1e-3, c["id"]
+
+
+def test_mirrored_cards_swap_u():
+    # Looking at the front, the quad's left vertex (index 0) carries the slot's low U, or its high U if mirrored.
+    for c, quad in _card_parts():
+        u0, _, u1, _ = mayoiga.uv_rect(c["kind"])
+        left, right = quad.vertices[0], quad.vertices[1]
+        yaw = math.radians(c["yaw"])
+        assert (right[0] - left[0]) * -math.cos(yaw) + (right[2] - left[2]) * math.sin(yaw) > 0, c["id"]
+        assert quad.uv[0][0] == (u1 if c["mirror"] else u0), c["id"]
+
+
+def test_card_quads_face_the_site():
+    for c, quad in _card_parts():
+        nx, ny, nz = g.face_normal([quad.vertices[i] for i in quad.faces[0]])
+        yaw = math.radians(c["yaw"])
+        assert nx * math.sin(yaw) + nz * math.cos(yaw) > math.cos(math.radians(1)), c["id"]
+        assert abs(ny) < 0.02, c["id"]
+        cx, cz = _data()[0]["forest"]["centre"]
+        d = math.hypot(cx - c["x"], cz - c["z"])
+        assert (nx * (cx - c["x"]) + nz * (cz - c["z"])) / d > math.cos(math.radians(1)), c["id"]
+
+
+def test_bank_starts_at_the_water():
+    # The mud band's north edge (Z -150) is the river's edge: its vertices sit between the water level and 0.2 m over it,
+    # and the band rises from there, not above 1.2 m over the water.
+    bank = _data()[1]["forest-bank"]
+    mud = next(p for p in bank.parts if p.name == "bank-mud")
+    z_north = max(v[2] for v in mud.vertices)
+    assert abs(z_north - layout.RIVER_Z[0]) < 1e-6
+    for x, y, z in mud.vertices:
+        water = riverside.water_level(x, z_north)
+        if z == z_north:
+            assert water - 1e-6 <= y <= water + 0.2 + 1e-6
+        assert y <= riverside.water_level(x, z) + 1.2 + 1e-6
+    assert max(y - riverside.water_level(x, z) for x, y, z in mud.vertices) > 0.8
+    assert min(v[2] for v in mud.vertices) < layout.FOREST_BANK_Z[0] + 1e-6
+
+
+def test_bank_faces_up_and_roots_reach_the_water():
+    bank = _data()[1]["forest-bank"]
+    mud = next(p for p in bank.parts if p.name == "bank-mud")
+    assert all(g.face_normal([mud.vertices[i] for i in f])[1] > 0 for f in mud.faces)
+    roots = [p for p in bank.parts if p.material == "root"]
+    assert len(roots) == 30
+    assert len([p for p in bank.parts if p.name.startswith("rock-")]) == 24
+    for r in roots:
+        zs = [v[2] for v in r.vertices]
+        assert max(zs) > layout.RIVER_Z[0] and min(zs) < layout.RIVER_Z[0]      # it reaches out over the water
+
+
+def test_layer_four_occluders_are_backed_by_the_assembly():
+    data, assemblies = _data()
+    l4 = {o["id"] for o in data["occluders"] if o["id"].startswith("forest-l4-")}
+    assert l4 and l4 == set(assemblies["forest-l4"].meta["occludes"])
+
+
+def test_bank_stays_within_its_triangle_budget():
+    data, assemblies = _data()
+    report = resource_report(list(assemblies.values()), "forest")
+    assert report["triangles_per_object"]["forest-bank"] <= BANK_MAX_TRIANGLES

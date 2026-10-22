@@ -2,6 +2,7 @@ import re
 
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.layout import STREET_HALF, build_layout
+from modeling.asakusa01 import nakamise
 from modeling.asakusa01.nakamise import shop_row, touching
 from modeling.asakusa01.sectors import sector_assemblies
 
@@ -119,3 +120,22 @@ def test_shop_rows_keep_clear_of_the_gates():
             for gate, part, glo, ghi in gates:
                 gap = max(max(glo[k] - hi[k], lo[k] - ghi[k]) for k in range(3))
                 assert gap >= 0.1, (a.name, p.name, gate, part, round(gap, 3))
+
+
+def test_outer_buildings_leave_the_road_passage_open():
+    # r11: Kaminarimon-dori runs through the two outer buildings; nothing may be built inside the void.
+    data = build_layout()
+    for mid in ("outer-w01", "outer-e01"):
+        m = next(x for x in data["masses"] if x["id"] == mid)
+        (z0, z1), h = m["passage"]["z"], m["passage"]["height"]
+        y0 = m["min"][1]
+        parts, _ = nakamise.building(m, data)
+        for p in parts:
+            lo, hi = g.bounds([p])
+            inside = lo[2] < z1 - 1e-6 and hi[2] > z0 + 1e-6 and lo[1] < y0 + h - 1e-6
+            assert not inside, (mid, p.name)
+        plain = {k: v for k, v in m.items() if k != "passage"}      # same building without the tunnel
+        solid, _ = nakamise.building(plain, {**data, "masses": [plain if x is m else x for x in data["masses"]]})
+        lo, hi = g.bounds(parts)
+        slo, shi = g.bounds(solid)
+        assert lo[0] == slo[0] and hi[0] == shi[0]      # the building still spans the same X extent

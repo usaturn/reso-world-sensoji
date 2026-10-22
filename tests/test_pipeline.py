@@ -4,6 +4,7 @@ import pytest
 
 from modeling.asakusa01 import pipeline
 from modeling.asakusa01.layout import build_layout
+from modeling.asakusa01 import materials
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.sectors import SECTORS
 
@@ -238,6 +239,50 @@ def test_sign_materials_become_unlit_and_get_their_drivers(bundles):
     assert clock["fields"]["Target"] == f"$member:ul_{AD}-animator.Frame" and clock["fields"]["Repeat"] == frames
     renderers = [c for c in _components(doc) if c["type"] == "FrooxEngine.MeshRenderer"]
     assert all(f"$component:ul_{TICKER}" in r["fields"]["Materials"] for r in renderers[:1])
+
+
+def _add_material(bundles, name):
+    """Append a PBS material provider for ``name`` to the first bundle; returns the exporter-style key."""
+    key = f"mat_material_Asakusa01_{name}_1a2b3c4d"
+    path = bundles / f"{SECTORS[0]}-v1" / "model.apply.json"
+    bundle = json.loads(path.read_text(encoding="utf-8"))
+    bundle["children"][0]["components"][1]["fields"]["Materials"].append(f"$component:{key}")
+    bundle["children"][1]["children"].append(
+        {"slot": {"key": f"provider_{key}", "name": key},
+         "components": [{"key": key, "type": "FrooxEngine.PBS_Metallic",
+                         "fields": {**MAT, "AlbedoTexture": "$component:tex_stone"}}]})
+    path.write_text(json.dumps(bundle), encoding="utf-8")
+    return key
+
+
+def test_cutout_material_becomes_unlit_cutout_with_depth(bundles):
+    # r11: forest cards are alpha-tested; unlike Alpha/Additive they keep writing depth.
+    key = _add_material(bundles, "forest_a")
+    doc = pipeline.build_world_manifest(bundles, build_layout())
+    comp = {c["key"]: c for c in _components(doc)}[f"ul_{key}"]
+    assert comp["type"] == "FrooxEngine.UnlitMaterial"
+    assert comp["fields"]["BlendMode"] == "Cutout"
+    assert comp["fields"]["AlphaCutoff"] == 0.5
+    assert comp["fields"]["Sidedness"] == "Front"
+    assert "ZWrite" not in comp["fields"]
+
+
+def test_unlit_key_too_long_is_refused(monkeypatch):
+    # The exporter cuts keys to 40 characters, so a long unlit key would silently stay PBS.
+    monkeypatch.setitem(materials.MATERIALS, "a_very_long_cutout_key", materials.MaterialSpec(
+        (1.0, 1.0, 1.0), image="forest-a", tile=1.0, unlit="Cutout"))
+    with pytest.raises(ValueError, match="a_very_long_cutout_key"):
+        pipeline.unlit_materials({"children": []})
+
+
+def test_scrolling_pbs_material_gets_a_panner(bundles):
+    key = _add_material(bundles, "water")
+    doc = pipeline.build_world_manifest(bundles, build_layout())
+    comps = {c["key"]: c for c in _components(doc)}
+    assert comps[key]["type"] == "FrooxEngine.PBS_Metallic"             # stays PBS, no ul_ rename
+    panner = comps[f"{key}-panner"]
+    assert panner["type"] == "FrooxEngine.Panner2D"
+    assert panner["fields"]["_target"] == f"$member:{key}.TextureOffset"
 
 
 def test_a_world_without_signs_is_left_as_it_was(bundles, monkeypatch):

@@ -1,7 +1,9 @@
 import copy
 import json
+import math
 from collections import deque
 
+from modeling.asakusa01 import layout
 from modeling.asakusa01.layout import (FAR_FRACTION, GROUND_TOP, PROMENADE_END_X, PROMENADE_TOP, SITE_Z0, SITE_Z1,
                                        STEP_RISE, build_layout, place_far, ring_height, sightline_failures,
                                        validate_layout)
@@ -48,7 +50,7 @@ def test_every_sightline_is_closed():
 
 def test_sightline_check_detects_an_open_side():
     data = build_layout()
-    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("bridge-", "outer-e"))]
+    data["occluders"] = [o for o in data["occluders"] if not o["id"].startswith(("river-end-", "outer-e"))]
     assert sightline_failures(data)
 
 
@@ -189,3 +191,125 @@ def test_settle_cuts_a_later_far_box_back_or_leaves_it_out():
     assert groups["ring-a"] == [_box("first", "building", 0.0, 40.0, 0.0, 40.0, 0.0, 100.0)]
     assert groups["ring-b"] == [_box("cut", "building", 40.0, 70.0, 5.0, 35.0, 0.0, 50.0)]
     assert groups["slum"] == []
+
+
+# --------------------------------------------------------------------------- r11 (Spec 12.3, 12.7)
+
+
+def test_kaminarimon_dori_is_a_two_lane_road_with_a_crosswalk_at_the_gate():
+    data = layout.build_layout()
+    road = data["roadway"]
+    assert road["street"]["z"] == [-8.0, -2.0]
+    gate = next(m for m in data["masses"] if m["id"] == "gate-kaminarimon")
+    half = gate["opening"]["half_width"]
+    assert road["crosswalk"]["x"][0] <= -half and half <= road["crosswalk"]["x"][1]
+    assert all(abs(x) >= road["crosswalk"]["x"][1] + 0.5 for x, _ in road["bollards"])
+    room = next(m for m in data["masses"] if m["id"] == layout.KERB_CAR)
+    assert -8.0 < room["min"][2] and room["max"][2] <= -2.0 and -2.0 - room["max"][2] < 0.3
+
+
+def test_forest_clears_the_slum_and_ring_from_its_footprint():
+    data = layout.build_layout()
+    fx, fz = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
+    south_x = data["roadway"]["south_road"]["x"][0]
+    for group in data["backdrop"]:
+        for b in group.get("boxes", []):
+            assert b["max"][0] <= fx[0] or b["min"][0] >= fx[1] or b["max"][2] <= fz[0] or b["min"][2] >= fz[1], b["id"]
+            if group["id"] == "slum":     # Mayoigamori (the forest) is east of the south road, the town west of it
+                assert (b["min"][0] + b["max"][0]) / 2 <= south_x, b["id"]
+
+
+def test_roads_through_the_backdrop_are_clear_of_far_boxes():
+    data = layout.build_layout()
+    far = data["roadway"]["far"]
+    strips = [(data["roadway"]["south_road"]["x"], data["roadway"]["south_road"]["z"]),
+              (data["roadway"]["north_road"]["x"], data["roadway"]["north_road"]["z"]),
+              *((xs, [far["south_walk"][0], far["north_walk"][1]]) for xs in far["x"])]
+    for g in data["backdrop"]:
+        for b in g.get("boxes", []):
+            for (x0, x1), (z0, z1) in strips:
+                assert b["max"][0] <= x0 - 1.9 or b["min"][0] >= x1 + 1.9 or b["max"][2] <= z0 or b["min"][2] >= z1, b["id"]
+
+
+def test_every_forest_card_faces_the_site():
+    data = layout.build_layout()
+    cx, cz = data["forest"]["centre"]
+    for c in data["forest"]["cards"]:
+        nx, nz = math.sin(math.radians(c["yaw"])), math.cos(math.radians(c["yaw"]))
+        d = math.hypot(cx - c["x"], cz - c["z"])
+        assert (nx * (cx - c["x"]) + nz * (cz - c["z"])) / d > math.cos(math.radians(1)), c["id"]
+
+
+def test_forest_cards_are_seen_nearly_face_on_from_the_walkable_site():
+    data = layout.build_layout()
+    for c in data["forest"]["cards"]:
+        for vx, _, vz in data["viewpoints"]:
+            nx, nz = math.sin(math.radians(c["yaw"])), math.cos(math.radians(c["yaw"]))
+            d = math.hypot(vx - c["x"], vz - c["z"])
+            assert (nx * (vx - c["x"]) + nz * (vz - c["z"])) / d > math.cos(math.radians(20)), (c["id"], vx, vz)
+
+
+def test_neighbouring_forest_cards_differ():
+    cards = layout.build_layout()["forest"]["cards"]
+    for layer in (1, 2):
+        row = sorted((c for c in cards if c["layer"] == layer), key=lambda c: c["x"])
+        assert all(a["kind"] != b["kind"] for a, b in zip(row, row[1:]))
+    # Each row on its own too (Task 3 review #3): the bank's ground flowers once ran four stapelia in a row, the
+    # front-row cards between them hiding it from the layer's X order.
+    for name in sorted({c["row"] for c in cards if c["layer"] in (1, 2)}):
+        row = sorted((c for c in cards if c["row"] == name), key=lambda c: c["x"])
+        assert len(row) > 1 and all(a["kind"] != b["kind"] for a, b in zip(row, row[1:])), name
+
+
+def test_forest_cards_stand_inside_the_footprint():
+    # Spec 12.7: every card, both ends of it in plan (turned to its yaw), stays inside the forest's footprint.
+    data = layout.build_layout()
+    (fx0, fx1), (fz0, fz1) = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
+    assert data["forest"]["cards"]
+    for c in data["forest"]["cards"]:
+        ux, uz = math.cos(math.radians(c["yaw"])), -math.sin(math.radians(c["yaw"]))     # along the card
+        for s in (-0.5, 0.5):
+            x, z = c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz
+            assert fx0 - 1e-6 <= x <= fx1 + 1e-6 and fz0 - 1e-6 <= z <= fz1 + 1e-6, (c["id"], round(x, 2), round(z, 2))
+
+
+def test_far_boxes_on_a_strip_are_cut_to_its_near_side_or_left_out():
+    # r11 (決めたこと 6, 8): the south road and the riverside road clear the far boxes on them the way _settle does: a
+    # box is cut back to the strip's side nearer its centre, or left out when less than half of it or 8 m would remain.
+    from modeling.asakusa01.layout import _box, _clear_x_strip, _cut_front
+
+    def box(bid, x0, x1, z0, z1):
+        return _box(bid, "building", x0, x1, z0, z1, 0.0, 30.0)
+
+    kept = _clear_x_strip([box("west", -500.0, -455.0, -300.0, -260.0),      # 38 of 45 m stay west of the strip
+                           box("east", -445.0, -420.0, -300.0, -260.0),      # 18 of 25 m stay east of it
+                           box("half", -480.0, -455.0, -300.0, -260.0),      # 18 of 25 m stay, 8 m or more ...
+                           box("thin", -466.0, -452.0, -300.0, -260.0),      # ... but only 4 of 14 m here
+                           box("short", -470.0, -456.0, -300.0, -260.0),     # 8 of 14 m: over half, not under 8 m
+                           box("small", -469.0, -456.0, -300.0, -260.0),     # 7 of 13 m: over half, under 8 m
+                           box("north", -470.0, -430.0, -140.0, -100.0),     # off the strip along Z
+                           box("beside", -480.0, -462.0, -300.0, -260.0)],   # touching the strip is clear of it
+                          -462.0, -438.0, -760.0, -150.0)
+    got = {b["id"]: (b["min"][0], b["max"][0]) for b in kept}
+    assert got == {"west": (-500.0, -462.0), "east": (-438.0, -420.0), "half": (-480.0, -462.0),
+                   "short": (-470.0, -462.0), "north": (-470.0, -430.0), "beside": (-480.0, -462.0)}
+    kept = _cut_front([box("deep", 0.0, 20.0, -5.0, 20.0), box("shallow", 0.0, 20.0, -5.0, 8.0),
+                       box("back", 0.0, 20.0, 3.0, 20.0)], 1.0)
+    assert {b["id"]: (b["min"][2], b["max"][2]) for b in kept} == {"deep": (1.0, 20.0), "back": (3.0, 20.0)}
+
+
+def test_layer_four_closes_the_forest_from_every_viewpoint():
+    # 決めたこと 10 (層 4 は隙間なく): from each viewpoint, every layer-4 card overlaps the next one in azimuth, and they
+    # span the footprint from its west edge to its east edge.
+    data = layout.build_layout()
+    cards = [c for c in data["forest"]["cards"] if c["layer"] == 4]
+    (fx0, fx1) = data["forest"]["footprint"]["x"]
+    ends = []
+    for c in cards:
+        ux, uz = math.cos(math.radians(c["yaw"])), -math.sin(math.radians(c["yaw"]))
+        ends.append([(c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz) for s in (-0.5, 0.5)])
+    assert min(x for e in ends for x, _ in e) < fx0 + 1.0 and max(x for e in ends for x, _ in e) > fx1 - 1.0
+    for vx, _, vz in data["viewpoints"]:
+        spans = sorted(sorted(math.degrees(math.atan2(x - vx, vz - z)) for x, z in e) for e in ends)
+        gaps = [round(b[0] - a[1], 3) for a, b in zip(spans, spans[1:])]
+        assert all(g < 0.0 for g in gaps), ((vx, vz), gaps)

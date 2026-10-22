@@ -14,7 +14,7 @@ import random
 from pathlib import Path
 from typing import Any
 
-from modeling.asakusa01 import PROJECT_ROOT, SEED
+from modeling.asakusa01 import PROJECT_ROOT, SEED, mayoiga
 
 EYE = 1.6
 SITE_HALF_X = 25.0
@@ -24,7 +24,7 @@ GROUND_TOP = 0.10
 
 # Levee (Spec 4.1, -15 <= Z <= -8): promenade, five treads up from the street, parapet on the river side.
 PROMENADE_TOP = 1.30
-LEVEE_X = (-430.0, 335.0)          # the levee runs between the two bridges
+LEVEE_X = (-1480.0, 1480.0)        # r11: the levee runs with the riverside road to the river-end towers
 PROMENADE_Z = (-15.0, -9.5)
 STEPS_X = (-12.0, 12.0)
 STEP_RISE, STEP_RUN, STEP_TREADS = 0.20, 0.30, 5
@@ -52,7 +52,8 @@ ROW_GAPS = (4.0, 2.0, 4.0)          # cross street, narrow alley, cross street
 BACK_SPANS = ((9.0, 31.5), (35.5, 53.0), (55.0, 72.5), (76.5, 91.5))   # the last stops short of the Hozomon eaves
 BACK_ALLEY_MIN = 2.5
 KAWATO_POST = ((-23.9, -15.9), (0.6, 6.6), 7.0)      # Kawato Rengo's post (x, z, height), front to the street
-KAWATO_PARKING = ((-22.9, -16.9), (-5.4, -3.0), 90.0)  # kerb kept for its black car (x, z, heading: east)
+KAWATO_PARKING = ((-22.9, -16.9), (-4.5, -2.1), 90.0)  # kerb kept for its black car (x, z, heading: east); r11: drawn
+                                                       # in to the plaza kerb (Z -2.0), its room 0.13 m off it
 PLAZA_GUIDE = ((-9.28, -8.72), (2.72, 3.28), 1.2)    # stand of the multilingual guide hologram (x, z, height)
 
 # Far landmarks (Spec 4.2, F-2/F-3/F-8).
@@ -82,7 +83,8 @@ SKYTREE_VIEW_MARGIN_DEG = 0.5
 # cut back to that box's face, or left out when less than FAR_KEEP of it (or FAR_MIN_SIDE metres) would remain.
 FAR_KEEP = 0.5
 FAR_MIN_SIDE = 8.0
-FAR_PRIORITY = ("named", "bridges", "corridor-far", "ring-a", "ring-b", "northbank", "slum")
+FAR_PRIORITY = ("named", "river-ends", "corridor-far", "ring-a", "ring-b", "northbank", "riverfront-w", "riverfront-e",
+                "north-road", "slum")
 PARK_CLEAR = 6.0                   # far boxes keep this far off the park's trees
 
 RANGE_MARKERS = ((500.0, 40.0), (1000.0, 50.0), (1400.0, 60.0), (2000.0, 70.0))   # (distance, bearing)
@@ -126,6 +128,71 @@ PROP_ROOMS = (   # (id, Meshy asset, (x, z), facing, (width, depth, height))
     ("prop-kadomatsu-w", "kadomatsu", (_KX - 1.75, _KZ), 180.0, (0.74, 0.6, 1.6)),
     ("prop-kadomatsu-e", "kadomatsu", (_KX + 1.75, _KZ), 180.0, (0.74, 0.6, 1.6)),
 )
+
+# r11 (Spec 12.3; plan 決めたこと 1-10). Kaminarimon-dori is a two-lane road (left-hand traffic: the north lane runs
+# east) on the site ground, under the outer buildings and on along the levee to the river-end towers; the west bridge
+# carries the N◎VA army checkpoint south to the slum road; Mayoigamori, image cards in four layers, stands across the
+# river east of that road. The far parts are views only (R-2): no collider is added.
+ROAD_Z = (-8.0, -2.0)              # the carriageway between the kerbs, 3 m a lane
+ROAD_CENTRE_Z = -5.0
+ROAD_TOP, KERB_TOP = 0.11, 0.15    # asphalt 1 cm over the site ground (top 0.10), kerbs 4 cm over the asphalt
+EDGE_LINE_IN = 0.25                # the edge lines (and the ends of the stop lines) stand this far in from the kerbs
+STOP_LINE_X = 5.0                  # eastbound stops at X -5, westbound at X +5, each across its own lane
+CROSSWALK_X, CROSSWALK_Z = (-3.0, 3.0), (-7.6, -2.4)   # in front of the Kaminarimon's opening (half width 2.5)
+CROSSWALK_BARS, CROSSWALK_BAR = 7, 0.45
+BOLLARD_Z, BOLLARD_STEP = -1.5, 2.5                    # inside the plaza kerb
+BOLLARD_X = (CROSSWALK_X[1] + 0.5, OUTER_X[0] - 1.0)   # |X|: clear of the crosswalk, clear of the outer buildings
+STUD_X = (7.0, 37.0, 6.0)          # |X| of the studs on the centre line (from, to, step); the crosswalk's side
+STUD_CROSSWALK_OUT = 0.3           # edges get one a metre, this far outside them
+TUNNEL_PASSAGE = {"z": list(ROAD_Z), "height": 4.5}    # the road passes under outer-w01 and outer-e01 (R-2: no way in)
+FAR_ROAD_X = 1480.0                # the riverside road runs on to |X| 1,480, in front of the river-end towers
+NORTH_WALK, SOUTH_WALK = (-2.0, 1.0), (-9.5, -8.0)
+ROAD_VERGE = 2.0                   # far boxes keep this far off the sides of the far roads (their pavements)
+BRIDGE_X = (-460.0, -440.0)        # the north and the south road and the bridge between them (centre line X -450)
+NORTH_ROAD_Z = (NORTH_WALK[1], 330.0)
+SOUTH_ROAD_Z = (-760.0, -170.0)
+
+# The west bridge and its checkpoint (Spec 12.3 西の橋と検問所; 決めたこと 9). The deck's top runs from the riverside
+# road (Z -8) up over the levee to 6 m above the water (Z -38 to -128) and down to the south road (Z -170).
+BRIDGE_Z = (-8.0, -170.0)
+BRIDGE_FLAT_Z = (-38.0, -128.0)
+BRIDGE_CLEAR = 6.0
+BRIDGE_DECK_DEPTH = 1.5            # the piers stop under the deck, this far below its top
+BRIDGE_PIERS = ((-45.0, 4.0, 22.0), (-120.0, 4.0, 22.0))          # (z, along the bridge, across it)
+CHECKPOINT_PIER = ((-466.0, -434.0), (-92.0, -72.0))
+CHECKPOINT_TOWER = ((-464.0, -436.0), (-90.0, -74.0), 30.0)       # x, z, height over the deck
+CHECKPOINT_GATE = ((-457.0, -443.0), 8.0)
+# The glass inspection corridor along the deck's east edge, from the tower's north face. 決めたこと 9 runs it to Z -34;
+# it stops at -38, where the deck starts down to the riverside road, so the box stands on the flat deck all along.
+CHECKPOINT_CORRIDOR = ((-442.5, -440.0), (-74.0, -38.0), 3.0)
+BRIDGE_QUEUE = (-453.5, -95.5, 7.0, 5)          # northbound cars waiting south of the gate (x, first z, spacing, count)
+BRIDGE_ARMOUR = ((-446.5, -64.0, 180.0), (-446.5, -52.0, 180.0), (-446.5, -98.0, 0.0))   # 2 north of the gate, 1 south
+
+# The towers across the river band at each end of the riverside road (Spec 12.3 東西の見通し; 決めたこと 7): the river
+# turns out of sight there. They start 2 m past the road's end so the road keeps its verge.
+RIVER_ENDS_X = (FAR_ROAD_X + ROAD_VERGE, 1640.0)
+RIVER_ENDS_Z = (-175.0, 30.0)
+RIVERFRONT_X = (330.0, FAR_ROAD_X)              # |X| of the riverside blocks east and west of the north bank (決めたこと 6)
+
+# Mayoigamori (Spec 12.3, 12.6; 決めたこと 10). Every card stands upright facing SITE_CENTRE.
+FOREST_X, FOREST_Z = (-435.0, 650.0), (-760.0, -150.0)
+FOREST_BANK_Z = (-170.0, -150.0)
+SITE_CENTRE = (0.0, -5.0)
+FOREST_GROUND_LIFT = 0.4           # the forest floor over the ground ring
+CARD_SINK = 0.3                    # a card's foot is sunk this far into the floor
+FOREST_ROWS = {1: ((-210.0, -160.0), 14.0, 4.0), 2: ((-320.0, -220.0), 26.0, 6.0)}   # layer: z, step along X, jitter
+# Ruling 8: the ground flowers also stand on the bank, as layer-1 cards between the front row and the water.
+FOREST_BANK_ROW = ((-170.0, -152.0), 40.0, 12.0, ("rafflesia", "hydnora", "stapelia"))
+FOREST_L3 = ((-520.0, -350.0), 7)  # z, treeline cards spread evenly along the footprint
+FOREST_L4_Z = (-720.0, -680.0)
+FOREST_L4_OVERLAP = 0.15           # share of a layer-4 card's angular width (from SITE_CENTRE) over the one before it
+CARD_WEIGHTS = {2: {"tree": 2.0, "banyan": 2.0}}   # Ruling 2: otherwise every kind of a layer is as likely
+PELICAN_HANG = (8.0, 14.0)         # Ruling 2: the pelican flower's vine hangs, its foot this high over the floor
+# Spec 12.7: from every viewpoint a card is seen within 20 degrees of face on. Near cards well east or west of the
+# site (layer 1 and the bank at |X| 130-300) would turn further than that towards the precinct's viewpoints, so a row
+# card steps back (south, inside its band) until it keeps this limit, or its slot stays empty.
+CARD_FACE_ON_DEG = 19.5
+CARD_STEP_BACK = 0.5
 
 
 def stream(name: str) -> random.Random:
@@ -258,6 +325,7 @@ def _site_masses() -> list[dict[str, Any]]:
             z, k = z1, k + 1
         first_outer = next(m for m in masses if m["id"] == f"outer-{side}01")
         first_outer["min"][2] = PROMENADE_Z[1]      # close the strip between the street edge and the levee
+        first_outer["passage"] = {"z": list(TUNNEL_PASSAGE["z"]), "height": TUNNEL_PASSAGE["height"]}   # r11 tunnel
         masses.append(_box(f"wall-{side}", "wall", *xs(18.0, 25.0), 145.0, 150.0, g0, g0 + 5.0, occluder=True,
                            sector="hondo"))
     # Stage 5: the post on the west of the plaza, clear of the levee steps, the spawn and the west back alley.
@@ -313,6 +381,244 @@ def _levee() -> dict[str, Any]:
                      for s, x in (("w", (-PROMENADE_END_X - 1.0, -PROMENADE_END_X)),
                                   ("e", (PROMENADE_END_X, PROMENADE_END_X + 1.0)))],
     }
+
+
+# --------------------------------------------------------------------------- r11: roads, bridge, forest
+
+
+def road_top(x: float, z: float) -> float:
+    """Top of a far road's carriageway (決めたこと 4): the asphalt over the ground ring."""
+    return ring_height(math.hypot(x, z)) + ROAD_TOP
+
+
+def _roadway() -> dict[str, Any]:
+    """Kaminarimon-dori on the site and the far roads (Spec 12.3 雷門通り, 川沿いの道路; 決めたこと 1-4)."""
+    (z0, z1), (cx0, cx1) = ROAD_Z, CROSSWALK_X
+    pitch = (cx1 - cx0 - CROSSWALK_BAR) / (CROSSWALK_BARS - 1)
+    bars = [[round(cx0 + i * pitch, 3), round(cx0 + i * pitch + CROSSWALK_BAR, 3)] for i in range(CROSSWALK_BARS)]
+    near, far = BOLLARD_X
+    n = int((far - near) // BOLLARD_STEP) + 1
+    bollards = sorted([s * round(near + i * BOLLARD_STEP, 3), BOLLARD_Z] for i in range(n) for s in (-1.0, 1.0))
+    s0, s1, ds = STUD_X
+    studs = [[s * (s0 + i * ds), ROAD_CENTRE_Z] for i in range(int((s1 - s0) // ds) + 1) for s in (-1.0, 1.0)]
+    studs += [[s * (cx1 + STUD_CROSSWALK_OUT), float(z)] for s in (-1.0, 1.0)
+              for z in range(math.ceil(CROSSWALK_Z[0]), math.floor(CROSSWALK_Z[1]) + 1)]
+    return {
+        "street": {"z": list(ROAD_Z), "x": [-OUTER_X[1], OUTER_X[1]], "top": ROAD_TOP, "kerb_top": KERB_TOP},
+        "bollards": bollards,
+        "crosswalk": {"x": list(CROSSWALK_X), "z": list(CROSSWALK_Z), "bars": bars},
+        "stop_lines": [{"x": -STOP_LINE_X, "z": [ROAD_CENTRE_Z, z1 - EDGE_LINE_IN]},      # eastbound, the north lane
+                       {"x": STOP_LINE_X, "z": [z0 + EDGE_LINE_IN, ROAD_CENTRE_Z]}],      # westbound, the south lane
+        "edge_lines_z": [z1 - EDGE_LINE_IN, z0 + EDGE_LINE_IN],
+        "studs": sorted(studs),
+        "far": {"x": [[-FAR_ROAD_X, -OUTER_X[1]], [OUTER_X[1], FAR_ROAD_X]], "z": list(ROAD_Z),
+                "north_walk": list(NORTH_WALK), "south_walk": list(SOUTH_WALK)},
+        "north_road": {"x": list(BRIDGE_X), "z": list(NORTH_ROAD_Z)},
+        "south_road": {"x": list(BRIDGE_X), "z": list(SOUTH_ROAD_Z)},
+        "tunnels": [{"x": [-OUTER_X[1], -OUTER_X[0]], "mouth": -OUTER_X[0]},
+                    {"x": [OUTER_X[0], OUTER_X[1]], "mouth": OUTER_X[0]}],
+    }
+
+
+def deck_top(deck: list[list[float]], z: float) -> float:
+    """Top of the bridge deck at ``z`` on its polyline ``deck`` ([z, top] from north to south)."""
+    for (za, ya), (zb, yb) in zip(deck, deck[1:]):
+        if zb <= z <= za:
+            return ya + (yb - ya) * (za - z) / (za - zb)
+    raise ValueError(f"z {z} off the bridge")
+
+
+def _bridge() -> dict[str, Any]:
+    """The west bridge and the N◎VA army checkpoint on it (Spec 12.3 西の橋と検問所; 決めたこと 9)."""
+    cx = sum(BRIDGE_X) / 2
+    water = [ring_height(math.hypot(cx, z)) + WATER_LIFT for z in BRIDGE_FLAT_Z]
+    deck = [[BRIDGE_Z[0], round(road_top(cx, BRIDGE_Z[0]), 3)], [BRIDGE_FLAT_Z[0], round(water[0] + BRIDGE_CLEAR, 3)],
+            [BRIDGE_FLAT_Z[1], round(water[1] + BRIDGE_CLEAR, 3)], [BRIDGE_Z[1], round(road_top(cx, BRIDGE_Z[1]), 3)]]
+
+    def pier(x0: float, x1: float, z0: float, z1: float) -> dict[str, Any]:
+        foot = ring_height(math.hypot(cx, (z0 + z1) / 2)) - 0.5
+        top = min(deck_top(deck, z0), deck_top(deck, z1)) - BRIDGE_DECK_DEPTH
+        return {"min": [x0, round(foot, 3), z0], "max": [x1, round(top, 3), z1]}
+
+    piers = [pier(cx - across / 2, cx + across / 2, z - along / 2, z + along / 2) for z, along, across in BRIDGE_PIERS]
+    piers.append(pier(*CHECKPOINT_PIER[0], *CHECKPOINT_PIER[1]))
+    (tx0, tx1), (tz0, tz1), th = CHECKPOINT_TOWER
+    t0 = deck_top(deck, (tz0 + tz1) / 2)
+    (kx0, kx1), (kz0, kz1), kh = CHECKPOINT_CORRIDOR
+    k0 = deck_top(deck, (kz0 + kz1) / 2)
+    qx, qz, gap, count = BRIDGE_QUEUE
+    return {
+        "x": list(BRIDGE_X), "z": list(BRIDGE_Z), "deck": deck, "piers": piers,
+        "tower": {"min": [tx0, round(t0, 3), tz0], "max": [tx1, round(t0 + th, 3), tz1],
+                  "gate": {"x": list(CHECKPOINT_GATE[0]), "height": CHECKPOINT_GATE[1]}},
+        "corridor": {"min": [kx0, round(k0, 3), kz0], "max": [kx1, round(k0 + kh, 3), kz1]},
+        "cars": [[qx, qz - i * gap, 0.0] for i in range(count)],
+        "armour": [list(a) for a in BRIDGE_ARMOUR],
+    }
+
+
+def _card_kinds(layer: int, only: tuple[str, ...] | None = None) -> tuple[list[str], list[float]]:
+    names = [k for k, v in mayoiga.KINDS.items() if layer in v.layers and (only is None or k in only)]
+    return names, [CARD_WEIGHTS.get(layer, {}).get(k, 1.0) for k in names]
+
+
+def _aspect(kind: str) -> float:
+    """Width over height of the plant's content box in its slot (``mayoiga.content``, slot pixels)."""
+    x0, y0, x1, y1 = mayoiga.content(kind)
+    sw, sh = mayoiga.HERO_SLOT if mayoiga.KINDS[kind].slot == "hero" else (mayoiga.ATLAS_SIZE, mayoiga.STRIP_HEIGHT)
+    return (x1 - x0) * sw / ((y1 - y0) * sh)
+
+
+def _card_size(rng: random.Random, kind: str) -> tuple[float, float]:
+    """Width and height (m) of the plant's content box: one side drawn from the catalogue (Spec 12.6), the other from
+    the content's aspect in its slot."""
+    side, lo, hi = mayoiga.KINDS[kind].size
+    s, aspect = rng.uniform(lo, hi), _aspect(kind)
+    return (round(s, 3), round(s / aspect, 3)) if side == "width" else (round(s * aspect, 3), round(s, 3))
+
+
+def _max_half(layer: int, only: tuple[str, ...] | None = None) -> float:
+    """Half the widest card a layer can draw: rows start and end this far in, so no card is moved along X."""
+    out = 0.0
+    for kind in _card_kinds(layer, only)[0]:
+        side, _, hi = mayoiga.KINDS[kind].size
+        out = max(out, hi / 2 if side == "width" else hi * _aspect(kind) / 2)
+    return out
+
+
+def _ends(x: float, z: float, half: float) -> tuple[tuple[float, float], tuple[float, float]]:
+    """A card's west and east ends in plan: it stands across the line from its centre to SITE_CENTRE."""
+    yaw = math.radians(bearing_from((x, z), *SITE_CENTRE))
+    ux, uz = math.cos(yaw), -math.sin(yaw)                  # along the card, eastwards for a card facing north-ish
+    return (x - half * ux, z - half * uz), (x + half * ux, z + half * uz)
+
+
+def _inside(x: float, z: float, half: float) -> tuple[float, float]:
+    """Move a card's centre the least way that keeps both its ends inside the forest's footprint (1 cm in)."""
+    for _ in range(20):
+        (wx, wz), (ex, ez) = _ends(x, z, half)
+        dx = max(FOREST_X[0] + 0.01 - min(wx, ex), 0.0) - max(max(wx, ex) - (FOREST_X[1] - 0.01), 0.0)
+        dz = max(FOREST_Z[0] + 0.01 - min(wz, ez), 0.0) - max(max(wz, ez) - (FOREST_Z[1] - 0.01), 0.0)
+        if abs(dx) < 1e-9 and abs(dz) < 1e-9:
+            break
+        x, z = x + dx, z + dz
+    return round(x, 2), round(z, 2)
+
+
+def _turn(x: float, z: float, views: list[list[float]]) -> float:
+    """The widest angle (degrees) between a card's facing (towards SITE_CENTRE) and a viewpoint, seen from the card."""
+    yaw = bearing_from((x, z), *SITE_CENTRE)
+    return max(abs((bearing_from((x, z), vx, vz) - yaw + 180.0) % 360.0 - 180.0) for vx, _, vz in views)
+
+
+def _angle(x: float, z: float) -> float:
+    """Angle (radians) of a point seen from SITE_CENTRE, from due south, positive to the east."""
+    return math.atan2(x - SITE_CENTRE[0], SITE_CENTRE[1] - z)
+
+
+FOREST_L4_BLOCK = 0.6              # Ruling 3: a layer-4 card blocks the sight over this share of its content height
+
+
+def _forest_occluders(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ruling 3: one box ``forest-l4-<n>`` per layer-4 card, the lower FOREST_L4_BLOCK of its content turned to its
+    yaw (the box is the axis-aligned hull of that slab, so its depth along X/Z is what the card's yaw leaves)."""
+    out = []
+    for c in cards:
+        if c["layer"] != 4:
+            continue
+        a = math.radians(c["yaw"])
+        ex, ez = abs(math.cos(a)) * c["width"] / 2, abs(math.sin(a)) * c["width"] / 2
+        out.append({"id": c["id"], "min": [round(c["x"] - ex, 3), c["bottom"], round(c["z"] - ez, 3)],
+                    "max": [round(c["x"] + ex, 3), round(c["bottom"] + FOREST_L4_BLOCK * c["height"], 3),
+                            round(c["z"] + ez, 3)]})
+    return out
+
+
+def _forest() -> dict[str, Any]:
+    """The Mayoigamori cards (Spec 12.3 マヨイガモリ, 12.6; 決めたこと 10, Rulings 2 and 8), all drawn from the stream
+    ``forest``. Layers 1 and 2 are rows along X; the ground flowers on the bank are a row of their own in layer 1
+    (``row`` "bank"; every other card's ``row`` is "l<layer>"). No card has the kind of its neighbour in its own row,
+    nor, in layer 1, of its neighbour in the layer's X order. Layer 3 spreads seven treeline cards along the footprint;
+    layer 4 lays treeline cards side by side, each over the one before it as seen from SITE_CENTRE, from the
+    footprint's west edge to its east edge."""
+    rng, cards = stream("forest"), []
+
+    def add(layer: int, row: str, kind: str, x: float, z: float, size: tuple[float, float], hang: bool = False) -> None:
+        w, h = size
+        x, z = _inside(x, z, w / 2)
+        ground = ring_height(math.hypot(x, z)) + FOREST_GROUND_LIFT
+        bottom = ground + rng.uniform(*PELICAN_HANG) if hang else ground - CARD_SINK
+        cards.append({"id": f"forest-l{layer}-{sum(c['layer'] == layer for c in cards):03d}", "kind": kind,
+                      "layer": layer, "row": row, "x": x, "z": z, "yaw": round(bearing_from((x, z), *SITE_CENTRE), 4),
+                      "width": w, "height": h, "bottom": round(bottom, 3), "mirror": rng.random() < 0.5})
+
+    def pick(layer: int, avoid: set[str | None], only: tuple[str, ...] | None = None) -> str:
+        names, weights = _card_kinds(layer, only)
+        keep = [i for i, k in enumerate(names) if k not in avoid]
+        return rng.choices([names[i] for i in keep], [weights[i] for i in keep])[0]
+
+    views = _viewpoints()
+
+    def row(z: tuple[float, float], step: float, jitter: float, margin: float, only=None) -> list[tuple]:
+        slots, x = [], FOREST_X[0] + margin
+        while x <= FOREST_X[1] - margin:
+            zz = rng.uniform(*z)
+            while _turn(x, zz, views) > CARD_FACE_ON_DEG and zz > z[0]:
+                zz = max(zz - CARD_STEP_BACK, z[0])
+            if _turn(x, zz, views) <= CARD_FACE_ON_DEG:
+                slots.append((x, zz, only))
+            x += step + rng.uniform(-jitter, jitter)
+        return slots
+
+    for layer in (1, 2):
+        z, step, jitter = FOREST_ROWS[layer]
+        slots = [(x, zz, f"l{layer}", only) for x, zz, only in row(z, step, jitter, _max_half(layer))]
+        if layer == 1:
+            bz, bstep, bjitter, ground = FOREST_BANK_ROW
+            slots += [(x, zz, "bank", only) for x, zz, only in row(bz, bstep, bjitter, _max_half(1, ground), ground)]
+        prev: dict[str, str | None] = {"layer": None}     # the kind before, in the layer's and in each row's X order
+        for x, zz, name, only in sorted(slots, key=lambda s: s[0]):
+            kind = pick(layer, {prev["layer"], prev.get(name)}, only)
+            prev["layer"] = prev[name] = kind
+            add(layer, name, kind, x, zz, _card_size(rng, kind), hang=kind == "pelican-flower")
+
+    (z0, z1), count = FOREST_L3
+    span, last = FOREST_X[1] - FOREST_X[0], None
+    for i in range(count):
+        last = pick(3, {last})
+        add(3, "l3", last, FOREST_X[0] + (i + 0.5) * span / count + rng.uniform(-25.0, 25.0), rng.uniform(z0, z1),
+            _card_size(rng, last))
+
+    # Layer 4: the first card's west end stands on the footprint's west edge; each next card stands across the line
+    # from SITE_CENTRE at the angle that puts its west end FOREST_L4_OVERLAP of its own angular width over the east
+    # end of the card before it; the card that reaches the east edge is the last.
+    edge, last = None, None
+    sx, sz = SITE_CENTRE
+    for _ in range(64):                               # about seven cards span the footprint
+        last = pick(4, {last})
+        w, h = _card_size(rng, last)
+        z = rng.uniform(*FOREST_L4_Z)
+        if edge is None:
+            x = FOREST_X[0]
+            for _ in range(8):
+                x = FOREST_X[0] + 0.01 + w / 2 * math.cos(math.radians(bearing_from((x, z), *SITE_CENTRE)))
+        else:
+            phi = edge
+            for _ in range(6):
+                half = math.atan2(w / 2, (sz - z) / math.cos(phi))
+                phi = edge + half * (1.0 - 2.0 * FOREST_L4_OVERLAP)
+            x = sx + (sz - z) * math.tan(phi)
+        add(4, "l4", last, x, z, (w, h))
+        c = cards[-1]
+        _, (ex, ez) = _ends(c["x"], c["z"], w / 2)
+        if ex >= FOREST_X[1] - 0.02:
+            break
+        edge = _angle(ex, ez)
+    else:
+        raise RuntimeError("layer-4 cards never reached the footprint's east edge")
+
+    return {"footprint": {"x": list(FOREST_X), "z": list(FOREST_Z)}, "centre": list(SITE_CENTRE), "cards": cards,
+            "bank": {"x": list(FOREST_X), "z": list(FOREST_BANK_Z)}}
 
 
 # --------------------------------------------------------------------------- backdrop
@@ -422,6 +728,82 @@ def _cap(groups: dict[str, list[dict[str, Any]]], limits) -> None:
                 b["headroom"] = round(max(min(caps) - b["max"][1], 0.0), 2)
 
 
+def _drop_inside(boxes: list[dict[str, Any]], x: tuple[float, float], z: tuple[float, float]) -> list[dict[str, Any]]:
+    """The boxes that keep off the rectangle ``x`` by ``z`` in plan (touching it is keeping off)."""
+    return [b for b in boxes
+            if b["max"][0] <= x[0] or b["min"][0] >= x[1] or b["max"][2] <= z[0] or b["min"][2] >= z[1]]
+
+
+def _trim(b: dict[str, Any], k: int, lo: float, hi: float) -> bool:
+    """Cut ``b`` to ``lo``..``hi`` along axis ``k`` (in place), unless less than FAR_KEEP of it or FAR_MIN_SIDE metres
+    would remain (as ``_settle`` does); False when it is to be left out."""
+    if hi - lo < max(FAR_KEEP * (b["max"][k] - b["min"][k]), FAR_MIN_SIDE):
+        return False
+    b["min"][k], b["max"][k] = lo, hi
+    return True
+
+
+def _clear_x_strip(boxes: list[dict[str, Any]], x0: float, x1: float, z0: float, z1: float) -> list[dict[str, Any]]:
+    """Keep the strip ``x0``..``x1`` by ``z0``..``z1`` clear: a box on it is cut back to the strip's side nearer its
+    centre, or left out."""
+    out = []
+    for b in boxes:
+        if b["max"][0] <= x0 or b["min"][0] >= x1 or b["max"][2] <= z0 or b["min"][2] >= z1:
+            out.append(b)
+        elif _trim(b, 0, *((b["min"][0], x0) if b["min"][0] + b["max"][0] < x0 + x1 else (x1, b["max"][0]))):
+            out.append(b)
+    return out
+
+
+def _cut_front(boxes: list[dict[str, Any]], z_min: float) -> list[dict[str, Any]]:
+    """Cut the front (south end) of every box back to ``z_min``, or leave it out."""
+    return [b for b in boxes if b["min"][2] >= z_min or _trim(b, 2, z_min, b["max"][2])]
+
+
+def _far_box(bid: str, x0: float, x1: float, z0: float, z1: float, height: float) -> dict[str, Any]:
+    y0 = ring_height(math.hypot((x0 + x1) / 2, (z0 + z1) / 2)) - 0.5
+    return _box(bid, "building", x0, x1, z0, z1, y0, y0 + round(height, 1), occluder=True)
+
+
+def _frontage(name: str, rng: random.Random, axis: int, span: tuple[float, float], front: float, out: float,
+              gaps: tuple[tuple[float, float], ...] = ()) -> list[dict[str, Any]]:
+    """r11 (決めたこと 6): mid-rise blocks in a row along ``axis`` (0 X, 2 Z) over ``span``, their fronts on the line
+    ``front`` of the other axis and their depth running ``out`` (+1 or -1) from it; none across a span of ``gaps``."""
+    boxes, a = [], span[0]
+    while True:
+        a += rng.uniform(2.0, 6.0)
+        width, depth, height = rng.uniform(18.0, 30.0), rng.uniform(16.0, 26.0), rng.uniform(12.0, 40.0)
+        if a + width > span[1]:
+            return boxes
+        lo, hi, a = a, a + width, a + width
+        if any(lo < g1 and g0 < hi for g0, g1 in gaps):
+            continue
+        f0, f1 = sorted((front, front + out * depth))
+        x0, x1, z0, z1 = (lo, hi, f0, f1) if axis == 0 else (f0, f1, lo, hi)
+        boxes.append(_far_box(f"{name}-{len(boxes):03d}", x0, x1, z0, z1, height))
+
+
+def _river_ends() -> list[dict[str, Any]]:
+    """r11 (Spec 12.3 東西の見通し; 決めたこと 7): two columns of high-rises across the river band at each end of the
+    riverside road. The front column runs unbroken along Z, so no view slips past them along the river."""
+    rng, boxes = stream("river-ends"), []
+    (x0, x1), (z0, z1) = RIVER_ENDS_X, RIVER_ENDS_Z
+    for side, sign in (("w", -1.0), ("e", 1.0)):
+        z, k = z0, 0
+        while z < z1 - 1e-6:
+            end = min(z1, z + rng.uniform(28.0, 48.0))
+            if z1 - end < 15.0:
+                end = z1
+            split = x0 + rng.uniform(50.0, 75.0)
+            back = split + rng.uniform(4.0, 10.0)
+            for a, b, heights in ((x0, split, (100.0, 220.0)), (back, x1, (120.0, 260.0))):
+                lo, hi = sorted((sign * a, sign * b))
+                boxes.append(_far_box(f"river-end-{side}{k:02d}", lo, hi, z, end, rng.uniform(*heights)))
+                k += 1
+            z = end
+    return boxes
+
+
 def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict[str, Any]]:
     sky = place_far(SKYTREE["bearing"], SKYTREE["distance"], SKYTREE["height"], far_clip)
     tower = place_far(TOKYO_TOWER["bearing"], TOKYO_TOWER["distance"], TOKYO_TOWER["height"], far_clip)
@@ -477,12 +859,28 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
     t = tower["position"]
     tower_legs = _box("tokyo-tower-legs", "tower-legs", t[0] - 40.0, t[0] + 40.0, t[2] - 40.0, t[2] + 40.0, t[1],
                       t[1] + 120.0 * tower["height"] / TOKYO_TOWER["height"], occluder=True)
-    bridges = [
-        _box("bridge-west", "bridge-checkpoint", -470.0, -430.0, -160.0, 5.0, 0.0, 40.0, occluder=True),
-        _box("bridge-east", "bridge-rail", 335.0, 365.0, -160.0, 5.0, 0.0, 30.0, occluder=True),
-    ]
-    groups = {"named": named, "bridges": bridges, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b,
-              "northbank": northbank, "slum": slum}
+    # r11 (決めたこと 6-8). The stage-1 bridge boxes are gone; the boxes generated above keep their streams and are
+    # cleared off afterwards: Mayoigamori takes the south bank east of the south road, that road and the bridge's
+    # landing keep a verge either side, and the north bank steps back behind the riverside road's north pavement.
+    south = (BRIDGE_X[0] - ROAD_VERGE, BRIDGE_X[1] + ROAD_VERGE, SOUTH_ROAD_Z[0], RIVER_Z[0])
+    slum = _clear_x_strip(_drop_inside(slum, FOREST_X, FOREST_Z), *south)
+    slum = [b for b in slum if (b["min"][0] + b["max"][0]) / 2 <= south[0]]     # none strays east of the south road
+    ring_a = _clear_x_strip(_drop_inside(ring_a, FOREST_X, FOREST_Z), *south)
+    northbank = _cut_front(northbank, NORTH_WALK[1])
+    road_side = (BRIDGE_X[0] - ROAD_VERGE, BRIDGE_X[1] + ROAD_VERGE)
+    corner = 28.0                                     # the north road's blocks (up to 26 m deep) turn the corner
+    r11 = {
+        "river-ends": _river_ends(),
+        "riverfront-w": _frontage("riverfront-w", stream("riverfront-w"), 0, (-RIVERFRONT_X[1], -RIVERFRONT_X[0]),
+                                  NORTH_WALK[1], 1.0, ((road_side[0] - corner, road_side[1] + corner),)),
+        "riverfront-e": _frontage("riverfront-e", stream("riverfront-e"), 0, RIVERFRONT_X, NORTH_WALK[1], 1.0),
+    }
+    rng = stream("north-road")
+    r11["north-road"] = [{**b, "id": f"north-road-{side}{b['id'][-3:]}"}
+                         for side, front, out in (("w", road_side[0], -1.0), ("e", road_side[1], 1.0))
+                         for b in _frontage("north-road", rng, 2, NORTH_ROAD_Z, front, out)]
+    groups = {"named": named, "corridor-far": far, "ring-a": ring_a, "ring-b": ring_b, "northbank": northbank,
+              "slum": slum, **r11}
     park = special["park"]
     _settle(groups, (park["center"][0], park["center"][2], park["radius"] + PARK_CLEAR))
     _cap(groups, (limit, skytree_limit(sky, masses)))
@@ -495,8 +893,8 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
         {"id": "slum", "kind": "boxes", "boxes": slum},
         {"id": "ring-a", "kind": "boxes", "boxes": ring_a},
         {"id": "ring-b", "kind": "boxes", "boxes": ring_b},
-        {"id": "bridges", "kind": "boxes", "boxes": bridges},
         {"id": "corridor-far", "kind": "boxes", "boxes": far},
+        *({"id": k, "kind": "boxes", "boxes": v, "r11": True} for k, v in r11.items()),
         *({"id": k, "kind": k, **v} for k, v in special.items()),
     ]
 
@@ -567,6 +965,10 @@ def _cameras() -> dict[str, dict[str, Any]]:
         "v5": ([20.0, eye, 118.0], 265.0, 20.0, 75),      # clear of the Hozomon eaves; the pagoda top fits
         "v6": ([0.0, prom, -13.0], 180.0, 2.0, 70),
         "v7": ([TOWER_VIEW[0], prom, TOWER_VIEW[1]], 304.6, 5.0, 50),
+        # r11 (Spec 12.7): the bridge and the west end of the river view, the east end, the tunnel mouth.
+        "v8": ([TOWER_VIEW[0], prom, TOWER_VIEW[1]], 260.0, 1.0, 25),
+        "v9": ([38.0, prom, -12.0], 90.0, 1.0, 40),
+        "v10": ([0.0, eye, -5.0], 270.0, 0.0, 60),
         # Not in Spec 8.2: checks of the Nakamise side streets (stage 3).
         "alley": ([-9.75, eye, 16.0], 0.0, 8.0, 70),       # the west back alley, to the north
         "cross": ([0.0, eye, 33.5], 90.0, 8.0, 70),        # the first cross street, to the east
@@ -600,12 +1002,15 @@ def build_layout(far_clip: float | None = FAR_CLIP) -> dict[str, Any]:
         occluders += [b for b in item.get("boxes", []) if b.get("occluder")]
         if "occluder_box" in item:
             occluders.append(item["occluder_box"])
+    forest = _forest()
+    occluders += _forest_occluders(forest["cards"])
     return {
         "seed": SEED, "far_clip": far_clip, "ground_radius": GROUND_RADIUS, "site_ground": SITE_GROUND,
         "masses": masses, "levee": levee, "backdrop": backdrop,
         "occluders": [{"id": o["id"], "min": o["min"], "max": o["max"]} for o in occluders],
         "colliders": _colliders(masses, levee), "viewpoints": _viewpoints(), "cameras": _cameras(),
         "range_markers": _range_markers(), "precinct": _precinct(), "parking": _parking(),
+        "roadway": _roadway(), "bridge": _bridge(), "forest": forest,
     }
 
 
@@ -659,7 +1064,7 @@ def validate_layout(data: dict[str, Any]) -> list[str]:
         for b in item.get("boxes", []):
             if _overlap(b, site):
                 issues.append(f"{b['id']} inside the site")
-            if _overlap(b, river) and not b["id"].startswith("bridge-"):
+            if _overlap(b, river) and not b["id"].startswith("river-end-"):     # r11: where the river turns away
                 issues.append(f"{b['id']} stands in the river")
             if max(math.hypot(x, z) for x in (b["min"][0], b["max"][0]) for z in (b["min"][2], b["max"][2])) > GROUND_RADIUS:
                 issues.append(f"{b['id']} beyond the ground ring")

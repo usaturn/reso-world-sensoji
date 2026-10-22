@@ -1,5 +1,5 @@
 """River adverts (stage 6, Spec 5.2): an advert ship and advert buoys afloat south of the parapet, their LED screens
-showing whole sprite frames towards the levee, and the slum across the river still in view from V6."""
+showing whole sprite frames towards the levee, and the forest across the river (r11) still in view from V6."""
 import math
 
 import numpy as np
@@ -10,7 +10,10 @@ from modeling.asakusa01.layout import RIVER_Z, build_layout
 from modeling.asakusa01.materials import MATERIALS
 from tests.test_wa import _paired_edges
 
-V6_HIDDEN_MAX = 0.10       # share of the V6 rays reaching the slum that the river adverts may stop (a tenth)
+# Share of the V6 rays reaching the forest that the river adverts may stop. r11: the ship hides the same area as before,
+# but the forest reaches only about 10 degrees up from V6 (the slum about 20), so the share rises; even a continuous
+# 45-60 m wall in its place measures 8.7-10.1 % (the slum's limit was a tenth).
+V6_HIDDEN_MAX = 0.15
 
 
 def _adverts():
@@ -87,9 +90,29 @@ def _hits(origin, dirs, lo, hi):
     return np.where((near <= far) & (far > 0), np.maximum(near, 0.0), np.inf)
 
 
-def test_the_slum_across_the_river_stays_in_view_from_v6():
-    # V6 looks south from the levee over the river at the slum (Spec 8.2). Rays through the V6 frame (vertical field
-    # of view, 1280 x 720) that reach a slum box above the water: the river adverts stop at most V6_HIDDEN_MAX of them.
+def _card_hits(origin, dirs, cards, thick=0.1):
+    """Distance along each ray to each forest card, a box ``thick`` deep turned to the card's yaw (inf where it
+    misses): rays (N, 3), cards (M) -> (N, M). The ray is taken into each card's frame (across, up, out)."""
+    yaw = np.radians([c["yaw"] for c in cards])
+    across = np.stack([np.cos(yaw), np.zeros_like(yaw), -np.sin(yaw)], axis=1)
+    out = np.stack([np.sin(yaw), np.zeros_like(yaw), np.cos(yaw)], axis=1)
+    centre = np.array([[c["x"], c["bottom"] + c["height"] / 2, c["z"]] for c in cards])
+    half = np.array([[c["width"] / 2, c["height"] / 2, thick / 2] for c in cards])
+    rel = origin[None, :] - centre                                                       # (M, 3)
+    o = np.stack([(rel * across).sum(1), rel[:, 1], (rel * out).sum(1)], axis=1)        # (M, 3)
+    d = np.stack([dirs @ across.T, np.broadcast_to(dirs[:, 1:2], (len(dirs), len(cards))), dirs @ out.T], axis=2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t1 = (-half[None] - o[None]) / d
+        t2 = (half[None] - o[None]) / d
+    near = np.nanmax(np.minimum(t1, t2), axis=2)
+    far = np.nanmin(np.maximum(t1, t2), axis=2)
+    return np.where((near <= far) & (far > 0), np.maximum(near, 0.0), np.inf)
+
+
+def test_the_forest_across_the_river_stays_in_view_from_v6():
+    # V6 looks south from the levee over the river at Mayoigamori (Spec 8.2, 12.7; r11 put the forest where the slum
+    # stood). Rays through the V6 frame (vertical field of view, 1280 x 720) that reach a forest card (a box 0.1 m deep
+    # turned to the card) above the water: the river adverts stop at most V6_HIDDEN_MAX of them.
     data = build_layout()
     cam = data["cameras"]["v6"]
     origin = np.array(cam["position"], dtype=float)
@@ -99,15 +122,14 @@ def test_the_slum_across_the_river_stays_in_view_from_v6():
     f = cam["height"] / 2 / math.tan(math.radians(cam["fieldOfView"] / 2))
     dirs = np.array([[forward[i] + right[i] * (x - cam["width"] / 2) / f + up[i] * (cam["height"] / 2 - y) / f
                       for i in range(3)] for y in range(4, cam["height"], 8) for x in range(4, cam["width"], 8)])
-    slum = next(b for b in data["backdrop"] if b["id"] == "slum")["boxes"]
-    t_slum = _hits(origin, dirs, np.array([b["min"] for b in slum]), np.array([b["max"] for b in slum])).min(axis=1)
+    t_forest = _card_hits(origin, dirs, data["forest"]["cards"]).min(axis=1)
     water = riverside.water_level(0.0, -60.0)
     with np.errstate(divide="ignore"):
         t_water = np.where(dirs[:, 1] < 0, (water - origin[1]) / dirs[:, 1], np.inf)
-    seen = np.isfinite(t_slum) & (t_slum < t_water)
+    seen = np.isfinite(t_forest) & (t_forest < t_water)
     boxes = [g.bounds([p]) for a in _adverts() for p in a.parts]
     t_ads = _hits(origin, dirs, np.array([lo for lo, _ in boxes]), np.array([hi for _, hi in boxes])).min(axis=1)
-    hidden = seen & (t_ads < t_slum)
+    hidden = seen & (t_ads < t_forest)
     assert seen.sum() > 1000
     assert hidden.sum() / seen.sum() <= V6_HIDDEN_MAX
 
@@ -115,3 +137,38 @@ def test_the_slum_across_the_river_stays_in_view_from_v6():
 def test_river_adverts_triangle_budget():
     # Spec 6.7: 600-800k triangles in all; the river adverts take at most 4,000 of them.
     assert sum(g.triangle_count(p) for a in _adverts() for p in a.parts) <= 4_000
+
+
+def _gap(a_lo, a_hi, b_lo, b_hi):
+    """Plan-view distance between two boxes (0 when they overlap)."""
+    dx = max(a_lo[0] - b_hi[0], b_lo[0] - a_hi[0], 0.0)
+    dz = max(a_lo[2] - b_hi[2], b_lo[2] - a_hi[2], 0.0)
+    return math.hypot(dx, dz)
+
+
+def test_flotsam_floats_in_the_river_clear_of_the_adverts():
+    data = build_layout()
+    (flot,) = [a for a in riverside.river_flotsam(data) if a.name == "river-flotsam"]
+    boxes = [g.bounds([a_p]) for a in riverside.river_adverts(data) for a_p in a.parts]
+    assert flot.parts
+    for p in flot.parts:
+        lo, hi = g.bounds([p])
+        assert lo[2] >= RIVER_Z[0] and hi[2] <= RIVER_Z[1], p.name
+        w = riverside.water_level((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
+        assert lo[1] >= w - 0.3 and hi[1] <= w + 1.0, p.name
+        for blo, bhi in boxes:
+            assert _gap(lo, hi, blo, bhi) >= riverside.RIVER_CLEAR, p.name
+
+
+def test_levee_is_cut_where_the_bridge_crosses_it():
+    data = build_layout()
+    x0, x1 = data["bridge"]["x"]
+    parts = riverside.levee_parts(data)
+    for p in parts:
+        if p.name.startswith(("levee-body", "levee-parapet")):
+            lo, hi = g.bounds([p])
+            assert hi[0] <= x0 or lo[0] >= x1, p.name
+    # the two halves still reach both ends of the levee
+    ends = [g.bounds([p]) for p in parts if p.name.startswith("levee-body")]
+    assert min(lo[0] for lo, _ in ends) == data["levee"]["body"]["min"][0]
+    assert max(hi[0] for _, hi in ends) == data["levee"]["body"]["max"][0]

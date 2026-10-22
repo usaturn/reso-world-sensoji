@@ -213,6 +213,54 @@ def paving(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarr
     return _masonry(size, metres, rng, 8, (0.6, 1.1), 0.015, (0.3, 0.29, 0.27), 0.16)
 
 
+def asphalt(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Road asphalt (r11): dark grey with fine aggregate grain, pale chips and oily stains."""
+    grain = fbm(size, 256, 2, rng)
+    chips = (value_noise(size, 384, rng) > 0.93).astype(np.float32)
+    patch = fbm(size, 6, 4, rng)
+    stain = _ramp(fbm(size, 10, 4, rng), 0.55, 0.85)
+    tone = 0.75 + 0.5 * grain
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.045, 0.045, 0.048)
+    rgb *= (tone * (0.85 + 0.3 * patch))[..., None]
+    rgb = _mix(rgb, (0.12, 0.12, 0.125), chips * 0.7)
+    rgb = _mix(rgb, (0.015, 0.014, 0.014), stain * 0.6)
+    height = 0.004 * grain + 0.003 * chips
+    return height.astype(np.float32), rgb
+
+
+def oil_water(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Black polluted river water (r11): a near-black brown base with thin iridescent (thin-film) bands along
+    the contour lines of a smooth noise field. The bands cover well under 15% of the area."""
+    field = fbm(size, 5, 4, rng)
+    ripple = fbm(size, 24, 3, rng)
+    phase = field * 9.0
+    dist = np.abs(phase - np.round(phase))                 # 0 on a contour line
+    band = np.exp(-(dist / 0.045) ** 2) * _ramp(fbm(size, 4, 3, rng), 0.35, 0.65)
+    hue = field * 14.0 + ripple * 2.0                      # thin film: the colour cycles with the film thickness
+    film = np.stack([0.5 + 0.5 * np.sin(hue * 2 * np.pi + k * 2.09) for k in range(3)], axis=-1)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.012, 0.010, 0.008)
+    rgb *= (0.8 + 0.4 * ripple)[..., None]
+    rgb = rgb + (film.astype(np.float32) * np.asarray((0.16, 0.12, 0.2), dtype=np.float32)) * band[..., None]
+    return (0.02 * ripple).astype(np.float32), rgb.astype(np.float32)
+
+
+def mud(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Wet dark mud with small stones (r11 forest floor)."""
+    clod = fbm(size, 12, 5, rng)
+    fine = fbm(size, 96, 2, rng)
+    stones = _ramp(value_noise(size, 64, rng), 0.88, 0.97)
+    wet = _ramp(fbm(size, 7, 4, rng), 0.5, 0.75)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[...] = (0.045, 0.032, 0.022)
+    rgb *= (0.7 + 0.6 * clod)[..., None] * (0.9 + 0.2 * fine)[..., None]
+    rgb = _mix(rgb, (0.015, 0.012, 0.01), wet * 0.6)
+    rgb = _mix(rgb, (0.16, 0.15, 0.14), stones * 0.8)
+    height = 0.05 * clod + 0.03 * fine + 0.04 * stones - 0.015 * wet
+    return height.astype(np.float32), rgb
+
+
 def _storey_dirt(size: int, metres: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """Dirt hanging below every floor slab and splash-back above it, one storey apart. V is the world height
     and the buildings stand on the site ground, so the slabs sit at ``GROUND_TOP`` plus whole storeys; both
@@ -458,6 +506,10 @@ SURFACES: dict[str, Surface] = {
     "midrise": Surface(midrise, 2 * STOREY, 512),
     "slum-block": Surface(slum_block, 2 * STOREY, 512),
     "arcology": Surface(arcology, 24.0, 512),
+    # r11: the roadway, the polluted river and the forest floor.
+    "asphalt": Surface(asphalt, 4.0, 2048),
+    "oil-water": Surface(oil_water, 60.0, 1024),
+    "mud": Surface(mud, 4.0, 1024),
 }
 
 

@@ -3,6 +3,7 @@ rise as the layout plans them over the deck, its signs face the site, the drum's
 buildings from the site's viewpoints (Ruling 12/14), it keeps clear of the precinct's outer buildings, the Rokku blocks
 and the air lanes, camera ``east`` sees its tower and coaster, and it stays in its budget."""
 import math
+from collections import Counter
 from functools import cache
 
 import numpy as np
@@ -12,6 +13,7 @@ from modeling.asakusa01 import cards
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import hanayashiki as hana
 from modeling.asakusa01 import layout
+from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
 from tests.air_lanes import MARGIN, lane_hits, sweep, traffic
 from tests.test_wa import _paired_edges
@@ -199,6 +201,26 @@ def test_the_pictures_stand_in_the_lot_facing_the_site_upright_and_clear_of_the_
     assert la < (lo[2] + hi[2]) / 2 < lb and lo[1] >= d["deck"] + 2.4          # over the landing, above head height
 
 
+def test_the_big_panda_shows_a_dark_back_from_behind():
+    # Final review M-7: the picture is single-sided (``hana_deco``), so from behind or above it vanished and left two
+    # bare posts. A dark quad just behind it, as large as the picture, faces away from the site: seen from behind, the
+    # panda is a sign's back on its posts; from the front it is culled and the picture reads as before.
+    c = next(c for c in _d()["deco"] if c["id"] == "deco-panda-big")
+    back = _part("panda-back")
+    a = math.radians(c["yaw"])
+    front, right = (math.sin(a), 0.0, math.cos(a)), (-math.cos(a), 0.0, math.sin(a))     # as ``cards.ends`` turns them
+    n = g.face_normal([back.vertices[i] for i in back.faces[0]])
+    assert len(back.faces) == 1 and g.dot(n, front) < -0.99
+    spec = MATERIALS[back.material]
+    assert max(spec.base_color) < 0.1 and not spec.emission and not spec.image                 # dark, unlit by itself
+    w, h = cards.extent(c["kind"], c["size"])
+    rel = [(v[0] - c["x"], v[1], v[2] - c["z"]) for v in back.vertices]
+    assert all(-0.1 < g.dot(r, front) < 0.0 for r in rel)                      # just behind the picture's plane
+    across = [g.dot(r, right) for r in rel]
+    assert min(across) <= -w / 2 + 1e-6 and max(across) >= w / 2 - 1e-6            # as wide as the picture
+    assert min(v[1] for v in rel) <= c["bottom"] + 1e-6 and max(v[1] for v in rel) >= c["bottom"] + h - 1e-6
+
+
 def test_keeps_clear_of_the_outer_buildings_the_rokku_blocks_and_the_far_boxes():
     data = _data()[0]
     keep = [m for m in data["masses"] if m["id"].startswith("outer-")]
@@ -302,12 +324,39 @@ def test_camera_east_sees_the_tower_and_the_coaster_over_the_outer_buildings():
     assert sum(not _blocked(eye, p) for p in track) >= 0.9 * len(track)  # and most of the coaster
 
 
+def _open_below():
+    return set(next(a for a in _data()[1] if a.name == "hanayashiki-podium").meta["open_below"])
+
+
 def test_solid_parts_are_closed_and_outward():
+    skip = _open_below() | {"panda-back"}                 # checked below and with the deco
     for p in _parts():
-        if p.material == "hana_deco":
+        if p.material == "hana_deco" or p.name in skip:
             continue                                  # the pictures are single quads (checked with the deco below)
         assert g.signed_volume(p) > 0, p.name
         assert _paired_edges(p), p.name
+
+
+def test_podium_parts_leave_out_only_undersides_nobody_sees():
+    # Ruling 19 (final review M-1): the storeys, the deck's paving, the parapets and the stairs' treads and landings have
+    # no downward face. Each is a box open only at its bottom, and that bottom lies under the ground or on the top of
+    # another podium part whose plan covers it.
+    d = _d()
+    (x0, x1), (z0, z1) = d["lot"]["x"], d["lot"]["z"]
+    lowest = min(layout.ring_height(math.hypot(x, z)) for x in (x0, x1) for z in (z0, z1))
+    podium = {p.name: p for p in _parts("hanayashiki-podium")}
+    opened = _open_below()
+    assert {"storey1", "storey2", "storey3", "deck", "flight0-landing"} <= opened
+    for name in opened:
+        p = podium[name]
+        lo, hi = g.bounds([p])
+        assert all(g.face_normal([p.vertices[i] for i in f])[1] > -0.5 for f in p.faces), name
+        edges = Counter((f[i], f[(i + 1) % len(f)]) for f in p.faces for i in range(len(f)))
+        rim = [(a, b) for (a, b), n in edges.items() if n != 1 or edges[(b, a)] != 1]
+        assert rim and all(abs(p.vertices[v][1] - lo[1]) < 1e-9 for e in rim for v in e), name     # open at its foot only
+        on = [q for q in podium.values() if q is not p and abs(g.bounds([q])[1][1] - lo[1]) < 1e-6
+              and all(g.bounds([q])[0][k] <= lo[k] + 1e-6 and hi[k] <= g.bounds([q])[1][k] + 1e-6 for k in (0, 2))]
+        assert lo[1] < lowest - 0.05 or on, name
 
 
 def test_triangles_stay_in_the_budget():

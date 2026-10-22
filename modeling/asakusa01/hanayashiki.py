@@ -24,19 +24,24 @@ is east, +Z north, and the site lies to the west. Ten objects, one mesh each, ev
   west
 - ``hanayashiki-pandas``: the panda cars' track (a floor and a low fence) with four panda cars
 - ``hanayashiki-deco``: the user's two pictures (r13 決めたこと 15, ``cards``, atlas ``hanayashiki-deco``): the haunted
-  house's storefront on its west wall, a neon panda 8 m tall on the deck's west edge (braced by two posts behind it)
-  and a small one on a gate over the deck's entrance, all facing the site
+  house's storefront on its west wall, a neon panda 8 m tall on the deck's west edge (braced by two posts behind it,
+  a dark quad on its back facing away from the site: final review M-7) and a small one on a gate over the deck's
+  entrance, all facing the site
 - ``hanayashiki-signs``: the neon signs (``hana_signs``: the atlas ``hanayashiki-signs`` drawn by ``signs.py``) on dark
   boards, all facing west towards the site: 「花やしき」 across the second storey's west wall and down a pylon at the
   podium's south-west corner, 「DISKO」 behind the DISKO, 「お化け屋敷」 over the haunted house's door and
   「パンダカー」 over the panda track's west end
 
-Every part is a closed, outward solid (the signs are thin boards). The podium alone carries a wear family (its
-concrete): ``meta["refine"]`` keeps the build's subdivision coarse and ``meta["tint"]`` darkens the concrete.
+Every part is a closed, outward solid (the signs are thin boards), but the pictures and the panda's back (single
+quads) and the podium's parts that stand on the part under them or reach under the ground: the storeys, the deck's
+paving, the terraces' parapets and the stairs' treads and landings leave out their downward faces, which nobody sees
+(``meta["open_below"]``; r13a Ruling 19, final review M-1). The podium alone carries a wear family (its concrete):
+``meta["refine"]`` keeps the build's subdivision coarse and ``meta["tint"]`` darkens the concrete.
 """
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from modeling.asakusa01 import cards
@@ -49,7 +54,8 @@ STEEL, DARK, PLATE = "rail", "bollard", "armour"
 RED, WHITE, YELLOW = "hana_red", "car_white", "crane"
 SIGN = "hana_signs"
 BANDS = ("led_magenta", "led", "neon_violet")   # the neon band under the first, second and third storey's top
-REFINE = 4.0                                    # the build's vertex-colour grid on the podium: seen from 100 m and more
+REFINE = 10.0                                   # the build's vertex-colour grid on the podium: seen from 100 m and more
+                                                # (Ruling 19: 4.0 grew the podium five-fold in the build)
 TINT = {CONCRETE: (0.6, 0.6, 0.64)}             # the podium's concrete darker than the Nakamise buildings'
 
 # The sign atlas ``hanayashiki-signs`` (``signs.hanayashiki_signs`` draws it): pixel boxes (left, top, right, bottom).
@@ -98,6 +104,13 @@ SEATS = 10
 
 def _box(name: str, lo: tuple[float, float, float], hi: tuple[float, float, float], material: str) -> g.MeshData:
     return g.box(name, [(lo[k] + hi[k]) / 2 for k in range(3)], [hi[k] - lo[k] for k in range(3)], material)
+
+
+def _open_below(m: g.MeshData) -> g.MeshData:
+    """``m`` without its downward faces (Ruling 19): for a part whose underside lies on the top of the part under it
+    or under the ground, so the build does not subdivide and colour faces nobody sees."""
+    faces = tuple(f for f in m.faces if g.face_normal([m.vertices[i] for i in f])[1] > -0.5)
+    return g.MeshData(m.name, m.vertices, faces, m.material, m.uv)
 
 
 def sign_uv(cell: str, inset: float = 2.0) -> signage.UV:
@@ -316,8 +329,16 @@ def pipe_parts(d: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
+def _underside_hidden(name: str) -> bool:
+    """The podium's parts whose underside lies on the top of the part under them or under the ground (Ruling 19): the
+    storeys, the deck's paving, the terraces' parapets and the stairs' treads and landings."""
+    return (name.startswith(("storey", "parapet")) or name == "deck"
+            or re.fullmatch(r"flight\d+-(tread\d+|landing)", name) is not None)
+
+
 def podium_parts(d: dict[str, Any]) -> list[g.MeshData]:
-    return storey_parts(d) + shopfront_parts(d) + blade_parts(d) + railing_parts(d) + stair_parts(d) + pipe_parts(d)
+    parts = storey_parts(d) + shopfront_parts(d) + blade_parts(d) + railing_parts(d) + stair_parts(d) + pipe_parts(d)
+    return [_open_below(p) if _underside_hidden(p.name) else p for p in parts]
 
 
 # --------------------------------------------------------------------------- tower
@@ -635,8 +656,26 @@ def deco_posts(d: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
+def panda_back(c: dict[str, Any], gap: float = 0.02) -> g.MeshData:
+    """Final review M-7: a dark quad ``gap`` behind the big panda, as large as its picture, facing away from the site.
+    The picture is single-sided, so from behind or above the panda reads as a sign's back on its posts instead of
+    vanishing; from the front the quad is culled and the picture shows as before."""
+    w, h = cards.extent(c["kind"], c["size"])
+    a = math.radians(c["yaw"])
+    fx, fz, rx, rz = math.sin(a), math.cos(a), -math.cos(a), math.sin(a)      # its front, the front viewer's right
+    x, z, y0, y1 = c["x"] - fx * gap, c["z"] - fz * gap, c["bottom"], c["bottom"] + h
+    verts = ((x - rx * w / 2, y0, z - rz * w / 2), (x + rx * w / 2, y0, z + rz * w / 2),
+             (x + rx * w / 2, y1, z + rz * w / 2), (x - rx * w / 2, y1, z - rz * w / 2))
+    face = (0, 1, 2, 3)
+    n = g.face_normal([verts[i] for i in face])
+    if n[0] * fx + n[2] * fz > 0.0:
+        face = face[::-1]
+    return g.MeshData("panda-back", verts, (face,), DARK)
+
+
 def deco_parts(d: dict[str, Any]) -> list[g.MeshData]:
-    return [cards.placed(c, cross=False) for c in d["deco"]] + deco_posts(d)
+    big = [panda_back(c) for c in d["deco"] if c["id"] == "deco-panda-big"]
+    return [cards.placed(c, cross=False) for c in d["deco"]] + big + deco_posts(d)
 
 
 # --------------------------------------------------------------------------- signs
@@ -702,7 +741,9 @@ def hanayashiki_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     def assembly(name: str, parts: list[g.MeshData], meta: dict[str, Any] | None = None) -> g.Assembly:
         return g.Assembly(name, f"hanayashiki-{name}", "hanayashiki", origin, parts, meta or {})
 
-    return [assembly("podium", podium_parts(d), {"refine": REFINE, "tint": TINT}),
+    podium = podium_parts(d)
+    open_below = [p.name for p in podium if _underside_hidden(p.name)]
+    return [assembly("podium", podium, {"refine": REFINE, "tint": TINT, "open_below": open_below}),
             assembly("tower", tower_parts(d)), assembly("coaster", coaster_parts(d)),
             assembly("carousel", carousel_parts(d)), assembly("cups", cups_parts(d)), assembly("disko", disko_parts(d)),
             assembly("haunted", haunted_parts(d)), assembly("pandas", panda_parts(d)), assembly("signs", sign_parts(d)),

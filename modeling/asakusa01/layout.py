@@ -78,9 +78,11 @@ CENTRAL = {"distance": 1900.0, "assumed_distance": 8000.0,
 # Heights are the cards' catalogue sizes. None stands within ARCOLOGY_GAP_DEG of the tower's bearing; they overlap.
 # Final fix (Task 14 review): Heiron, the widest beside the tower, stands at 297.5 so its picture's edge keeps 1 degree
 # off the tower from every viewpoint of the site and the promenade (at 300 it reached the tower's bearing).
-ARCOLOGIES = (("terraware", 291.5, 2430.0), ("chihaya", 296.5, 2340.0), ("heiron", 297.5, 2400.0),
-              ("iwayato", 310.0, 2350.0), ("iwasaki", 314.5, 2290.0), ("shin-tokyo-denryoku", 319.0, 2420.0),
-              ("cfc", 324.0, 2330.0))
+# Ruling 21: the 1.8 times taller (and wider) cards open the gap round Tokyo Tower (bearings 285.5-328 instead of
+# 290-325) so no picture comes within a degree of the tower from any viewpoint (1.5 degrees at the closest).
+ARCOLOGIES = (("terraware", 285.5, 2430.0), ("chihaya", 290.0, 2340.0), ("heiron", 294.0, 2400.0),
+              ("iwayato", 311.0, 2350.0), ("iwasaki", 317.0, 2290.0), ("shin-tokyo-denryoku", 323.0, 2420.0),
+              ("cfc", 328.0, 2330.0))
 ARCOLOGY_SINK = 5.0                # the foot stands this far under the ground ring
 ARCOLOGY_GAP_DEG = 2.0
 FAR_CLIP: float | None = None      # set after the stage-1 range check (Spec 7.3)
@@ -2123,9 +2125,10 @@ def _cameras() -> dict[str, dict[str, Any]]:
         "lookout-w": ([-436.0, prom, -12.0], 260.0, 2.0, 60),
         "lookout-e": ([436.0, prom, -12.0], 100.0, 2.0, 60),
         # r13a (決めたこと 6, Ruling 5): over the Hondo north across the park to its rim and the Sky Tree; north-west
-        # from the promenade towards Tokyo Tower and the arcologies.
+        # over the park towards Tokyo Tower and the arcologies (Ruling 21: from the promenade the riverfront blocks
+        # filled the frame, so it looks from 70 m above the precinct's north end).
         "north": ([0.0, 70.0, 150.0], 0.0, -8.0, 70),
-        "northwest": ([-35.0, prom, -12.0], 305.0, 6.0, 50),
+        "northwest": ([-30.0, 70.0, 120.0], 305.0, 3.0, 50),
         # r13a (決めたこと 9, Ruling 10): Oka Dojo, from above the precinct's west buildings.
         "dojo": ([-22.0, 35.0, 140.0], 310.0, -20.0, 60),
         # r13a (決めたこと 10): Hanayashiki over the precinct's east buildings. From the decision's spot ([20, eye,

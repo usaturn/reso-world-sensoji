@@ -211,9 +211,12 @@ def test_kaminarimon_dori_is_a_two_lane_road_with_a_crosswalk_at_the_gate():
 def test_forest_clears_the_slum_and_ring_from_its_footprint():
     data = layout.build_layout()
     fx, fz = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
-    for group in ("slum", "ring-a"):
-        for b in next(g for g in data["backdrop"] if g["id"] == group)["boxes"]:
+    south_x = data["roadway"]["south_road"]["x"][0]
+    for group in data["backdrop"]:
+        for b in group.get("boxes", []):
             assert b["max"][0] <= fx[0] or b["min"][0] >= fx[1] or b["max"][2] <= fz[0] or b["min"][2] >= fz[1], b["id"]
+            if group["id"] == "slum":     # Mayoigamori (the forest) is east of the south road, the town west of it
+                assert (b["min"][0] + b["max"][0]) / 2 <= south_x, b["id"]
 
 
 def test_roads_through_the_backdrop_are_clear_of_far_boxes():

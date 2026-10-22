@@ -864,6 +864,7 @@ def _backdrop(far_clip: float | None, masses: list[dict[str, Any]]) -> list[dict
     # landing keep a verge either side, and the north bank steps back behind the riverside road's north pavement.
     south = (BRIDGE_X[0] - ROAD_VERGE, BRIDGE_X[1] + ROAD_VERGE, SOUTH_ROAD_Z[0], RIVER_Z[0])
     slum = _clear_x_strip(_drop_inside(slum, FOREST_X, FOREST_Z), *south)
+    slum = [b for b in slum if (b["min"][0] + b["max"][0]) / 2 <= south[0]]     # none strays east of the south road
     ring_a = _clear_x_strip(_drop_inside(ring_a, FOREST_X, FOREST_Z), *south)
     northbank = _cut_front(northbank, NORTH_WALK[1])
     road_side = (BRIDGE_X[0] - ROAD_VERGE, BRIDGE_X[1] + ROAD_VERGE)

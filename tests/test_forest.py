@@ -58,7 +58,7 @@ def test_cards_have_their_catalogue_size():
         assert abs((cx1 - cx0) * slot_w / c["width"] - 1) < 0.01, c["id"]
         assert abs((cy1 - cy0) * slot_h / c["height"] - 1) < 0.01, c["id"]
         # the plant's foot is at the card's bottom (Ruling 11) and its middle stands at (x, z)
-        assert abs(bl[1] + cy0 * slot_h - c["bottom"]) < 1e-3, c["id"]
+        assert bl[1] + cy0 * slot_h >= c["bottom"] - 1e-3, c["id"]
         flipped = c["mirror"]
         mid = (cx0 + cx1) / 2
         t = (1.0 - mid) if flipped else mid
@@ -127,3 +127,32 @@ def test_bank_stays_within_its_triangle_budget():
     data, assemblies = _data()
     report = resource_report(list(assemblies.values()), "forest")
     assert report["triangles_per_object"]["forest-bank"] <= BANK_MAX_TRIANGLES
+
+
+def _mud_top(mud, x, z):
+    """Height of the built mud mesh at (x, z), from the triangle that covers it."""
+    for f in mud.faces:
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (mud.vertices[i] for i in f)
+        det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det
+        l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det
+        if min(l1, l2, 1 - l1 - l2) >= -1e-9:
+            return l1 * ay + l2 * by + (1 - l1 - l2) * cy
+    raise AssertionError((x, z))
+
+
+def test_cards_on_the_bank_stand_in_the_mud_not_under_it():
+    # Ruling 19: the foot of a card inside the bank footprint is 0.3 m under the mud's top (or the layout's bottom,
+    # if that is higher); a hanging card keeps its bottom.
+    data, assemblies = _data()
+    mud = next(p for p in assemblies["forest-bank"].parts if p.name == "bank-mud")
+    (x0, x1), (z0, z1) = data["forest"]["bank"]["x"], data["forest"]["bank"]["z"]
+    inside = 0
+    for c, quad in _card_parts():
+        foot = quad.vertices[0][1] + mayoiga.content(c["kind"])[1] * (quad.vertices[3][1] - quad.vertices[0][1])
+        if c["kind"] == "pelican-flower" or not (x0 <= c["x"] <= x1 and z0 <= c["z"] <= z1):
+            assert abs(foot - c["bottom"]) < 1e-3, c["id"]
+            continue
+        inside += 1
+        assert abs(foot - max(c["bottom"], _mud_top(mud, c["x"], c["z"]) - 0.3)) < 0.05, c["id"]
+    assert inside >= 24

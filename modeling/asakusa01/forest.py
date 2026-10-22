@@ -36,8 +36,17 @@ def _slot_size(kind: str) -> tuple[float, float]:
     return right - left, bottom - top
 
 
-def card_quad(card: dict[str, Any]) -> g.MeshData:
-    """One card as a quad with explicit UVs (see the module doc)."""
+def card_bottom(card: dict[str, Any], bank: Bank) -> float:
+    """Ruling 19: a card standing on the bank keeps its foot 0.3 m under the mud's top (never lower than the layout's
+    ``bottom``); a hanging card keeps its bottom."""
+    (x0, x1), (z0, z1) = layout.FOREST_X, layout.FOREST_BANK_Z
+    if card["kind"] == "pelican-flower" or not (x0 <= card["x"] <= x1 and z0 <= card["z"] <= z1):
+        return card["bottom"]
+    return max(card["bottom"], round(bank.top(card["x"], card["z"]) - layout.CARD_SINK, 3))
+
+
+def card_quad(card: dict[str, Any], bottom: float | None = None) -> g.MeshData:
+    """One card as a quad with explicit UVs (see the module doc); ``bottom`` overrides the card's."""
     kind = card["kind"]
     u0, v0, u1, v1 = mayoiga.uv_rect(kind)
     cx0, cy0, cx1, cy1 = mayoiga.content(kind)
@@ -49,7 +58,7 @@ def card_quad(card: dict[str, Any]) -> g.MeshData:
     mid = (1.0 - (cx0 + cx1) / 2) if mirror else (cx0 + cx1) / 2      # the content's middle, from the quad's left
     yaw = math.radians(card["yaw"])
     right = (-math.cos(yaw), math.sin(yaw))                            # to the viewer's right, looking at the front
-    y0 = card["bottom"] - cy0 * h
+    y0 = (card["bottom"] if bottom is None else bottom) - cy0 * h
     ends = [(card["x"] + right[0] * (s - mid * w), card["z"] + right[1] * (s - mid * w)) for s in (0.0, w)]
     (lx, lz), (rx, rz) = ends
     left_u, right_u = (u1, u0) if mirror else (u0, u1)
@@ -81,13 +90,16 @@ class Bank:
         return EDGE_RISE * edge + (BANK_RISE - EDGE_RISE) * s * (0.45 + 0.55 * body)
 
     def top(self, x: float, z: float) -> float:
-        """Mud height at (x, z) (bilinear over the grid)."""
+        """Mud height at (x, z), on the same triangles as the mesh."""
         fi = min(max((x - self.xs[0]) / (self.xs[-1] - self.xs[0]) * self.nx, 0.0), self.nx - 1e-9)
         fj = min(max((self.zs[0] - z) / (self.zs[0] - self.zs[-1]) * self.nz, 0.0), self.nz - 1e-9)
         i, j = int(fi), int(fj)
         a, b = fi - i, fj - j
         y = lambda ii, jj: water_level(self.xs[ii], self.zs[jj]) + self.rise[jj][ii]  # noqa: E731
-        return ((y(i, j) * (1 - a) + y(i + 1, j) * a) * (1 - b) + (y(i, j + 1) * (1 - a) + y(i + 1, j + 1) * a) * b)
+        y00, y10, y01, y11 = y(i, j), y(i + 1, j), y(i, j + 1), y(i + 1, j + 1)
+        if a >= b:                                   # the mesh's triangle (i, j) (i+1, j) (i+1, j+1)
+            return y00 + a * (y10 - y00) + b * (y11 - y10)
+        return y00 + a * (y11 - y01) + b * (y01 - y00)       # the triangle (i, j) (i+1, j+1) (i, j+1)
 
     def mesh(self) -> g.MeshData:
         verts = [(x, water_level(x, z) + self.rise[j][i], z) for j, z in enumerate(self.zs) for i, x in enumerate(self.xs)]
@@ -151,6 +163,7 @@ def bank_parts(data: dict[str, Any]) -> list[g.MeshData]:
 @register("forest")
 def forest_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     cards = data["forest"]["cards"]
+    bank = Bank(layout.stream("forest-bank"))        # the same first draws as bank_parts: the same surface
     groups: dict[str, list[dict[str, Any]]] = {}
     for c in cards:
         layer = c["layer"]
@@ -161,6 +174,6 @@ def forest_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
         meta: dict[str, Any] = {}
         if name == "forest-l4":
             meta["occludes"] = [c["id"] for c in groups[name]]
-        out.append(g.Assembly("forest-cards", name, "forest", (0.0, 0.0, 0.0), [card_quad(c) for c in groups[name]], meta))
+        out.append(g.Assembly("forest-cards", name, "forest", (0.0, 0.0, 0.0), [card_quad(c, card_bottom(c, bank)) for c in groups[name]], meta))
     out.append(g.Assembly("forest-bank", "forest-bank", "forest", (0.0, 0.0, 0.0), bank_parts(data), {}))
     return out

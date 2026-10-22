@@ -5,6 +5,7 @@ from functools import cache
 from modeling.asakusa01 import layout, mayoiga, riverside
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.sectors import resource_report, sector_assemblies
+from tests.test_traffic import MARGIN, _lane_hits, _sweep, _traffic
 
 BANK_MAX_TRIANGLES = 6000
 
@@ -66,6 +67,44 @@ def test_cards_have_their_catalogue_size():
         left, right = (br, bl) if flipped else (bl, br)
         px, pz = left[0] + t * (right[0] - left[0]), left[2] + t * (right[2] - left[2])
         assert math.hypot(px - c["x"], pz - c["z"]) < 1e-3, c["id"]
+
+
+def _lane_floors():
+    """The bottom of every air lane's clearance: the ring its cars sweep, MARGIN wider (as test_traffic checks it)."""
+    return [_sweep(hub)[2] - MARGIN for hub in _traffic("airlane")]
+
+
+def test_cards_stay_in_the_catalogue_unless_shortened():
+    # Spec 12.6 (r12 決めたこと 4): the side the catalogue sizes (the height, the rafflesia's width) is at most its
+    # maximum. A card is under the minimum only when it was shortened: a treeline strip fitted into the footprint at
+    # its depth (r12 Ruling 4: an end on the footprint's edge), or a card that would have reached into an air lane
+    # (Ruling 3: its quad's top just under the lane's clearance).
+    data, _ = _data()
+    (fx0, fx1), (fz0, fz1) = data["forest"]["footprint"]["x"], data["forest"]["footprint"]["z"]
+    floors = _lane_floors()
+    for c, quad in _card_parts():
+        side, lo, hi = mayoiga.KINDS[c["kind"]].size
+        assert c[side] <= hi + 1e-3, c["id"]
+        if c[side] >= lo - 1e-3:
+            continue
+        top = max(v[1] for v in quad.vertices)
+        ux, uz = math.cos(math.radians(c["yaw"])), -math.sin(math.radians(c["yaw"]))
+        ends = [(c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz) for s in (-0.5, 0.5)]
+        on_edge = c["layer"] >= 3 and any(min(abs(x - fx0), abs(x - fx1), abs(z - fz0), abs(z - fz1)) < 0.05
+                                          for x, z in ends)
+        assert on_edge or any(f - 1.0 < top < f for f in floors), (c["id"], c[side], round(top, 2))
+
+
+def test_no_card_reaches_into_an_air_lane():
+    # r12 Ruling 3: the air lanes keep flying where they are. A card whose quad (the whole slot, as test_traffic sees
+    # the world) would reach into a lane's clearance is shortened under it, not left out: some quads stop just under.
+    quads = [(c["id"], quad, *g.bounds([quad])) for c, quad in _card_parts()]
+    for hub in _traffic("airlane"):
+        r1, r2, y1, y2 = _sweep(hub)
+        axis = (hub.origin[0], hub.origin[2])
+        assert _lane_hits(axis, r1 - MARGIN, r2 + MARGIN, y1 - MARGIN, y2 + MARGIN, quads) == [], hub.name
+    floors = _lane_floors()
+    assert any(f - 1.0 < hi[1] < f for _, _, _, hi in quads for f in floors)
 
 
 def test_mirrored_cards_swap_u():

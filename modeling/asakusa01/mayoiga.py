@@ -27,22 +27,24 @@ class Kind(NamedTuple):
     size: tuple[str, float, float]          # ("height" | "width", min m, max m) of the plant's content box (Spec 12.6)
 
 
+# r12 決めたこと 4: the plants stand as tall as the city's towers (the front plants 50-90 m, the big trees 120-180 m, the
+# treeline strips 150-220 m).
 KINDS: dict[str, Kind] = {
-    "tree": Kind("blender", "hero", (2,), ("height", 34.0, 42.0)),
-    "pitcher": Kind("blender", "hero", (1,), ("height", 12.0, 16.0)),
-    "flytrap": Kind("blender", "hero", (1,), ("height", 12.0, 17.0)),
-    "banyan": Kind("user", "hero", (2,), ("height", 35.0, 45.0)),
-    "titan-arum": Kind("user", "hero", (2,), ("height", 15.0, 20.0)),
-    "cobra-lily": Kind("user", "hero", (1,), ("height", 8.0, 12.0)),
-    "dolls-eyes": Kind("user", "hero", (1, 2), ("height", 6.0, 10.0)),
-    "cape-sundew": Kind("user", "hero", (1,), ("height", 6.0, 8.0)),
-    "bat-flower": Kind("user", "hero", (1, 2), ("height", 5.0, 8.0)),
-    "pelican-flower": Kind("user", "hero", (1, 2), ("height", 10.0, 14.0)),    # the whole hanging vine, flowers 3-5 m
-    "rafflesia": Kind("user", "hero", (1,), ("width", 6.0, 8.0)),
-    "hydnora": Kind("user", "hero", (1,), ("height", 3.0, 5.0)),
-    "stapelia": Kind("user", "hero", (1,), ("height", 3.0, 5.0)),
-    "treeline-a": Kind("blender", "strip", (3, 4), ("height", 38.0, 60.0)),
-    "treeline-b": Kind("blender", "strip", (3, 4), ("height", 38.0, 60.0)),
+    "tree": Kind("blender", "hero", (2,), ("height", 130.0, 180.0)),
+    "pitcher": Kind("blender", "hero", (1,), ("height", 60.0, 90.0)),
+    "flytrap": Kind("blender", "hero", (1,), ("height", 60.0, 90.0)),
+    "banyan": Kind("user", "hero", (2,), ("height", 120.0, 170.0)),
+    "titan-arum": Kind("user", "hero", (2,), ("height", 100.0, 140.0)),
+    "cobra-lily": Kind("user", "hero", (1,), ("height", 55.0, 85.0)),
+    "dolls-eyes": Kind("user", "hero", (1, 2), ("height", 50.0, 80.0)),
+    "cape-sundew": Kind("user", "hero", (1,), ("height", 50.0, 75.0)),
+    "bat-flower": Kind("user", "hero", (1, 2), ("height", 50.0, 80.0)),
+    "pelican-flower": Kind("user", "hero", (1, 2), ("height", 60.0, 90.0)),    # the whole hanging vine
+    "rafflesia": Kind("user", "hero", (1,), ("width", 50.0, 75.0)),
+    "hydnora": Kind("user", "hero", (1,), ("height", 45.0, 65.0)),
+    "stapelia": Kind("user", "hero", (1,), ("height", 45.0, 65.0)),
+    "treeline-a": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
+    "treeline-b": Kind("blender", "strip", (3, 4), ("height", 150.0, 220.0)),
 }
 
 ATLASES: dict[str, tuple[str, ...]] = {          # slot order inside each atlas (heroes first, the strip last)

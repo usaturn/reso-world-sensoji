@@ -43,9 +43,11 @@ TANK_SHARE = 0.4               # mid-rise blocks with a water tank on the roof
 # walkable area against the real buildings (part bounding boxes; test_backdrop casts the rays). No tower north, east or
 # west of the site qualifies (its own buildings and the north-bank mid-rise hide them), so all of them face the site
 # from across the river. r11 (R-12): the seven on the ring-a towers inside Mayoigamori's footprint went with their
-# towers (not moved); ring-a-054, cut back to the west of the south road, keeps its advert.
+# towers (not moved); ring-a-054, cut back to the west of the south road, keeps its advert. r12 (決めたこと 6): the
+# forest, now as tall as the towers, hides ring-b-029 (east of it) and ring-a-054 (west of it) from every viewpoint;
+# their adverts went (the user accepted fewer adverts).
 ADS: tuple[tuple[str, str], ...] = (
-    ("ring-b-029", "far_ad_tall_1"), ("ring-a-054", "far_ad_wide_3"), ("ring-b-072", "far_ad_tall_2"),
+    ("ring-b-072", "far_ad_tall_2"),
 )
 # Stage 7 (D): the Rokku blocks (layout ``led``) show a big LED screen on the face towards the site (Spec 4.2 東の
 # 大型 LED 画面). Stage 1 left a bare ``led`` panel there, a blank white plane from the levee; the screens hang like

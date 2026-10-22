@@ -250,15 +250,72 @@ def test_forest_cards_are_seen_nearly_face_on_from_the_walkable_site():
 
 
 def test_neighbouring_forest_cards_differ():
+    # Each row on its own (Task 3 review #3: the bank's ground flowers once ran four stapelia in a row). r12 Ruling 1:
+    # the rows overlap and are drawn one after another, so r11's extra rule over a layer's X order is gone.
     cards = layout.build_layout()["forest"]["cards"]
-    for layer in (1, 2):
-        row = sorted((c for c in cards if c["layer"] == layer), key=lambda c: c["x"])
-        assert all(a["kind"] != b["kind"] for a, b in zip(row, row[1:]))
-    # Each row on its own too (Task 3 review #3): the bank's ground flowers once ran four stapelia in a row, the
-    # front-row cards between them hiding it from the layer's X order.
-    for name in sorted({c["row"] for c in cards if c["layer"] in (1, 2)}):
+    for name in sorted({c["row"] for c in cards}):
         row = sorted((c for c in cards if c["row"] == name), key=lambda c: c["x"])
         assert len(row) > 1 and all(a["kind"] != b["kind"] for a, b in zip(row, row[1:])), name
+
+
+R11_CARDS = 157                    # the r11 forest's card count; r12 makes it denser
+
+
+def _plan_ends(c):
+    """A card's west and east ends in plan (it stands across its yaw)."""
+    ux, uz = math.cos(math.radians(c["yaw"])), -math.sin(math.radians(c["yaw"]))
+    return [(c["x"] + s * c["width"] * ux, c["z"] + s * c["width"] * uz) for s in (-0.5, 0.5)]
+
+
+def test_forest_rows_overlap_from_west_to_east():
+    # r12 決めたこと 5: every row runs from the footprint's west edge to its east edge (its first and last card end
+    # within one card's width of them), placed west to east, each card over the one before it (their centres closer in
+    # plan than half their two widths). A row leaves a gap only where none of its cards could be seen face on from the
+    # site even at the back of its band (Spec 12.7); the layer's other rows close it (the next test). Layer 4 overlaps
+    # by its angle from the site instead (test_layer_four_closes_the_forest_from_every_viewpoint).
+    data = layout.build_layout()
+    cards, views = data["forest"]["cards"], data["viewpoints"]
+    fx0, fx1 = data["forest"]["footprint"]["x"]
+    assert len(cards) > R11_CARDS
+    assert {c["row"] for c in cards} == set(layout.FOREST_ROWS) | {"l4"}
+    for name in layout.FOREST_ROWS:
+        row = [c for c in cards if c["row"] == name]
+        assert [c["x"] for c in row] == sorted(c["x"] for c in row), name
+        assert _plan_ends(row[0])[0][0] - fx0 <= row[0]["width"], name
+        assert fx1 - _plan_ends(row[-1])[1][0] <= row[-1]["width"], name
+        for a, b in zip(row, row[1:]):
+            if math.dist((a["x"], a["z"]), (b["x"], b["z"])) < (a["width"] + b["width"]) / 2:
+                continue
+            back = layout.FOREST_ROWS[name][1][0]            # the band's south edge
+            xs = [a["x"] + (b["x"] - a["x"]) * k / 40 for k in range(41)]
+            assert any(layout._turn(x, back, views) > layout.CARD_FACE_ON_DEG for x in xs), (name, a["id"], b["id"])
+
+
+def test_each_forest_layer_leaves_no_gap_seen_from_the_site():
+    # r12: seen from SITE_CENTRE, the cards of each layer together cover the forest from their west end to their east
+    # end without a gap (a row may skip a slot, above; another row of the layer stands in front of or behind it).
+    data = layout.build_layout()
+    cx, cz = data["forest"]["centre"]
+    for layer in (1, 2, 3):
+        spans = sorted(sorted(math.atan2(x - cx, cz - z) for x, z in _plan_ends(c))
+                       for c in data["forest"]["cards"] if c["layer"] == layer)
+        reach = spans[0][1]
+        for lo, hi in spans[1:]:
+            assert lo < reach, (layer, round(math.degrees(reach), 3), round(math.degrees(lo), 3))
+            reach = max(reach, hi)
+
+
+def test_treeline_strips_keep_their_bands():
+    # r12 Ruling 4: a treeline strip keeps its depth in its row's band (it shrinks to fit the footprint rather than
+    # move north), so every layer-4 strip stands south of every layer-3 band.
+    cards = layout.build_layout()["forest"]["cards"]
+    bands = {name: band for name, (layer, band, _) in layout.FOREST_ROWS.items() if layer == 3}
+    bands["l4"] = layout.FOREST_L4_Z
+    strips = [c for c in cards if c["layer"] >= 3]
+    assert {c["row"] for c in strips} == set(bands)
+    for c in strips:
+        assert bands[c["row"]][0] <= c["z"] <= bands[c["row"]][1], (c["id"], c["z"])
+    assert max(c["z"] for c in strips if c["layer"] == 4) < min(lo for name, (lo, _) in bands.items() if name != "l4")
 
 
 def test_forest_cards_stand_inside_the_footprint():

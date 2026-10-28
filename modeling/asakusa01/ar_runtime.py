@@ -308,7 +308,7 @@ def main() -> None:
     artifacts = make_flux_artifacts(screens(), registry)
     for name, text in artifacts.items():
         (PROJECT_ROOT / name).write_text(text, encoding="utf-8")
-    for stale in (PROJECT_ROOT / "flux").glob("ARAds*.pg"):
+    for stale in (PROJECT_ROOT / "flux").glob("ARAds[0-9][0-9].pg"):
         if f"flux/{stale.name}" not in artifacts:
             stale.unlink()
     modules = json.loads(artifacts[FLUX_MANIFEST])["modules"]

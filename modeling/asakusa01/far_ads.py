@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from modeling.asakusa01 import PROJECT_ROOT
 from modeling.asakusa01.materials import MATERIALS
 
 RGB = tuple[int, int, int]
@@ -26,8 +27,17 @@ class Campaign:
     font: str = "dela"                         # signs.FONTS key for the big text (sc/kr runs are picked per text)
 
 
-SHEET = (2048, 2048)                       # wide sheets step 2 x 4 frames of 1024 x 512, tall 4 x 2 of 512 x 1024
-FRAMES = 8
+SHEET = (1024, 1280)                       # every creative sheet steps 2 x 5 frames of 512 x 256 (2:1)
+FRAMES = 10
+NOVA_FAR_ADS: dict[str, str] = {
+    "far-ad-wide-1": "nova_sprite_01.png",
+    "far-ad-tall-3": "nova_sprite_02.png",
+    "far-ad-wide-2": "nova_sprite_03.png",
+    "far-ad-rokku-wide": "nova_sprite_04.png",
+    "far-ad-rokku-tall": "nova_sprite_05.png",
+    "far-ad-wide-3": "nova_sprite_06.png",
+    "far-ad-tall-2": "nova_sprite_07.png",
+}
 CAMPAIGNS: dict[str, Campaign] = {
     "far-ad-wide-1": Campaign("wide", (70, 6, 10), (255, 236, 236), "circle", (
         ("千早", "CHIHAYA GROUP"), ("世界の千早", "WORLD No.1"), ("次の身体へ", "NEXT BODY"),
@@ -64,5 +74,6 @@ def frame_size(name: str) -> tuple[int, int]:
 
 def textures() -> dict[str, Any]:
     """The sheets as Pillow images, for the signs bake (Pillow is imported only here)."""
-    from modeling.asakusa01 import far_ad_art
-    return {name: far_ad_art.sheet(name) for name in CAMPAIGNS}
+    from PIL import Image
+    nova_dir = PROJECT_ROOT / "assets" / "nova_creative"
+    return {name: Image.open(nova_dir / NOVA_FAR_ADS[name]).convert("RGB") for name in CAMPAIGNS}

@@ -1,10 +1,10 @@
+import hashlib
 import json
 
 import pytest
 
-from modeling.asakusa01 import pipeline
+from modeling.asakusa01 import materials, pipeline
 from modeling.asakusa01.layout import build_layout
-from modeling.asakusa01 import materials
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.sectors import SECTORS
 
@@ -292,3 +292,64 @@ def test_a_world_without_signs_is_left_as_it_was(bundles, monkeypatch):
     doc = pipeline.build_world_manifest(bundles, build_layout())
     monkeypatch.setattr(pipeline, "unlit_materials", lambda doc: None)
     assert pipeline.build_world_manifest(bundles, build_layout()) == doc
+
+
+def test_advert_content_changes_refresh_texture_and_display_mesh_without_rekeying_the_world(bundles):
+    # S: reusing either old asset key can silently keep the old image/geometry in Resonite's saved state.
+    # Removing content versioning, guessing provider names, or rekeying every asset must fail this regression.
+    directory = bundles / f"{SECTORS[0]}-v1"
+    path = directory / "model.apply.json"
+    bundle = json.loads(path.read_text(encoding="utf-8"))
+    sources = {"sheet_data": ("panel.png", "texture"), "panel_data": ("panel.mesh.json", "mesh"),
+               "housing_data": ("housing.mesh.json", "mesh")}
+    for key, (source, kind) in sources.items():
+        bundle["assets"][key] = {"kind": kind, "source": source}
+        (directory / source).write_bytes(f"old {key}".encode())
+    bundle["children"].append({
+        "slot": {"key": "housing", "name": "river-buoy-7"},
+        "components": [{"key": "housing_renderer", "type": "FrooxEngine.MeshRenderer",
+                        "fields": {"Mesh": "$component:housing_geometry", "Materials": ["$component:mat_shared"]}}],
+        "children": [{"slot": {"key": "display", "name": "display"}, "components": [
+            {"key": "display_renderer", "type": "FrooxEngine.MeshRenderer",
+             "fields": {"Mesh": "$component:display_geometry", "Materials": [f"$component:{AD}"]}}]}],
+    })
+    bundle["children"][1]["children"].append({
+        "slot": {"key": "display_providers", "name": "providers"}, "components": [
+            {"key": AD, "type": "FrooxEngine.PBS_Metallic",
+             "fields": {**MAT, "AlbedoTexture": "$component:image_provider"}},
+            {"key": "image_provider", "type": "FrooxEngine.StaticTexture2D", "fields": {"URL": "$asset:sheet_data"}},
+            {"key": "display_geometry", "type": "FrooxEngine.StaticMesh", "fields": {"URL": "$asset:panel_data"}},
+            {"key": "housing_geometry", "type": "FrooxEngine.StaticMesh", "fields": {"URL": "$asset:housing_data"}},
+        ],
+    })
+    path.write_text(json.dumps(bundle), encoding="utf-8")
+    layout = build_layout()
+    before = pipeline.build_world_manifest(bundles, layout)
+    for key, (source, _kind) in sources.items():
+        (directory / source).write_bytes(f"new {key}".encode())
+    after = pipeline.build_world_manifest(bundles, layout)
+    old_components = {c["key"]: c for c in _components(before)}
+    new_components = {c["key"]: c for c in _components(after)}
+    selected_before, selected_after = set(), set()
+    providers = {"image_provider", "display_geometry", "housing_geometry"}
+    for provider, asset in (("image_provider", "sheet_data"), ("display_geometry", "panel_data"),
+                            ("housing_geometry", "housing_data")):
+        old_ref = old_components[provider]["fields"]["URL"]
+        new_ref = new_components[provider]["fields"]["URL"]
+        assert new_ref != old_ref
+        for doc, ref, version in ((before, old_ref, "old"), (after, new_ref, "new")):
+            expected_key = f"{asset}_sha256_{hashlib.sha256(f'{version} {asset}'.encode()).hexdigest()}"
+            assert ref == f"$asset:{expected_key}"
+            assert doc["assets"][expected_key] == bundle["assets"][asset] | {
+                "source": f"{SECTORS[0]}-v1/{sources[asset][0]}"}
+        selected_before.add(old_ref.removeprefix("$asset:"))
+        selected_after.add(new_ref.removeprefix("$asset:"))
+    assert _keys(before, []) == _keys(after, [])
+    assert {k: c for k, c in old_components.items() if k not in providers} == {
+        k: c for k, c in new_components.items() if k not in providers}
+    unrelated = {k: a for k, a in after["assets"].items() if k not in selected_after}
+    assert unrelated == {k: a for k, a in before["assets"].items() if k not in selected_before}
+    for key in ("tex_stone", "mesh_a"):
+        assert unrelated[key] == bundle["assets"][key] | {
+            "source": f"{SECTORS[0]}-v1/{bundle['assets'][key]['source']}"}
+    assert pipeline.build_world_manifest(bundles, layout) == after

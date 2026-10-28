@@ -181,11 +181,11 @@ def camera_poles(data: dict[str, Any]) -> list[g.Assembly]:
 RIVER_CLEAR = 5.0                  # the adverts stay this far south of the parapet's river face
 ADSHIP = ("river-adship", -24.0, -44.0)                   # name, centre x, centre z; the bow points east
 HULL_LENGTH, HULL_BEAM, HULL_DRAFT, HULL_FREEBOARD = 22.0, 6.0, 0.8, 0.9
-SHIP_SCREEN = (12.0, 3.0, 1.3)     # width, height (4:1, one frame of the wide sprite), bottom above the deck
+SHIP_SCREEN = (6.0, 3.0, 1.3)      # width, height (2:1, one frame of the wide sprite), bottom above the deck
 BUOYS = (("river-buoy-1", -33.0, -27.0), ("river-buoy-2", -11.0, -25.0), ("river-buoy-3", 11.0, -27.0),
          ("river-buoy-4", 33.0, -25.0))
 BUOY_RADIUS, BUOY_DRAFT, BUOY_FREEBOARD = 0.9, 0.5, 0.45
-BUOY_SCREEN = (1.1, 0.85)          # side of each square face, bottom above the water
+BUOY_SCREEN = (1.1, 0.85)          # width of each 2:1 face (height = width / 2), bottom above the water
 SCREEN_PROUD = 0.02                # a screen's front stands this far out of its cabinet
 
 
@@ -247,7 +247,7 @@ def adship_screen(x: float, z: float) -> list[g.MeshData]:
 def buoy_parts(x: float, z: float) -> list[g.MeshData]:
     w = water_level(x, z)
     side, lift = BUOY_SCREEN
-    top = w + lift + side
+    top = w + lift + side / 2
     parts = [g.cylinder("float", (x, w + (BUOY_FREEBOARD - BUOY_DRAFT) / 2, z), BUOY_RADIUS,
                         BUOY_FREEBOARD + BUOY_DRAFT, 16, "crane"),
              g.cylinder("fender", (x, w + 0.33, z), BUOY_RADIUS + 0.05, 0.12, 16, "rail"),
@@ -261,21 +261,23 @@ def buoy_parts(x: float, z: float) -> list[g.MeshData]:
     return parts
 
 
-def buoy_screen(x: float, z: float) -> list[g.MeshData]:
+def buoy_screen(x: float, z: float, material: str = "ad_river_square") -> list[g.MeshData]:
     side, lift = BUOY_SCREEN
-    y = water_level(x, z) + lift + side / 2
+    h = side / 2
+    y = water_level(x, z) + lift + h / 2
     out = side / 2 + 0.05 + SCREEN_PROUD
     return [signage.board(f"screen-{facing}",
                           (x + out * math.sin(math.radians(yaw)), y, z + out * math.cos(math.radians(yaw))),
-                          side, side, yaw, (0.0, 0.0, 1.0, 1.0), "ad_river_square", depth=SCREEN_PROUD + 0.01)
+                          side, h, yaw, (0.0, 0.0, 1.0, 1.0), material, depth=SCREEN_PROUD + 0.01)
             for facing, yaw in (("n", 0.0), ("e", 90.0), ("s", 180.0), ("w", 270.0))]
 
 
 def river_adverts(data: dict[str, Any]) -> list[g.Assembly]:
     name, x, z = ADSHIP
     out = [_assembly(name, adship_parts(x, z)), _assembly(f"{name}-screen", adship_screen(x, z), parent=name)]
-    for name, x, z in BUOYS:
-        out += [_assembly(name, buoy_parts(x, z)), _assembly(f"{name}-screen", buoy_screen(x, z), parent=name)]
+    for k, (name, x, z) in enumerate(BUOYS):
+        mat = "ad_river_square" if k % 2 == 0 else "ad_river_sq_2"
+        out += [_assembly(name, buoy_parts(x, z)), _assembly(f"{name}-screen", buoy_screen(x, z, mat), parent=name)]
     return out
 
 

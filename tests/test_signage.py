@@ -129,10 +129,19 @@ def test_every_shop_shows_its_own_name_and_every_closed_shop_a_screen():
         assert at.keys() == shutters.keys(), name
         for k, (lo, hi) in at.items():
             slo, shi = shutters[k]
-            assert slo[2] <= lo[2] and hi[2] <= shi[2] and hi[1] - lo[1] > 0.8 * (shi[1] - slo[1]), (name, k)
+            assert slo[2] <= lo[2] and hi[2] <= shi[2] and slo[1] <= lo[1] and hi[1] <= shi[1], (name, k)
+            assert math.isclose((hi[2] - lo[2]) / (hi[1] - lo[1]), 2.0, rel_tol=1e-6), (name, k)
             assert min(abs(lo[0]), abs(hi[0])) == pytest.approx(street), (name, k)
             assert max(abs(lo[0]), abs(hi[0])) < min(abs(slo[0]), abs(shi[0])), (name, k)
     assert len(cells) == shops
+
+
+def test_closed_shutter_adverts_do_not_repeat_or_omit_assigned_sheets():
+    # S: a bay-index mismatch silently falls back to a repeated advert and omits another requested image.
+    screens = [p for a in sector_assemblies(build_layout(), "nakamise") if a.name.endswith("-screens")
+               for p in a.parts]
+    assert screens
+    assert len({MATERIALS[p.material].image for p in screens}) == len(screens)
 
 
 def test_nakamise_signs_keep_out_of_everything_around_them():
@@ -224,7 +233,8 @@ def test_lantern_bands_wrap_the_waist_of_their_lanterns():
     # The e-paper band hangs with its great lantern (a child of it), round the waist of the paper and never inside
     # it, so the paper does not poke through the scrolling text.
     data = build_layout()
-    for sector, name in (("gate", "kaminarimon-lantern-band"), ("hondo", "hondo-lantern-band")):
+    for sector, name in (("gate", "kaminarimon-lantern-band"), ("hozomon", "hozomon-lantern-band"),
+                         ("hondo", "hondo-lantern-band")):
         asm = {a.name: a for a in sector_assemblies(data, sector)}
         band = asm[name]
         paper = next(p for p in asm[band.meta["parent"]].parts if p.name.endswith("-paper"))

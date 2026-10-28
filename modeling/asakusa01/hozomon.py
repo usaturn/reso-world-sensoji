@@ -143,11 +143,12 @@ def lantern_parts(m: dict[str, Any]) -> list[g.MeshData]:
     """The great lantern in the passage and two bronze lanterns under the front head beam."""
     (_, y0, z0), (_, _, z1) = m["min"], m["max"]
     cx, top = centre_x(m), y0 + LOWER_HEAD - 0.5
-    parts = wa.lantern("great", cx, top, (z0 + z1) / 2, LANTERN_H, LANTERN_R, "wa_lantern", "wa_black", "wa_bronze")
+    parts = wa.cyber_lantern("great", cx, top, (z0 + z1) / 2, LANTERN_H, LANTERN_R, 1, "neon_violet", "led")
     profile = [(0.0, 0.0), (0.35, 0.15), (0.45, 1.3), (0.75, 1.45), (0.2, 1.9), (0.0, 2.05)]
     for sx in (-1, 1):
         x = cx + sx * 1.9
         parts.append(wa.lathe(f"bronze{sx:+d}", (x, top - 2.05, z0 + 0.4), profile, 6, "wa_bronze"))
+        parts.append(g.torus(f"bronze-led{sx:+d}", (x, top - 0.65, z0 + 0.4), 0.72, 0.04, 12, 6, "led"))
         parts.append(g.cylinder(f"bronze-chain{sx:+d}", (x, top, z0 + 0.4), 0.05, 0.6, 6, "wa_bronze"))
     return parts
 
@@ -170,14 +171,16 @@ def sandal_parts(m: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
+SPONSOR_MATS = ("holo_sponsor", "holo_sponsor_2", "holo_sponsor_3")
+
+
 def sponsor_parts(m: dict[str, Any]) -> list[g.MeshData]:
     """Stage 4b: the sponsors' holograms over the end of Nakamise, above the lower roof (Spec 5.2: a cultural
     asset as a corporate billboard), one panel per sponsor of ``signage.SPONSORS``."""
     y0, z0 = m["min"][1], m["min"][2]
-    atlas = signage.ATLASES["holo-sponsors"]
     return [signage.board(f"sponsor-{k}", (centre_x(m) + dx, y0 + SPONSOR_Y, z0 - SPONSOR_OUT), SPONSOR_W,
-                          SPONSOR_W / 4, 180.0, atlas.cell_uv(k, 0.005), "holo_sponsor", depth=0.02)
-            for k, dx in zip(range(len(signage.SPONSORS)), SPONSOR_DX, strict=True)]
+                          SPONSOR_W / 2, 180.0, (0.0, 0.0, 1.0, 1.0), mat, depth=0.02)
+            for k, (dx, mat) in enumerate(zip(SPONSOR_DX, SPONSOR_MATS, strict=True))]
 
 
 @register("hozomon")
@@ -192,8 +195,11 @@ def hozomon_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
                           fittings.placed(fittings.camera(yaw, 25.0), (centre_x(m) + sx * 4.5, head - 0.25, z)),
                           dict(meta))
                for side, z, yaw, sx in (("s", z0 - 0.2, 180.0, -1), ("n", z1 + 0.2, 0.0, 1))]
+    band = signage.lantern_band("hozomon-lantern-band", "hozomon-lanterns", "hozomon", centre_x(m),
+                                y0 + LOWER_HEAD - 0.5 - LANTERN_H / 2, (z0 + z1) / 2, LANTERN_R, "band_hozomon")
     return [g.Assembly("gate", "hozomon", "hozomon", origin, parts, {"masses": [m["id"]], "occludes": []}),
             g.Assembly("lantern", "hozomon-lanterns", "hozomon", origin, lantern_parts(m), {"masses": []}),
+            band,
             g.Assembly("sandals", "hozomon-sandals", "hozomon", origin, sandal_parts(m), {"masses": []}),
             g.Assembly("leds", "hozomon-leds", "hozomon", origin, fittings.eave_leds(parts, "led"), dict(meta)),
             g.Assembly("holo", "hozomon-sponsors", "hozomon", origin, sponsor_parts(m), dict(meta)),

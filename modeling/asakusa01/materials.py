@@ -100,17 +100,28 @@ MATERIALS: dict[str, MaterialSpec] = {
     "sign_board": MaterialSpec((1.0, 1.0, 1.0), roughness=0.6, image="sign-boards", tile=1.0),
     "sign_board_neon": MaterialSpec((1.0, 1.0, 1.0), image="sign-boards", tile=1.0, unlit="Opaque"),
     "sign_blade": MaterialSpec((1.0, 1.0, 1.0), image="sign-blades", tile=1.0, unlit="Opaque"),
-    "ad_square_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-1", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 3.0)),
-    "ad_square_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-2", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 3.5)),
-    "ad_square_3": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-3", tile=1.0, unlit="Opaque", sprite=(4, 2, 8, 2.5)),
-    "ad_wide_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-1", tile=1.0, unlit="Opaque", sprite=(2, 4, 8, 4.0)),
-    "ad_wide_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-2", tile=1.0, unlit="Opaque", sprite=(2, 4, 8, 5.0)),
+    "ad_square_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-1", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-2", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_3": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-3", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_4": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-4", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_5": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-5", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_6": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-6", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_7": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-7", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_square_8": MaterialSpec((1.0, 1.0, 1.0), image="ad-square-8", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_wide_1": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-1", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_wide_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-2", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
+    "ad_wide_3": MaterialSpec((1.0, 1.0, 1.0), image="ad-wide-3", tile=1.0, unlit="Opaque", sprite=(2, 5, 10, 10.0)),
     "ticker": MaterialSpec((1.0, 1.0, 1.0), image="ticker", tile=1.0, unlit="Opaque", scroll=(0.04, 0.0)),
     "band_kaminarimon": MaterialSpec((1.0, 1.0, 1.0), image="band-kaminarimon", tile=1.0, unlit="Opaque",
                                      scroll=(0.03, 0.0)),
     "band_hondo": MaterialSpec((1.0, 1.0, 1.0), image="band-hondo", tile=1.0, unlit="Opaque", scroll=(0.02, 0.0)),
     "holo_text": MaterialSpec((1.0, 1.0, 1.0), image="holo", tile=1.0, unlit="Additive"),
-    "holo_sponsor": MaterialSpec((1.0, 1.0, 1.0), image="holo-sponsors", tile=1.0, unlit="Additive"),
+    "holo_sponsor": MaterialSpec((1.0, 1.0, 1.0), image="holo-sponsors", tile=1.0, unlit="Opaque",
+                                 sprite=(2, 5, 10, 10.0)),
+    "holo_sponsor_2": MaterialSpec((1.0, 1.0, 1.0), image="holo-sponsor-2", tile=1.0, unlit="Opaque",
+                                   sprite=(2, 5, 10, 10.0)),
+    "holo_sponsor_3": MaterialSpec((1.0, 1.0, 1.0), image="holo-sponsor-3", tile=1.0, unlit="Opaque",
+                                   sprite=(2, 5, 10, 10.0)),
     # Stage 6 far scenery (backdrop): baked window bands and no wear family, so the big boxes are not subdivided.
     "far_glass": MaterialSpec((1.0, 1.0, 1.0), metallic=0.5, roughness=0.25, surface="tower-glass", tile=8.0),
     "far_ribbon": MaterialSpec((1.0, 1.0, 1.0), roughness=0.7, surface="tower-ribbon", tile=8.0),
@@ -120,18 +131,17 @@ MATERIALS: dict[str, MaterialSpec] = {
     "far_arcology": MaterialSpec((1.0, 1.0, 1.0), metallic=0.4, roughness=0.35, surface="arcology", tile=24.0),
     "far_plant": MaterialSpec((0.4, 0.41, 0.42), metallic=0.5, roughness=0.5),
     # Stage 6 wave 2: giant LED adverts on the far towers (``far_ads.py`` draws the sheets, ``backdrop.ADS`` places
-    # them). Wide sheets step 2 x 4 frames of 2:1, tall sheets 4 x 2 frames of 1:2; the campaigns change frame at
-    # different paces so they never step together.
+    # them). Every creative sheet steps 2 x 5 frames of 2:1 (512 x 256 px on 1024 x 1280 px), 10 s per frame.
     "far_ad_wide_1": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-wide-1", tile=1.0, unlit="Opaque",
-                                  sprite=(2, 4, 8, 4.0)),
+                                  sprite=(2, 5, 10, 10.0)),
     "far_ad_wide_2": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-wide-2", tile=1.0, unlit="Opaque",
-                                  sprite=(2, 4, 8, 4.5)),
+                                  sprite=(2, 5, 10, 10.0)),
     "far_ad_wide_3": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-wide-3", tile=1.0, unlit="Opaque",
-                                  sprite=(2, 4, 8, 3.5)),
+                                  sprite=(2, 5, 10, 10.0)),
     "far_ad_tall_2": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-tall-2", tile=1.0, unlit="Opaque",
-                                  sprite=(4, 2, 8, 4.0)),
+                                  sprite=(2, 5, 10, 10.0)),
     "far_ad_tall_3": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-tall-3", tile=1.0, unlit="Opaque",
-                                  sprite=(4, 2, 8, 3.0)),
+                                  sprite=(2, 5, 10, 10.0)),
     # The site ground in front of the gates and in the precinct: granite paving on world-planar UVs.
     "wa_paving": MaterialSpec((1.0, 1.0, 1.0), roughness=0.85, surface="paving", tile=4.0, projection="ground"),
     # Fair stalls (stage 5): the blue tarp of the back walls and the blue awning stripes.
@@ -139,18 +149,20 @@ MATERIALS: dict[str, MaterialSpec] = {
     # Holo garlands over Nakamise (A4): added light on black, the pattern drifting down the streamers.
     "holo_garland": MaterialSpec((1.0, 1.0, 1.0), image="holo-garland", tile=1.0, unlit="Additive",
                                  scroll=(0.0, 0.05)),
-    # River adverts (stage 6): the LED screens of the advert ship (wide frames) and of the advert buoys (square).
+    # River adverts (stage 6): the LED screens of the advert ship and of the advert buoys (2:1 creative frames).
     "ad_river_wide": MaterialSpec((1.0, 1.0, 1.0), image="ad-river-wide", tile=1.0, unlit="Opaque",
-                                  sprite=(2, 4, 8, 4.5)),
+                                  sprite=(2, 5, 10, 10.0)),
     "ad_river_square": MaterialSpec((1.0, 1.0, 1.0), image="ad-river-square", tile=1.0, unlit="Opaque",
-                                    sprite=(4, 2, 8, 3.2)),
+                                    sprite=(2, 5, 10, 10.0)),
+    "ad_river_sq_2": MaterialSpec((1.0, 1.0, 1.0), image="ad-river-sq-2", tile=1.0, unlit="Opaque",
+                                  sprite=(2, 5, 10, 10.0)),
     # Stage 5 (B4): the holo price tags over the Nakamise goods.
     "holo_price": MaterialSpec((1.0, 1.0, 1.0), image="holo-prices", tile=1.0, unlit="Additive"),
     # Stage 7 (D): the Rokku blocks' big LED screens (``backdrop.ROKKU_SCREENS``), in place of stage 1's bare ``led``.
     "far_ad_rokku_wide": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-rokku-wide", tile=1.0, unlit="Opaque",
-                                      sprite=(2, 4, 8, 4.2)),
+                                      sprite=(2, 5, 10, 10.0)),
     "far_ad_rokku_tall": MaterialSpec((1.0, 1.0, 1.0), image="far-ad-rokku-tall", tile=1.0, unlit="Opaque",
-                                      sprite=(4, 2, 8, 3.6)),
+                                      sprite=(2, 5, 10, 10.0)),
     # Stage 7 (D): the incense burner's smoke drifting up (Spec 6.5) and the holo goldfish over the tub (Spec 5.2).
     "holo_smoke": MaterialSpec((1.0, 1.0, 1.0), image="incense-smoke", tile=1.0, unlit="Additive", scroll=(0.0, -0.05)),
     "holo_goldfish": MaterialSpec((1.0, 1.0, 1.0), image="holo-goldfish", tile=1.0, unlit="Additive",
@@ -212,7 +224,24 @@ MATERIALS: dict[str, MaterialSpec] = {
     # r13 決めたこと 16: the arcologies far to the north-west (``arcology-a``, baked toward the sky's blue-grey), facing the site.
     "arcology_a": MaterialSpec((1.0, 1.0, 1.0), image="arcology-a", tile=1.0, unlit="Cutout", cutoff=0.5),
     "river_haze": MaterialSpec((1.0, 1.0, 1.0), image="haze", tile=1.0, unlit="Alpha"),
+    # Cyberpunk giant lanterns (Kaminarimon, Hozomon, Hondo): internally glowing crimson chochin body, dark armour
+    # frame, cyber-gold neon rings, Hozomon scrolling LED band, high-contrast unlit kanji/circuit emblems and floating
+    # additive holographic data rings.
+    "cyber_lantern": MaterialSpec((0.88, 0.06, 0.04), roughness=0.35, emission=(0.98, 0.12, 0.06),
+                                  emission_strength=1.6),
+    "cyber_trim": MaterialSpec((0.04, 0.045, 0.06), metallic=0.85, roughness=0.25),
+    "led_gold": MaterialSpec((0.03, 0.02, 0.0), emission=(1.0, 0.78, 0.18), emission_strength=3.8),
+    "band_hozomon": MaterialSpec((1.0, 1.0, 1.0), image="band-hozomon", tile=1.0, unlit="Opaque",
+                                 scroll=(-0.025, 0.0)),
+    "cyber_emblem": MaterialSpec((1.0, 1.0, 1.0), image="cyber-lanterns", tile=1.0, unlit="Opaque"),
+    "cyber_holo": MaterialSpec((1.0, 1.0, 1.0), image="cyber-lantern-holo", tile=1.0, unlit="Additive",
+                               scroll=(-0.06, 0.0)),
 }
+
+# Each drone owns a separate 30-frame reel (three original sheets).
+for _drone in range(1, 9):
+    MATERIALS[f"ad_drone_{_drone:02d}"] = MaterialSpec(
+        (1.0, 1.0, 1.0), image=f"ad-drone-{_drone:02d}", tile=1.0, unlit="Opaque", sprite=(2, 15, 30, 10.0))
 
 
 def make_blender_materials() -> dict[str, Any]:

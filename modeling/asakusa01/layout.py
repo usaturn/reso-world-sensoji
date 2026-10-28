@@ -605,7 +605,7 @@ def _site_masses() -> list[dict[str, Any]]:
         back, outer = stream(f"back-{side}"), stream(f"outer-{side}")
         for k, (z0, z1) in enumerate(BACK_SPANS, 1):
             masses.append(_box(f"back-{side}{k}", "building", *xs(*BACK_X), z0, z1, g0,
-                               g0 + round(back.uniform(10.0, 20.0), 1), occluder=True, sector="nakamise"))
+                               g0 + round(back.uniform(11.1, 13.5), 1), occluder=True, sector="nakamise"))
         z = -8.0
         k = 1
         while z < 150.0 - 1e-6:
@@ -613,7 +613,7 @@ def _site_masses() -> list[dict[str, Any]]:
             if 150.0 - z1 < 8.0:
                 z1 = 150.0
             masses.append(_box(f"outer-{side}{k:02d}", "building", *xs(*OUTER_X), z, z1, g0,
-                               g0 + round(outer.uniform(14.0, 30.0), 1), occluder=True, sector="nakamise"))
+                               g0 + round(outer.uniform(5.9, 7.0), 1), occluder=True, sector="nakamise"))
             z, k = z1, k + 1
         first_outer = next(m for m in masses if m["id"] == f"outer-{side}01")
         first_outer["min"][2] = PROMENADE_Z[1]      # close the strip between the street edge and the levee

@@ -136,7 +136,7 @@ def wall_parts(m: dict[str, Any]) -> list[g.MeshData]:
 
 def lantern_parts(ms: dict[str, dict[str, Any]]) -> list[g.MeshData]:
     x, beam_low, z = _lantern_beam(ms)
-    return wa.lantern("lantern", x, beam_low, z, LANTERN_H, LANTERN_R, "wa_lantern", "wa_black", "wa_bronze")
+    return wa.cyber_lantern("lantern", x, beam_low, z, LANTERN_H, LANTERN_R, 2, "led_gold", "led", band_h=0.6)
 
 
 @register("hondo")

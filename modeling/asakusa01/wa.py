@@ -454,3 +454,141 @@ def lantern(name: str, x: float, top_y: float, z: float, height: float, radius: 
                                                                      (radius * 0.6, 0.06 * height)], segments, metal))
     parts.append(g.cylinder(f"{name}-hanger", (x, top_y + 0.15, z), radius * 0.12, 0.3, 8, metal))
     return parts
+
+
+def _arc_shell(name: str, cx: float, cz: float, r0: float, r1: float, y0: float, y1: float, a0: float, a1: float,
+               uv_rect: tuple[float, float, float, float], material: str, depth: float = 0.03,
+               segments: int = 10) -> g.MeshData:
+    """A closed curved shell whose outer radius tapers from ``r0`` at ``y0`` to ``r1`` at ``y1`` over angles
+    ``a0``..``a1`` (radians from south towards east), mapped to ``uv_rect`` (u0, v0, u1, v1)."""
+    u0, v0, u1, v1 = uv_rect
+    outer: list[g.Vec3] = []
+    inner: list[g.Vec3] = []
+    uv: list[tuple[float, float]] = []
+    for k in range(segments + 1):
+        t = k / segments
+        a = a0 + (a1 - a0) * t
+        sx, sz = math.sin(a), -math.cos(a)
+        for y, r, v in ((y0, r0, v0), (y1, r1, v1)):
+            outer.append((cx + r * sx, y, cz + r * sz))
+            inner.append((cx + (r - depth) * sx, y, cz + (r - depth) * sz))
+            uv.append((u0 + (u1 - u0) * t, v))
+    n = len(outer)
+    verts = outer + inner
+    faces: list[tuple[int, ...]] = []
+    for k in range(segments):
+        a, b = 2 * k, 2 * (k + 1)
+        faces.append((a, b, b + 1, a + 1))
+        faces.append((n + a, n + a + 1, n + b + 1, n + b))
+        faces.append((a, n + a, n + b, b))
+        faces.append((a + 1, b + 1, n + b + 1, n + a + 1))
+    last = 2 * segments
+    faces.append((0, 1, n + 1, n))
+    faces.append((last, n + last, n + last + 1, last + 1))
+    m = g.mesh(name, verts, faces, material)
+    return g.outward(g.MeshData(m.name, m.vertices, m.faces, m.material, tuple(uv + uv)))
+
+
+def cyber_lantern(name: str, x: float, top_y: float, z: float, height: float, radius: float, column: int,
+                  neon_a: str, neon_b: str, band_h: float = 0.8, segments: int = 20) -> list[g.MeshData]:
+    """A cyberpunk giant chochin (大提灯) for Kaminarimon, Hozomon and Hondo: an internally glowing crimson body,
+    glowing neon bamboo-rib hoops, high-contrast unlit cyber-kanji emblem shells on the front and back faces,
+    floating holographic data rings, diagonal cyber-exoskeleton ribs, radial crown heatsink fins and hanging neon
+    energy tassels."""
+    from modeling.asakusa01.signage import CYBER_LANTERNS
+
+    rim_h = 0.08 * height
+    body_h = height - 2 * rim_h
+    y0 = top_y - height
+    y_mid = y0 + height / 2
+    prof = [(radius * (0.8 + 0.2 * math.sin(math.pi * i / 8)), rim_h + body_h * i / 8) for i in range(9)]
+    parts = [lathe(f"{name}-paper", (x, y0, z), prof, segments, "cyber_lantern")]
+    parts.append(lathe(f"{name}-rim-top", (x, top_y - rim_h, z), [(radius * 0.86, 0.0), (radius * 0.86, rim_h),
+                                                                   (radius * 0.58, rim_h)], segments, "cyber_trim"))
+    parts.append(lathe(f"{name}-rim-foot", (x, y0, z), [(radius * 0.58, 0.0), (radius * 0.86, 0.0),
+                                                         (radius * 0.86, rim_h)], segments, "cyber_trim"))
+    parts.append(lathe(f"{name}-foot", (x, y0 - 0.06 * height, z), [(0.0, 0.0), (radius * 0.38, 0.02 * height),
+                                                                     (radius * 0.62, 0.06 * height)], segments,
+                       "wa_bronze"))
+    parts.append(g.cylinder(f"{name}-hanger", (x, top_y + 0.16, z), radius * 0.14, 0.32, 8, "cyber_trim"))
+
+    # Glowing neon bamboo-rib hoops along the barrel
+    rib_r = 0.018 * radius
+    for idx, i in enumerate((1, 2, 3, 5, 6, 7)):
+        pr, py = prof[i]
+        mat = neon_a if idx % 2 == 0 else neon_b
+        parts.append(g.torus(f"{name}-rib-{i}", (x, y0 + py, z), pr + rib_r * 0.7, rib_r, 20, 6, mat))
+
+    # Cyber-gold waist guard rings framing the scrolling LED waist band
+    for side, dy in (("lo", -(band_h / 2 + 0.035)), ("hi", band_h / 2 + 0.035)):
+        parts.append(g.torus(f"{name}-waist-{side}", (x, y_mid + dy, z), radius + 0.028, 0.022 * radius, 20, 6,
+                             "led_gold"))
+
+    # Curved cyber-kanji emblem shells on the upper belly (i=5..7) and lower belly (i=1..3), south and north faces
+    front_uv = CYBER_LANTERNS.cell_uv(column, 0.02)
+    back_uv = CYBER_LANTERNS.cell_uv(column + 3, 0.02)
+    for tier, i0, i1 in (("up", 5, 7), ("lo", 1, 3)):
+        r0, py0 = prof[i0]
+        r1, py1 = prof[i1]
+        for face, a0, a1, uv in (("s", -0.58, 0.58, front_uv), ("n", math.pi - 0.58, math.pi + 0.58, back_uv)):
+            parts.append(_arc_shell(f"{name}-emblem-{tier}-{face}", x, z, r0 + 0.038, r1 + 0.038,
+                                    y0 + py0 + 0.03, y0 + py1 - 0.03, a0, a1, uv, "cyber_emblem", depth=0.024,
+                                    segments=8))
+
+    # Floating additive holographic data halo rings outside the upper shoulder and lower hip
+    for tier, i0, i1 in (("up", 6, 7), ("lo", 1, 2)):
+        r0, py0 = prof[i0]
+        r1, py1 = prof[i1]
+        hr0, hr1 = r0 + 0.11 * radius, r1 + 0.11 * radius
+        for k in (0, 1):
+            parts.append(_arc_shell(f"{name}-holo-{tier}-{k}", x, z, hr0, hr1, y0 + py0 + 0.04, y0 + py1 - 0.04,
+                                    math.pi * k, math.pi * (k + 1), (2.0 * k, 0.0, 2.0 * (k + 1), 1.0),
+                                    "cyber_holo", depth=0.015, segments=12))
+
+    # 4 diagonal cyber-exoskeleton ribs on the upper and lower barrel quarters (clear of waist band & emblems)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        sx, sz = math.sin(a), -math.cos(a)
+        for tier, pairs in (("lo", ((0, 1), (1, 2), (2, 3))), ("up", ((5, 6), (6, 7), (7, 8)))):
+            for j, (ia, ib) in enumerate(pairs):
+                ra, pya = prof[ia]
+                rb, pyb = prof[ib]
+                pa = (x + (ra + 0.025) * sx, y0 + pya, z + (ra + 0.025) * sz)
+                pb = (x + (rb + 0.025) * sx, y0 + pyb, z + (rb + 0.025) * sz)
+                parts.append(g.beam(f"{name}-exo-{k}-{tier}{j}", pa, pb, 0.045 * radius, 0.035 * radius, "cyber_trim"))
+                pa_led = (x + (ra + 0.052) * sx, y0 + pya, z + (ra + 0.052) * sz)
+                pb_led = (x + (rb + 0.052) * sx, y0 + pyb, z + (rb + 0.052) * sz)
+                parts.append(g.beam(f"{name}-exo-led-{k}-{tier}{j}", pa_led, pb_led, 0.022 * radius, 0.022 * radius,
+                                    neon_a if k % 2 == 0 else neon_b))
+
+    # Top cybernetic crown ring, 8 radial heatsink fins and 4 power conduits
+    parts.append(g.torus(f"{name}-crown-led", (x, top_y - rim_h * 0.35, z), radius * 0.88, 0.026 * radius, 20, 6,
+                         "led_gold"))
+    for k in range(8):
+        a = k * math.pi / 4
+        sx, sz = math.sin(a), -math.cos(a)
+        pa = (x + radius * 0.56 * sx, top_y - rim_h * 0.8, z + radius * 0.56 * sz)
+        pb = (x + radius * 0.94 * sx, top_y + 0.04 * height, z + radius * 0.94 * sz)
+        parts.append(g.beam(f"{name}-fin-{k}", pa, pb, 0.03 * radius, 0.07 * radius,
+                            neon_a if k % 2 == 0 else neon_b))
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        sx, sz = math.sin(a), -math.cos(a)
+        pa = (x + radius * 0.52 * sx, top_y - 0.02, z + radius * 0.52 * sz)
+        pb = (x + radius * 0.18 * sx, top_y + 0.32, z + radius * 0.18 * sz)
+        parts.append(g.beam(f"{name}-conduit-{k}", pa, pb, 0.03 * radius, 0.03 * radius, "led_gold"))
+
+    # Bottom thruster ring, glowing plasma core and 8 hanging neon energy tassels
+    parts.append(g.torus(f"{name}-foot-led", (x, y0 + rim_h * 0.3, z), radius * 0.88, 0.026 * radius, 20, 6,
+                         "led_gold"))
+    tassel_len = 0.10 * height
+    parts.append(g.cylinder(f"{name}-core", (x, y0 - 0.06 * height - tassel_len * 0.45, z), radius * 0.14,
+                            tassel_len * 0.9, 8, neon_a))
+    for k in range(8):
+        a = k * math.pi / 4
+        tx = x + radius * 0.44 * math.sin(a)
+        tz = z - radius * 0.44 * math.cos(a)
+        mat = neon_a if k % 2 == 0 else neon_b
+        parts.append(g.cylinder(f"{name}-tassel-{k}", (tx, y0 - 0.02 * height - tassel_len / 2, tz),
+                                0.022 * radius, tassel_len, 6, mat))
+    return parts

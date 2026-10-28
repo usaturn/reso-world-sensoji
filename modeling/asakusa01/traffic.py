@@ -20,29 +20,30 @@ import math
 import random
 from typing import Any
 
-from modeling.asakusa01 import SEED
+from modeling.asakusa01 import SEED, props, signage
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01 import props
 from modeling.asakusa01.layout import AIR_CAR as CAR
 from modeling.asakusa01.layout import AIR_LANE_SWAY, air_lane_centre
-from modeling.asakusa01.layout import AIR_LANES as LANES          # r12: the lanes are laid out with the forest
+from modeling.asakusa01.layout import (
+    AIR_LANES as LANES,  # r12: the lanes are laid out with the forest
+)
 from modeling.asakusa01.sectors import register
 
 DRONE = "drone"                  # B3's Meshy asset (assets/meshy/drone/), like the air car; their noses point -Z
 DRONE_TRIS = 2000
 HANG = 1.0                       # the drone's middle hangs this far below its pivot, so the Wiggler swings it about
 HANGER = 0.12                    # from the drone's feet to the top of its panel
-PANEL = (1.0, 0.5625, 0.04)      # the LED advertising panel (16:9)
+PANEL = (1.125, 0.5625, 0.04)    # 2:1 creative frames; preserve the original height
 # name, pivot, panel material: by the Kaminarimon's front, over Nakamise, by the Hozomon's front, in the precinct
 DRONES = (
-    ("skydrone-01", (-5.0, 11.5, 2.0), "led_magenta"),
-    ("skydrone-02", (5.5, 9.5, 1.0), "led"),
-    ("skydrone-03", (-4.0, 14.5, 27.0), "led"),
-    ("skydrone-04", (4.5, 16.0, 46.0), "led_amber"),
-    ("skydrone-05", (-4.5, 15.0, 64.0), "led_magenta"),
-    ("skydrone-06", (-7.0, 22.0, 88.5), "led_amber"),
-    ("skydrone-07", (8.0, 18.5, 88.5), "led"),
-    ("skydrone-08", (-6.5, 26.0, 115.0), "led_magenta"),
+    ("skydrone-01", (-5.0, 11.5, 2.0), "ad_drone_01"),
+    ("skydrone-02", (5.5, 9.5, 1.0), "ad_drone_02"),
+    ("skydrone-03", (-4.0, 14.5, 27.0), "ad_drone_03"),
+    ("skydrone-04", (4.5, 16.0, 46.0), "ad_drone_04"),
+    ("skydrone-05", (-4.5, 15.0, 64.0), "ad_drone_05"),
+    ("skydrone-06", (-7.0, 22.0, 88.5), "ad_drone_06"),
+    ("skydrone-07", (8.0, 18.5, 88.5), "ad_drone_07"),
+    ("skydrone-08", (-6.5, 26.0, 115.0), "ad_drone_08"),
 )
 WIGGLE_SPEED = (0.35, 0.25, 0.3)
 WIGGLE_MAGNITUDE = (8.0, 25.0, 8.0)     # degrees about each axis
@@ -102,8 +103,22 @@ def drone(name: str, pivot: g.Vec3, panel: str) -> list[g.Assembly]:
     lo, hi = meshy_bounds(DRONE)
     feet = -HANG - (hi[1] - lo[1]) / 2
     top = feet - HANGER
-    parts = [g.box(f"{name}-hanger", (0.0, feet - HANGER / 2, 0.0), (0.03, HANGER, 0.03), "rail"),
-             g.box(f"{name}-screen", (0.0, top - PANEL[1] / 2, 0.0), PANEL, panel)]
+    centre_y = top - PANEL[1] / 2
+    screen = signage.board(f"{name}-screen", (0.0, centre_y, PANEL[2] / 2),
+                           PANEL[0], PANEL[1], 0.0, (0.0, 0.0, 1.0, 1.0), panel, depth=PANEL[2])
+    # A board's default back mirrors the front. Read U in the opposite direction
+    # on the rear, so the advert reads normally from either side of the drone.
+    uvs = tuple(((PANEL[0] / 2 - x) / PANEL[0] if z > 0 else (x + PANEL[0] / 2) / PANEL[0],
+                 (y - (top - PANEL[1])) / PANEL[1]) for x, y, z in screen.vertices)
+    screen = g.MeshData(screen.name, screen.vertices, screen.faces, screen.material, uvs)
+    parts = [g.box(f"{name}-hanger", (0.0, feet - HANGER / 2, 0.0), (0.03, HANGER, 0.03), "rail"), screen]
+    # Keep the full artwork visible: the opaque frame sits outside the display rectangle.
+    rim = 0.008
+    for side in (-1, 1):
+        parts.append(g.box(f"{name}-rail-x{side}", (side * (PANEL[0] + rim) / 2, centre_y, 0.0),
+                           (rim, PANEL[1] + 2 * rim, PANEL[2] + 0.002), "rail"))
+        parts.append(g.box(f"{name}-rail-y{side}", (0.0, centre_y + side * (PANEL[1] + rim) / 2, 0.0),
+                           (PANEL[0], rim, PANEL[2] + 0.002), "rail"))
     return [hub("drone", name, pivot),
             meshy("drone-body", f"{name}-body", DRONE, (pivot[0], pivot[1] + feet, pivot[2]), 180.0, 1.0, DRONE_TRIS,
                   name),

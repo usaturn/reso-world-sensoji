@@ -17,8 +17,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from modeling.asakusa01 import PROJECT_ROOT, cards_bake, mayoiga_bake
 from modeling.asakusa01.materials import MATERIALS, SIGN_DIR
-from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, GARLAND, HOLO_TEXTS, SHOP_NAMES, SPONSORS,
-                                        SPRITES, STRIPS, TICKER_TEXT)
+from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, CYBER_LANTERNS, GARLAND, HOLO_TEXTS,
+                                        SHOP_NAMES, SPONSORS, SPRITES, STRIPS, TICKER_TEXT)
 from modeling.asakusa01.signage import PRICE_NOTE, PRICE_TAGS
 
 FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
@@ -293,6 +293,11 @@ SQUARE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
     "ad-square-3": ((0, 24, 40), (60, 236, 255), [("人力車", "RICKSHAW"), ("ドロイド", "DROID"),
                                                   ("1区間", "1 RIDE"), ("¥2,000", "PER RIDE"), ("予約", "BOOK NOW"),
                                                   ("欢迎", "WELCOME"), ("환영", "WELCOME"), ("N◎VA", "TOKYO")]),
+    "ad-square-4": ((20, 0, 40), (255, 60, 200), [("電脳木刀", "CYBER KATANA")]),
+    "ad-square-5": ((40, 8, 0), (255, 170, 40), [("人形焼", "NINGYO-YAKI")]),
+    "ad-square-6": ((0, 24, 40), (60, 236, 255), [("人力車", "RICKSHAW")]),
+    "ad-square-7": ((20, 0, 40), (255, 60, 200), [("雷おこし", "OKOSHI")]),
+    "ad-square-8": ((40, 8, 0), (255, 170, 40), [("浅草", "ASAKUSA")]),
 }
 WIDE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
     "ad-wide-1": ((0, 10, 30), (90, 200, 255), [("イワサキ・グループ", "IWASAKI GROUP"), ("未来を、あなたの手に", "YOUR FUTURE"),
@@ -303,11 +308,12 @@ WIDE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
                                                 ("新型義手", "NEW ARM"), ("TERRAWARE", "テラウェア"),
                                                 ("ヤオヨロズ", "YAOYOROZU"), ("八百万の神に", "ALL GODS"),
                                                 ("電脳参拝", "E-PRAYER"), ("浅草寺 協賛", "SPONSOR")]),
+    "ad-wide-3": ((10, 0, 30), (255, 180, 80), [("千早グループ", "CHIHAYA GROUP")]),
 }
 
 # The river adverts (stage 6): their own catalogue, so a choice made over ``SQUARE_ADS`` / ``WIDE_ADS`` (the shop
-# screens) never shifts when they are added. "ad-river-wide" is the advert ship's screen, "ad-river-square" the
-# buoys'.
+# screens) never shifts when they are added. "ad-river-wide" is the advert ship's screen, "ad-river-square" and
+# "ad-river-sq-2" the buoys'.
 RIVER_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
     "ad-river-wide": ((0, 22, 20), (40, 255, 190), [("隅田川リバークルーズ", "SUMIDA RIVER CRUISE"),
                                                     ("屋形船で電脳宴会", "YAKATABUNE VR PARTY"),
@@ -320,8 +326,29 @@ RIVER_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
                                                       ("水上バス", "WATER BUS"), ("¥1,200", "ONE WAY"),
                                                       ("遊泳禁止", "NO SWIMMING"), ("ドローン便", "DRONE DELIVERY"),
                                                       ("浅草", "ASAKUSA"), ("환영", "WELCOME")]),
+    "ad-river-sq-2": ((0, 16, 30), (120, 220, 255), [("水上バス", "WATER BUS")]),
 }
-RIVER_SPRITE = (2048, 1024)                         # the size of each river sprite sheet
+RIVER_SPRITE = (1024, 1280)                         # the size of each river sprite sheet (2 x 5 frames of 512 x 256)
+NOVA_DIR = PROJECT_ROOT / "assets" / "nova_creative"
+NOVA_SHEETS: dict[str, str] = {
+    "holo-sponsors": "nova_sprite_08.png",
+    "holo-sponsor-2": "nova_sprite_09.png",
+    "holo-sponsor-3": "nova_sprite_10.png",
+    "ad-wide-1": "nova_sprite_11.png",
+    "ad-wide-2": "nova_sprite_12.png",
+    "ad-wide-3": "nova_sprite_13.png",
+    "ad-square-1": "nova_sprite_14.png",
+    "ad-square-2": "nova_sprite_15.png",
+    "ad-square-3": "nova_sprite_16.png",
+    "ad-square-4": "nova_sprite_17.png",
+    "ad-square-5": "nova_sprite_18.png",
+    "ad-square-6": "nova_sprite_19.png",
+    "ad-square-7": "nova_sprite_20.png",
+    "ad-square-8": "nova_sprite_21.png",
+    "ad-river-wide": "nova_sprite_22.png",
+    "ad-river-square": "nova_sprite_23.png",
+    "ad-river-sq-2": "nova_sprite_24.png",
+}
 
 
 def _ad_frame(bg: RGB, fg: RGB, texts: list[tuple[str, str]]) -> Callable[[Image.Image, int], None]:
@@ -403,25 +430,34 @@ def sprite_grid(image: str) -> tuple[int, int]:
     return grids.pop()
 
 
+BAND_STYLES: dict[str, tuple[RGB, RGB]] = {
+    "band-kaminarimon": ((6, 8, 22), (50, 245, 255)),
+    "band-hozomon": ((18, 4, 24), (255, 75, 225)),
+    "band-hondo": ((18, 8, 2), (255, 195, 40)),
+}
+
+
 def scrolling_strips() -> dict[str, tuple]:
-    """The arguments of ``strip`` for each scrolling texture (the ticker and the lantern bands)."""
+    """The arguments of ``strip`` for each scrolling texture (the ticker and the cyberpunk LED lantern bands)."""
     out = {"ticker": (STRIPS["ticker"], TICKER_TEXT, (6, 4, 0), (255, 170, 30), "dela", True)}
     for name, text in BAND_TEXTS.items():
-        out[name] = (STRIPS[name], text, (214, 210, 200), (30, 28, 26), "dela", False)
+        bg, fg = BAND_STYLES.get(name, ((8, 8, 18), (60, 240, 255)))
+        out[name] = (STRIPS[name], text, bg, fg, "dela", True)
     return out
 
 
 def textures() -> dict[str, Image.Image]:
     out = {"sign-boards": sign_boards(), "sign-blades": sign_blades(), "holo": holo()}
-    out["holo-sponsors"] = sponsor_holos()
+    for name in ("holo-sponsors", "holo-sponsor-2", "holo-sponsor-3"):
+        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
     out["holo-prices"] = price_tags()
-    for name, (bg, fg, texts) in SQUARE_ADS.items():
-        out[name] = _frames(SPRITES[name], sprite_grid(name), _ad_frame(bg, fg, texts))
+    for name in SQUARE_ADS:
+        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
     out[GARLAND.name] = holo_garland()
-    for name, (bg, fg, texts) in WIDE_ADS.items():
-        out[name] = _frames(SPRITES[name], sprite_grid(name), _ad_frame(bg, fg, texts))
-    for name, (bg, fg, texts) in RIVER_ADS.items():
-        out[name] = _frames(RIVER_SPRITE, sprite_grid(name), _ad_frame(bg, fg, texts))
+    for name in WIDE_ADS:
+        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
+    for name in RIVER_ADS:
+        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
     for name, args in scrolling_strips().items():
         out[name] = strip(*args)
     from modeling.asakusa01 import far_ads             # stage 6: the far adverts draw with this module's helpers
@@ -440,6 +476,10 @@ def textures() -> dict[str, Image.Image]:
     out["hanayashiki-signs"] = hanayashiki_signs()      # r13 決めたこと 10: Hanayashiki's neon signs
     out |= cards_bake.atlases()                          # r13 決めたこと 11, 12: the image cards (park-a)
     out["haze"] = river_haze()                           # r13 決めたこと 14: the mist over the river vistas' feet
+    out["cyber-lanterns"] = cyber_lanterns()             # cyberpunk giant lantern emblems (Kaminarimon, Hozomon, Hondo)
+    out["cyber-lantern-holo"] = cyber_lantern_holo()     # additive floating holographic halo rings on the giant lanterns
+    from modeling.asakusa01 import drone_ads
+    out |= drone_ads.textures()
     return out
 
 
@@ -857,6 +897,86 @@ def write_signs(out_dir: Path = SIGN_DIR) -> list[Path]:
         img.save(path, optimize=False)
         paths.append(path)
     return paths
+
+
+# --------------------------------------------------------------------------- cyberpunk giant lanterns
+
+CYBER_LANTERN_CELLS: tuple[tuple[str, str, RGB, RGB], ...] = (
+    ("雷門", "KAMINARIMON // N◎VA-01", (50, 245, 255), (255, 195, 45)),
+    ("小舟町", "KOBUNECHO // N◎VA-02", (255, 75, 225), (60, 240, 255)),
+    ("志ん橋", "SHINBASHI // N◎VA-03", (255, 205, 55), (60, 240, 255)),
+    ("風雷神門", "FURAIJINMON // GATE-01", (255, 75, 220), (255, 195, 45)),
+    ("宝蔵門", "HOZOMON // GATE-02", (60, 245, 255), (195, 95, 255)),
+    ("浅草寺", "SENSO-JI // HONDO-03", (255, 205, 55), (255, 75, 220)),
+)
+
+
+def cyber_lanterns() -> Image.Image:
+    """1536 x 1024 (3 x 2 cells of 512 x 512): high-contrast glowing cyberpunk kanji cartouches for the three giant
+    lanterns (Kaminarimon, Hozomon, Hondo), front (row 0) and back (row 1)."""
+    atlas = CYBER_LANTERNS
+    img = Image.new("RGB", atlas.size, (10, 4, 8))
+    for k, (kanji, sub, primary, accent) in enumerate(CYBER_LANTERN_CELLS):
+        left, top, right, bottom = atlas.cell_px(k)
+        w, h = right - left, bottom - top
+        cell = Image.new("RGB", (w, h), (24, 6, 12))
+        cd = ImageDraw.Draw(cell)
+        for y in range(0, h, 8):
+            cd.line((0, y, w, y), fill=(38, 8, 16), width=2)
+        layer = Image.new("RGB", (w, h), (0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        # Outer cyber-octagon frame and corner brackets
+        pad, cut = 18, 44
+        oct_pts = [(pad + cut, pad), (w - pad - cut, pad), (w - pad, pad + cut), (w - pad, h - pad - cut),
+                   (w - pad - cut, h - pad), (pad + cut, h - pad), (pad, h - pad - cut), (pad, pad + cut)]
+        d.polygon(oct_pts, outline=primary, width=6)
+        in_pad, in_cut = 32, 36
+        in_pts = [(in_pad + in_cut, in_pad), (w - in_pad - in_cut, in_pad), (w - in_pad, in_pad + in_cut),
+                  (w - in_pad, h - in_pad - in_cut), (w - in_pad - in_cut, h - in_pad),
+                  (in_pad + in_cut, h - in_pad), (in_pad, h - in_pad - in_cut), (in_pad, in_pad + in_cut)]
+        d.polygon(in_pts, outline=accent, width=3)
+        # Circuit traces on left and right margins
+        for sx in (54, w - 54):
+            d.line([(sx, 96), (sx, h - 120)], fill=accent, width=3)
+            for cy in (130, h // 2, h - 150):
+                d.ellipse((sx - 7, cy - 7, sx + 7, cy + 7), fill=primary)
+        # Top telemetry header
+        f_top = fit("◆ TOKYO N◎VA // ASAKUSA ◆", "dela", (w - 160, 28), 26)
+        centred(d, (0, 42, w, 78), "◆ TOKYO N◎VA // ASAKUSA ◆", f_top, accent)
+        # Main bold Kanji in brush/gothic with bright neon core
+        f_main = fit(kanji, "yuji", (w - 140, int(h * 0.50)), 240)
+        _neon_text(d, (60, 86, w - 60, int(h * 0.74)), kanji, f_main, primary)
+        # Bottom HUD bar and English/cyber subtitle
+        d.rectangle((72, int(h * 0.77), w - 72, int(h * 0.77) + 4), fill=accent)
+        f_sub = fit(sub, "dela", (w - 150, 42), 36)
+        centred(d, (60, int(h * 0.80), w - 60, h - 42), sub, f_sub, primary)
+        img.paste(glow(cell, layer, 8), (left, top))
+    return img
+
+
+def cyber_lantern_holo() -> Image.Image:
+    """1024 x 256 on black (Additive): floating holographic data ring texture with glowing cyan, magenta and gold
+    HUD bars, circuit waveforms and N◎VA shrine telemetry."""
+    w, h = 1024, 256
+    layer = Image.new("RGB", (w, h), (0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    cyan, magenta, gold = (60, 245, 255), (255, 75, 225), (255, 200, 50)
+    d.line((0, 18, w, 18), fill=cyan, width=4)
+    d.line((0, h - 19, w, h - 19), fill=magenta, width=4)
+    for x in range(0, w, 64):
+        d.line((x, 18, x + 28, 18), fill=gold, width=7)
+        d.line((x, h - 19, x + 28, h - 19), fill=gold, width=7)
+        d.line((x + 32, 34, x + 32, h - 34), fill=(20, 75, 95), width=1)
+    pts = [(x, int(h * 0.28 + 14 * math.sin(math.tau * 4 * x / w))) for x in range(0, w + 1, 8)]
+    d.line(pts, fill=magenta, width=3)
+    pts2 = [(x, int(h * 0.72 + 14 * math.cos(math.tau * 3 * x / w))) for x in range(0, w + 1, 8)]
+    d.line(pts2, fill=cyan, width=3)
+    labels = (("N◎VA // 雷門", cyan), ("CYBER SHRINE", gold), ("浅草寺 // 霊的防衛網", magenta), ("ASAKUSA NET", cyan))
+    seg = w // len(labels)
+    for k, (txt, col) in enumerate(labels):
+        f = fit(txt, "dela", (seg - 36, 68), 52)
+        centred(d, (k * seg + 18, int(h * 0.30), (k + 1) * seg - 18, int(h * 0.70)), txt, f, col)
+    return glow(Image.new("RGB", (w, h), (0, 0, 0)), layer, 6)
 
 
 if __name__ == "__main__":

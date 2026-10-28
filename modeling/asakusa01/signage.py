@@ -65,8 +65,25 @@ ATLASES: dict[str, Atlas] = {
     "holo-sponsors": Atlas("holo-sponsors", (1024, 1024), (1, 4)),   # 1024 x 256 cells, 4:1; the last is spare
     "holo-prices": Atlas("holo-prices", (1024, 512), (2, 4)),        # 512 x 128 cells, 4:1 price tags (B4)
 }
-SPRITES = {f"ad-square-{k}": (2048, 1024) for k in (1, 2, 3)} | {f"ad-wide-{k}": (2048, 1024) for k in (1, 2)}
-STRIPS = {"ticker": (8192, 128), "band-kaminarimon": (2048, 128), "band-hondo": (2048, 128)}
+SPRITES = ({f"ad-square-{k}": (1024, 1280) for k in range(1, 9)}
+           | {f"ad-wide-{k}": (1024, 1280) for k in (1, 2, 3)})
+STRIPS = {
+    "ticker": (8192, 128),
+    "band-kaminarimon": (2048, 128),
+    "band-hozomon": (2048, 128),
+    "band-hondo": (2048, 128),
+}
+CYBER_LANTERNS = Atlas("cyber-lanterns", (1536, 1024), (3, 2))   # 512 x 512 cells: (kaminarimon, hozomon, hondo) x (front, back)
+SHUTTER_ADS: dict[tuple[str, int], str] = {
+    ("nakamise-w3", 0): "ad_square_1",
+    ("nakamise-w4", 0): "ad_square_2",
+    ("nakamise-w4", 1): "ad_square_3",
+    ("nakamise-e1", 4): "ad_square_4",
+    ("nakamise-e2", 1): "ad_square_5",
+    ("nakamise-e3", 2): "ad_square_6",
+    ("nakamise-e4", 1): "ad_square_7",
+    ("nakamise-e4", 2): "ad_square_8",
+}
 
 # Shop names on the pent-roof boards (cell k of ``sign-boards``): souvenirs and N◎VA's cyber goods (Spec F-6, 5.2).
 SHOP_NAMES: tuple[tuple[str, str], ...] = (
@@ -102,7 +119,11 @@ PRICE_TAGS: tuple[tuple[str, str], ...] = (
 PRICE_NOTE = "TAX FREE / 免税 / 면세"
 TICKER_TEXT = ("★ ようこそ浅草へ ★ WELCOME TO ASAKUSA ★ 欢迎来到浅草 ★ 아사쿠사에 오신 것을 환영합니다 ★ "
                "本日の降水確率 12% ★ N◎VA SKYTREE 展望台 営業中 ★ ")
-BAND_TEXTS = {"band-kaminarimon": "雷門 ◆ KAMINARIMON ◆ 欢迎 ◆ 환영 ◆ ", "band-hondo": "浅草寺 ◆ SENSO-JI ◆ 南無観世音菩薩 ◆ "}
+BAND_TEXTS = {
+    "band-kaminarimon": "雷門 ◆ KAMINARIMON ◆ 欢迎 ◆ 환영 ◆ ",
+    "band-hozomon": "宝蔵門 ◆ HOZOMON ◆ N◎VA ◆ ",
+    "band-hondo": "浅草寺 ◆ SENSO-JI ◆ 南無観世音菩薩 ◆ ",
+}
 TICKER_ASPECT = STRIPS["ticker"][0] / STRIPS["ticker"][1]
 # The Hozomon's sponsors (cell k of ``holo-sponsors``, Spec 5.2): corporations named in TNX, each with an emblem
 # drawn here (``signs.EMBLEMS``) and its own colour — name, name in katakana, emblem, colour.
@@ -181,7 +202,7 @@ def shop_cell(first: int, k: int) -> int:
 
 def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], first: int) -> list[g.Assembly]:
     """A shop row's name boards (one per shop, cells ``first``.. of ``sign-boards``, standing on the pent roof's
-    street edge), square LED screens in front of its closed shutters and a ticker under its eave beam. ``bays``
+    street edge), 2:1 LED screens in front of its closed shutters and a ticker under its eave beam. ``bays``
     are the shops' (z from, z to, closed) along the row, as ``nakamise.shop_row`` collects them."""
     from modeling.asakusa01.nakamise import GROUND, PENT, UPPER    # the row's storeys (nakamise imports this module)
 
@@ -192,7 +213,6 @@ def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], fi
     pent_lo = y0 + GROUND + 0.4                     # the pent roof's street edge (nakamise.pent_roof)
     meta = {"masses": [], "parent": name}
     boards, screens = [], []
-    pick = rng(name)
     atlas = ATLASES["sign-boards"]
     for k, (za, zb, closed) in enumerate(bays):
         cell = shop_cell(first, k)
@@ -202,9 +222,10 @@ def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], fi
                             width, BOARD_H, facing, atlas.cell_uv(cell, 0.01), material))
         if closed:              # the screen is the shop's street face; the shutter stands 3 cm behind it
             bottom, top = y0 + 0.13, y0 + GROUND - 0.47     # over the shop floor (12 cm), under the shutter box
-            side = top - bottom                             # square, like the frames of the ``ad-square`` sheets
-            screens.append(board(f"screen-{k}", (street, (bottom + top) / 2, (za + zb) / 2), side, side, facing,
-                                 (0.0, 0.0, 1.0, 1.0), f"ad_square_{pick.randint(1, 3)}", depth=0.025))
+            side = top - bottom                             # 2:1 creative frame across the shutter
+            ad_mat = SHUTTER_ADS[(name, k)]
+            screens.append(board(f"screen-{k}", (street, (bottom + top) / 2, (za + zb) / 2), side, side / 2, facing,
+                                 (0.0, 0.0, 1.0, 1.0), ad_mat, depth=0.025))
     out = [g.Assembly("signs", f"{name}-signs", "nakamise", (0.0, 0.0, 0.0), boards, dict(meta))]
     if screens:                 # set 2.5 cm into the row's mass (``inside``), in front of the shutters
         out.append(g.Assembly("screens", f"{name}-screens", "nakamise", (0.0, 0.0, 0.0), screens,
@@ -221,8 +242,8 @@ def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], fi
 
 BLADE = (0.9, 3.6)        # blade signs: width out from the wall and height (1:4 like their cells)
 BLADE_GAP = 0.15          # clear of the slab lips (0.12 deep)
-BILLBOARD = (8.0, 2.0)    # rooftop advert screens (4:1, the frames of the ``ad-wide`` sheets)
-BILLBOARDS = {"back-w2": "ad_wide_1", "back-w3": "ad_wide_2", "back-e3": "ad_wide_1"}
+BILLBOARD = (6.0, 3.0)    # rooftop advert screens (2:1, the frames of the ``ad-wide`` sheets)
+BILLBOARDS = {"back-w2": "ad_wide_1", "back-w3": "ad_wide_2", "back-e3": "ad_wide_3"}
 
 
 def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> list[g.Assembly]:

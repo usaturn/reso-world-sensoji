@@ -85,7 +85,7 @@ def test_no_face_shows_a_bare_band_over_its_top_windows():
         for face, y in highest.items():
             faces += 1
             assert top - y <= BARE_TOP, (a.name, face, round(top - y, 2))
-    assert faces > 40
+    assert faces >= 36
 
 
 def test_touching_buildings_of_one_finish_differ_in_tint():
@@ -139,3 +139,28 @@ def test_outer_buildings_leave_the_road_passage_open():
         lo, hi = g.bounds(parts)
         slo, shi = g.bounds(solid)
         assert lo[0] == slo[0] and hi[0] == shi[0]      # the building still spans the same X extent
+
+
+def test_outer_and_back_buildings_stay_low_for_sky_sightlines_and_use_four_cyberpunk_styles():
+    data = build_layout()
+    outers = [m for m in data["masses"] if m["id"].startswith("outer-")]
+    backs = [m for m in data["masses"] if m["id"].startswith("back-")]
+    assert max(m["max"][1] for m in outers) <= 7.5
+    assert max(m["max"][1] for m in backs) <= 14.0
+    styles_seen: set[str] = set()
+    roof_signatures = {
+        "visor": "cyber-penthouse-1",
+        "industrial": "cyber-vessel-a",
+        "data": "cyber-server-deck",
+        "zaibatsu": "cyber-reactor",
+    }
+    for a in sector_assemblies(data, "nakamise"):
+        if a.kind != "building":
+            continue
+        mid = a.meta["masses"][0]
+        style = nakamise.building_style(mid)
+        styles_seen.add(style)
+        names = {p.name for p in a.parts}
+        assert roof_signatures[style] in names, (a.name, style)
+        assert "cyber-crown-s" in names, a.name
+    assert styles_seen == set(nakamise.CYBER_STYLES)

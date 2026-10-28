@@ -79,8 +79,8 @@ def kaminarimon_parts(m: dict[str, Any]) -> list[g.MeshData]:
 
 def lantern_parts(m: dict[str, Any]) -> list[g.MeshData]:
     (_, y0, z0), (_, _, z1) = m["min"], m["max"]
-    return wa.lantern("lantern", centre_x(m), y0 + HEAD - 0.4, (z0 + z1) / 2, LANTERN_H, LANTERN_R, "wa_lantern",
-                      "wa_black", "wa_bronze")
+    return wa.cyber_lantern("lantern", centre_x(m), y0 + HEAD - 0.4, (z0 + z1) / 2, LANTERN_H, LANTERN_R,
+                            0, "led", "led_magenta")
 
 
 @register("gate")

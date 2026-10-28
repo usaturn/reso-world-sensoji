@@ -35,6 +35,7 @@ OWNERSHIP_KEY = "asakusa01"            # pipeline.OWNERSHIP_KEY / ROOT_NAME (pip
 ROOT_NAME = "Asakusa01_Asakusa"
 CONTROLLER = "ar-ads-controller"
 ATLAS_COUNT = 6
+ATLAS_PROVIDER = "ar-ads-texture-{}"   # StaticTexture2D key of atlas i (ar_runtime_verify reads it too)
 MUX_TYPE = "[FrooxEngine]FrooxEngine.AssetMultiplexer<[FrooxEngine]FrooxEngine.ITexture2D>"
 FIELD_TYPE = "[FrooxEngine]FrooxEngine.ValueField<{}>"
 MULTI_DRIVER = "[FrooxEngine]FrooxEngine.ValueMultiDriver<bool>"
@@ -103,8 +104,8 @@ def _resources(assets: dict[str, Any]) -> dict[str, Any]:
     providers = []
     for i in range(ATLAS_COUNT):
         add_asset(f"ar-ads-atlas-{i}", f"{ATLAS_DIR.name}/ar-atlas-{i:02d}.png")
-        providers.append(_node(f"ar-ads-texture-{i}-slot", f"AR Atlas {i}", components=[{
-            "key": f"ar-ads-texture-{i}", "type": "FrooxEngine.StaticTexture2D",
+        providers.append(_node(f"{ATLAS_PROVIDER.format(i)}-slot", f"AR Atlas {i}", components=[{
+            "key": ATLAS_PROVIDER.format(i), "type": "FrooxEngine.StaticTexture2D",
             "fields": {"URL": f"$asset:ar-ads-atlas-{i}", "WrapModeU": "Clamp", "WrapModeV": "Clamp",
                        "FilterMode": "Anisotropic", "AnisotropicLevel": 8, "MipMaps": True}}]))
     for name, source, extra in EFFECTS:
@@ -166,7 +167,7 @@ def _device(screen: Screen, row: dict[str, Any]) -> dict[str, Any]:
         layers[layer] = [
             _layer_material(f"{k}-{layer}-material", mode, layer),
             {"key": f"{k}-{layer}-mux", "type": MUX_TYPE,
-             "fields": {"Assets": [f"$component:ar-ads-texture-{i}" for i in range(ATLAS_COUNT)],
+             "fields": {"Assets": [f"$component:{ATLAS_PROVIDER.format(i)}" for i in range(ATLAS_COUNT)],
                         "Target": f"$member:{k}-{layer}-material.Texture"}, "initialFields": {"Index": 0}},
             {"key": f"{k}-{layer}-animator", "type": "FrooxEngine.UVAtlasAnimator",
              "fields": {"AtlasInfo": "$component:ar-ads-atlas-info",

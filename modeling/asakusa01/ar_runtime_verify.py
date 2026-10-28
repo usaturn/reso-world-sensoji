@@ -4,12 +4,13 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .ar_runtime import ATLAS_PROVIDER
 from .ar_schedule import MODES, state_at
 
 TOLERANCE = 1e-6
 LAYER_KEYS = {"atlasIndex", "frame", "tint", "visible", "reference", "sample", "timeSeconds"}
 LINE_KEYS = {"offset", "visible", "sample", "timeSeconds"}
-DISPLAY_KEYS = {"displayID", "migrationEnabled", "layers"}
+DISPLAY_KEYS = {"displayID", "layers"}
 
 
 def verify_runtime_sample(observation: dict[str, Any], *, time_seconds: float,
@@ -19,15 +20,18 @@ def verify_runtime_sample(observation: dict[str, Any], *, time_seconds: float,
 
     Schema v2: schemaVersion=2; provenance={kind:'runtime_observation',
     session:nonempty str, sample:nonempty str}; clock={useTestClock:true,
-    testSeconds,frozen:true,sample}; playbackEnabled:bool; displays maps every
-    non-retired registry device to exactly {displayID, migrationEnabled:bool,
-    layers:{a:...,b:...}} plus line only for a neon-wipe device. Each layer has
+    testSeconds,frozen:true,sample}; playbackEnabled:bool (must be true: there is no
+    per-device gate, ar_runtime gates every Visible with PlaybackEnabled); displays
+    maps every registry device (ar_displays.json rows: device, displayID a
+    nonnegative int, mode) to exactly {displayID:int (the device's observed DisplayID
+    field), layers:{a:...,b:...}} plus line only for a neon-wipe device. Each layer has
     exactly atlasIndex:int (observed mux), frame:int (observed animator),
     tint:[r,g,b,a] (actual material TintColor), visible:bool (all faces must
     agree), reference:stable selected texture-provider selector (actual material
-    reference, NOT inferred from mux), sample, timeSeconds, plus maskOffset:[x,y]
-    (actual material MaskOffset) only on a neon-wipe device and alphaCutoff:number
-    (actual material AlphaCutoff) only on a dissolve device. line is exactly
+    reference, NOT inferred from mux; ``$component:ar-ads-texture-<atlas>``),
+    sample, timeSeconds, plus maskOffset:[x,y] (actual material MaskOffset) only on
+    a neon-wipe device and alphaCutoff:number (actual material AlphaCutoff) only on
+    a dissolve device. line is exactly
     {offset:[x,y] (actual line material TextureOffset), visible:bool (all line
     faces must agree), sample, timeSeconds}. The registry mode is the expected
     effect. holo_tint is the material's HoloTint multiplier: the expected TintColor
@@ -38,7 +42,8 @@ def verify_runtime_sample(observation: dict[str, Any], *, time_seconds: float,
     cannot authenticate provenance supplied by a caller.
 
     Missing/extra/unknown/corrupted/mixed-time values fail closed. Registry is
-    the complete intended population, not the observed subset. Pass certifies
+    the complete intended population (every row; a row whose device is no longer
+    built fails closed), not the observed subset. Pass certifies
     this sample comparison only, NEVER full runtimeVerified=true.
     """
     problems: list[str] = []
@@ -71,7 +76,7 @@ def verify_runtime_sample(observation: dict[str, Any], *, time_seconds: float,
         playback_enabled = observation.get("playbackEnabled")
         require(type(playback_enabled) is bool, "playbackEnabled")
         displays = observation.get("displays", {})
-        expected = [d for d in registry["displays"] if d.get("status") != "retired"]
+        expected = list(registry["displays"])
         keys = [d["device"] for d in expected]
         ids = [d["displayID"] for d in expected]
         require(bool(keys) and len(set(keys)) == len(keys) and len(set(ids)) == len(ids), "registry.identities")
@@ -85,15 +90,14 @@ def verify_runtime_sample(observation: dict[str, Any], *, time_seconds: float,
                 continue
             neon, dissolve = mode == "neon-wipe", mode == "dissolve"
             require(set(actual) == DISPLAY_KEYS | ({"line"} if neon else set()), f"{key}.keys")
-            require(actual.get("displayID") == item["displayID"], f"{key}.displayID")
-            migration = actual.get("migrationEnabled")
-            require(type(migration) is bool, f"{key}.migrationEnabled")
-            # Verification of the intended migrated population cannot certify a
-            # disabled device simply because both renderers happen to be dark.
-            require(playback_enabled is True and migration is True, f"{key}.gate")
+            # A closed playback gate cannot be certified simply because both renderers happen to be dark.
+            require(playback_enabled is True, f"{key}.gate")
             display_id = item["displayID"]
-            require(isinstance(display_id, str) and display_id.startswith("D") and display_id[1:].isdigit(), f"{key}.registryID")
-            expected_state = state_at(int(display_id[1:]), time_seconds, mode)
+            if type(display_id) is not int or display_id < 0:
+                problems.append(f"{key}.registryID")
+                continue
+            require(type(actual.get("displayID")) is int and actual["displayID"] == display_id, f"{key}.displayID")
+            expected_state = state_at(display_id, time_seconds, mode)
             layers = actual.get("layers", {})
             require(set(layers) == {"a", "b"}, f"{key}.layers")
             for name, state in zip(("a", "b"), expected_state.layers):
@@ -105,7 +109,8 @@ def verify_runtime_sample(observation: dict[str, Any], *, time_seconds: float,
                 require(number(layer.get("timeSeconds")) and layer["timeSeconds"] == time_seconds, f"{path}.timeSeconds")
                 require(type(layer.get("atlasIndex")) is int and layer["atlasIndex"] == state.atlas_index, f"{path}.atlasIndex")
                 require(type(layer.get("frame")) is int and layer["frame"] == state.atlas_frame, f"{path}.frame")
-                require(layer.get("reference") == f"$component:ar-runtime-texture-{state.atlas_index}", f"{path}.reference")
+                require(layer.get("reference") == f"$component:{ATLAS_PROVIDER.format(state.atlas_index)}",
+                        f"{path}.reference")
                 tint = layer.get("tint")
                 # A residual alpha at an expected zero still emits light under additive blending.
                 require(isinstance(tint, list) and len(tint) == 4 and all(number(v) for v in tint)

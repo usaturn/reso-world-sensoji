@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "displays": [
+    {
+      "device": "shutter-nakamise-w3-0",
+      "displayID": 0,
+      "mode": "crossfade"
+    },
+    {
+      "device": "shutter-nakamise-w4-0",
+      "displayID": 1,
+      "mode": "dissolve"
+    },
+    {
+      "device": "shutter-nakamise-w4-1",
+      "displayID": 2,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "shutter-nakamise-e1-4",
+      "displayID": 3,
+      "mode": "crossfade"
+    },
+    {
+      "device": "shutter-nakamise-e2-1",
+      "displayID": 4,
+      "mode": "dissolve"
+    },
+    {
+      "device": "shutter-nakamise-e3-2",
+      "displayID": 5,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "shutter-nakamise-e4-1",
+      "displayID": 6,
+      "mode": "crossfade"
+    },
+    {
+      "device": "shutter-nakamise-e4-2",
+      "displayID": 7,
+      "mode": "dissolve"
+    },
+    {
+      "device": "billboard-back-w2",
+      "displayID": 8,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "billboard-back-w3",
+      "displayID": 9,
+      "mode": "crossfade"
+    },
+    {
+      "device": "billboard-back-e3",
+      "displayID": 10,
+      "mode": "dissolve"
+    },
+    {
+      "device": "sponsor-0",
+      "displayID": 11,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "sponsor-1",
+      "displayID": 12,
+      "mode": "crossfade"
+    },
+    {
+      "device": "sponsor-2",
+      "displayID": 13,
+      "mode": "dissolve"
+    },
+    {
+      "device": "rokku-1",
+      "displayID": 14,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "rokku-2",
+      "displayID": 15,
+      "mode": "crossfade"
+    },
+    {
+      "device": "rokku-3",
+      "displayID": 16,
+      "mode": "dissolve"
+    },
+    {
+      "device": "rokku-4",
+      "displayID": 17,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "drone-01",
+      "displayID": 18,
+      "mode": "crossfade"
+    },
+    {
+      "device": "drone-02",
+      "displayID": 19,
+      "mode": "dissolve"
+    },
+    {
+      "device": "drone-03",
+      "displayID": 20,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "drone-04",
+      "displayID": 21,
+      "mode": "crossfade"
+    },
+    {
+      "device": "drone-05",
+      "displayID": 22,
+      "mode": "dissolve"
+    },
+    {
+      "device": "drone-06",
+      "displayID": 23,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "drone-07",
+      "displayID": 24,
+      "mode": "crossfade"
+    },
+    {
+      "device": "drone-08",
+      "displayID": 25,
+      "mode": "dissolve"
+    },
+    {
+      "device": "adship",
+      "displayID": 26,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "buoy-1",
+      "displayID": 27,
+      "mode": "crossfade"
+    },
+    {
+      "device": "buoy-2",
+      "displayID": 28,
+      "mode": "dissolve"
+    },
+    {
+      "device": "buoy-3",
+      "displayID": 29,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "buoy-4",
+      "displayID": 30,
+      "mode": "crossfade"
+    },
+    {
+      "device": "sky-ring-a-019",
+      "displayID": 31,
+      "mode": "dissolve"
+    },
+    {
+      "device": "sky-ring-a-063",
+      "displayID": 32,
+      "mode": "neon-wipe"
+    },
+    {
+      "device": "sky-ring-b-078",
+      "displayID": 33,
+      "mode": "crossfade"
+    }
+  ]
+}

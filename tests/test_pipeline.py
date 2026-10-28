@@ -62,6 +62,8 @@ def no_lights(monkeypatch):
     # The fixture bundles hold no buildings to hang the layout's lights on; attach_lights has its own tests.
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])   # nor traffic slots (test_traffic.py)
+    # nor the AR devices' parents (test_ar_runtime.py)
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
 
 
 @pytest.fixture

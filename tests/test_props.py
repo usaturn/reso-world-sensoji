@@ -345,6 +345,7 @@ def shared(tmp_path, monkeypatch):
     _props_bundle(tmp_path, {"cat-1": [0.0, 1.0, 2.0], "cat-2": [0.0, 1.0, 2.0], "car": [0.0, 1.0, 3.0],
                              "cat-3": [0.0, 1.0, 2.0]})
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])
     return pipeline.build_world_manifest(tmp_path, build_layout())
 
@@ -389,6 +390,7 @@ def test_a_sector_shares_only_its_own_meshes(tmp_path, monkeypatch):
         (tmp_path / f"{s}-v1" / "mesh_a.mesh.json").write_text(json.dumps(mesh), encoding="utf-8")
     _props_bundle(tmp_path, {"cat-1": [0.0, 1.0, 2.0], "cat-2": [0.0, 1.0, 2.0]})
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])
     monkeypatch.setattr(pipeline, "SHARED_MESH_SECTORS", ("traffic", "props"))
     doc = pipeline.build_world_manifest(tmp_path, build_layout())

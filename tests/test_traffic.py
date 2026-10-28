@@ -268,6 +268,7 @@ def test_the_world_manifest_drives_a_traffic_slot_under_its_merged_key(tmp_path,
     bundle["children"][0]["slot"]["name"] = "lane"
     path.write_text(json.dumps(bundle), encoding="utf-8")
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [{"owner": "lane", "kind": "spin", "speed": [0.0, 5.5, 0.0]}])
     doc = pipeline.build_world_manifest(tmp_path, build_layout())
     lane = next(n for n in pipeline._walk(doc) if n["slot"].get("name") == "lane")
@@ -301,6 +302,7 @@ def test_the_world_manifest_shares_one_mesh_among_a_lanes_cars(tmp_path, monkeyp
                                "components": [], "children": [car(0), car(1)]})
     path.write_text(json.dumps(bundle), encoding="utf-8")
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [{"owner": "hub", "kind": "spin", "speed": [0.0, 5.5, 0.0]}])
     doc = pipeline.build_world_manifest(tmp_path, build_layout())
     hub = next(n for n in pipeline._walk(doc) if n["slot"].get("name") == "hub")

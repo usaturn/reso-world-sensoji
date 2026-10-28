@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from modeling.asakusa01 import PROJECT_ROOT
+from modeling.asakusa01 import PROJECT_ROOT, ar_displays, ar_runtime, ar_screens
 from modeling.asakusa01.geometry import rotate_y
 from modeling.asakusa01.layout import build_layout
 from modeling.asakusa01.lights import lights as layout_lights
@@ -396,6 +396,7 @@ def build_world_manifest(bundle_dir: Path = CONTENT_DIR, layout: dict[str, Any] 
     vertex_colour_materials(doc)
     unlit_materials(doc)
     version_advert_assets(doc, bundle_dir)
+    ar_runtime.extend_world_manifest(doc, ar_screens.screens(layout), ar_displays.load_registry())
     tests = [{"name": "root-exists", "assertions": [{"target": "$slot:root", "exists": True}]},
              {"name": "colliders-exist", "assertions": [{"target": "$slot:colliders", "exists": True}]}]
     tests += [{"name": f"sector-{s}-exists", "assertions": [{"target": f"$slot:sector-{s}", "exists": True}]}

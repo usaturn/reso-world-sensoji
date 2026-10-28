@@ -269,8 +269,8 @@ def rokku_frame(b: dict[str, Any], parts: list[g.MeshData]) -> list[g.MeshData]:
     ``<id>-post-<k>``) so the far fittings' checks hold them to its roof. The frame is a border of four bars round
     the screen's rectangle, nothing behind it, so the translucent advert shows the sky through (Spec revision 1)."""
     at = _rokku_at(b, parts)
-    return [*(g.box(f"{b['id']}-frame-{n}", c, sz, "bldg_metal") for n, c, sz in at["bars"]),
-            *(g.box(f"{b['id']}-post-{k}", c, s, "bldg_metal") for k, (c, s) in enumerate(at["posts"]))]
+    return [*(g.box(f"{b['id']}-frame-{n}", c, sz, "far_plant") for n, c, sz in at["bars"]),
+            *(g.box(f"{b['id']}-post-{k}", c, s, "far_plant") for k, (c, s) in enumerate(at["posts"]))]
 
 
 def rokku_screen(b: dict[str, Any], parts: list[g.MeshData]) -> Screen:

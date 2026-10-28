@@ -23,7 +23,7 @@ worktree で `uv run python -m modeling.asakusa01.surfaces`（48 枚）と `uv r
 | hozomon | 8・25・`25cd801c3621b0b7` | 7・22・`a517162a4048274b` | 作り直し |
 | traffic | 96・9・`727a64045f363768` | 96・1・`6fc951748564ddcc` | 作り直し |
 | riverside | 23・22・`a9f295b69a5b0367` | 18・19・`f65f67cb3e8898da` | 作り直し |
-| backdrop | 19・25・`0487e6fb8b84a0df` | 19・19・`561c7a2ae15ff512` | 作り直し |
+| backdrop | 19・25・`0487e6fb8b84a0df` | 19・18・`320e270b7f09ed94` | 作り直し |
 | bridge・dojo・fair・forest・gate・hanayashiki・hondo・overhead・plaza・precinct・props・roadway・southbank | 同じ | 同じ | `main` の `content/asakusa01/<s>-v1/` を写した（`diff -rq` で一致） |
 
 看板・提灯などの焼いた絵を使うほかのセクタも、組み立てのハッシュと絵（看板のアトラス `sign-boards.png`・`sign-blades.png` を含む）がどちらも変わっていないので、写した。
@@ -43,12 +43,12 @@ resoloop blender export artifacts/asakusa01/<s>.blend --output content/asakusa01
 | hozomon | 23,366 → 23,330 | 36,906 → 36,870 | 8 → 7 | 25 → 22 | 16 → 13 | 31 → 28 | 7 → 7 | 4 秒・11 秒 |
 | traffic | 47,776 → 47,680 | 47,776 → 47,680 | 84 → 84 | 11 → 3 | 15 → 7 | 92 → 84 | 3 → 1 | 3 秒・39 秒 |
 | riverside | 8,260 → 8,140 | 8,580 → 8,460 | 23 → 18 | 22 → 19 | 13 → 10 | 54 → 49 | 6 → 6 | 2 秒・4 秒 |
-| backdrop | 35,508 → 35,712 | 35,508 → 77,632 | 19 → 19 | 25 → 19 | 29 → 22 | 60 → 54 | 3 → 5 | 5 秒・21 秒 |
+| backdrop | 35,508 → 35,712 | 35,508 → 35,712 | 19 → 19 | 25 → 18 | 29 → 22 | 60 → 53 | 3 → 3 | 5 秒・21 秒 |
 
 - 消えたメッシュは旧広告の面（`nakamise-*-screens` 6・`hozomon-sponsors`・`river-adship-screen`・`river-buoy-*-screen` 4）。消えたテクスチャは旧広告の絵だけ（nakamise 11・hozomon 3・riverside 3・traffic 8・backdrop 7）
-- 警告: traffic は「素材が 8 を超える」「テクスチャが 2048 px を超える」が消えた。backdrop は「三角形が 5 万を超える」と「`backdrop-named` の頂点色」が増えた。ほかは種類も数も `main` と同じ（頂点色の警告は今までどおり pipeline が `PBS_VertexColorMetallic` にして扱う）
-- backdrop の三角形が増えた理由: 六区の屋上の新しい枠（`rokku-*-frame`・`-post`、24 部品）が摩耗の family を持つ `bldg_metal` を使うので、build.py が `backdrop-named` 全体を頂点色の対象にして細分化した（264 → 42,424）。細分化の前の数はほぼ同じ（264 → 504）。見た目が変わるのは `bldg_metal` の部分だけで、遠景の建物の素材（`far_*`）は頂点色を使わない
-- 世界全体の三角形: 細分化の前（ビルドの報告の合計、r13a の Ruling 13 で上限 85 万を見る数）は 782,315 → 782,243。export の合計は 898,563 → 940,279（+41,716、ほぼ `backdrop-named` の分）
+- 警告: traffic は「素材が 8 を超える」「テクスチャが 2048 px を超える」が消えた。backdrop は増えていない（修正の前は「三角形が 5 万を超える」と「`backdrop-named` の頂点色」が増えていた）。ほかは種類も数も `main` と同じ（頂点色の警告は今までどおり pipeline が `PBS_VertexColorMetallic` にして扱う）
+- backdrop の三角形（修正済み）: 六区の屋上の新しい枠（`rokku-*-frame`・`-post`、24 部品）が摩耗の family を持つ `bldg_metal` を使っていたため、build.py が `backdrop-named` 全体を頂点色の対象にして細分化していた（264 → 42,424）。枠の素材を頂点色を使わない `far_plant`（遠景の設備と同じ金属調）に変えて、細分化されなくなった。`backdrop-named` は 504 三角形（頂点色なし）
+- 世界全体の三角形: 細分化の前（ビルドの報告の合計、r13a の Ruling 13 で上限 85 万を見る数）は 782,315 → 782,243。export の合計は 898,563 → 898,359（修正の前は 940,279）
 
 ### 統合マニフェストと validate
 

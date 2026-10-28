@@ -12,12 +12,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-from io import BytesIO
 import json
+import random
+from io import BytesIO
 from pathlib import Path
 from typing import Any
-
-import random
 
 from PIL import Image
 
@@ -82,7 +81,7 @@ def effect_textures() -> dict[str, bytes]:
     noise = _dissolve_alpha()
     return {
         "mask-a.png": _png(range(half, SIZE[0])),
-        "mask-b.png": _png(range(0, half)),
+        "mask-b.png": _png(range(half)),
         "neon-line.png": _png(range(half - 1, half + 1)),
         "dissolve-a-v2.png": _alpha_png(noise),
         "dissolve-b-v2.png": _alpha_png([255 - v for v in noise]),

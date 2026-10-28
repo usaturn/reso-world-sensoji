@@ -8,15 +8,16 @@ read left-to-right, top-to-bottom, without resizing or alpha compositing.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 import errno
 import hashlib
-from io import BytesIO
 import json
 import os
-from pathlib import Path
 import stat
-from typing import Any, Iterator
+from collections.abc import Iterator
+from contextlib import contextmanager
+from io import BytesIO
+from pathlib import Path
+from typing import Any
 
 from PIL import Image
 

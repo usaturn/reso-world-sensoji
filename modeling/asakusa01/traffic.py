@@ -6,7 +6,7 @@
   crosses the sky over the Hondo in front of the Sky Tree (V2); its south arc flies among Mayoigamori's tree crowns
   (V6; r12: the forest stands round it, shortened under it, so the cars pass in and out of sight).
 * ``skydrone-NN``: advertising drones with an LED panel below, drifting by the signs (the gates' fronts, over
-  Nakamise, in the precinct).
+  Nakamise, in the precinct). #288: the panel's screen is an AR advert device (``drone_screen``) in its frame.
 
 A lane is a hub on its axis with no mesh of its own; the unified manifest spins the hub with a Spinner and its cars
 are its children. A drone's hub is a pivot ``HANG`` above the drone; a Wiggler sways it there, and the drone and its
@@ -20,8 +20,9 @@ import math
 import random
 from typing import Any
 
-from modeling.asakusa01 import SEED, props, signage
+from modeling.asakusa01 import SEED, props
 from modeling.asakusa01 import geometry as g
+from modeling.asakusa01.ar_screens import Screen, device, two_sided
 from modeling.asakusa01.layout import AIR_CAR as CAR
 from modeling.asakusa01.layout import AIR_LANE_SWAY, air_lane_centre
 from modeling.asakusa01.layout import (
@@ -34,16 +35,16 @@ DRONE_TRIS = 2000
 HANG = 1.0                       # the drone's middle hangs this far below its pivot, so the Wiggler swings it about
 HANGER = 0.12                    # from the drone's feet to the top of its panel
 PANEL = (1.125, 0.5625, 0.04)    # 2:1 creative frames; preserve the original height
-# name, pivot, panel material: by the Kaminarimon's front, over Nakamise, by the Hozomon's front, in the precinct
+# name, pivot: by the Kaminarimon's front, over Nakamise, by the Hozomon's front, in the precinct
 DRONES = (
-    ("skydrone-01", (-5.0, 11.5, 2.0), "ad_drone_01"),
-    ("skydrone-02", (5.5, 9.5, 1.0), "ad_drone_02"),
-    ("skydrone-03", (-4.0, 14.5, 27.0), "ad_drone_03"),
-    ("skydrone-04", (4.5, 16.0, 46.0), "ad_drone_04"),
-    ("skydrone-05", (-4.5, 15.0, 64.0), "ad_drone_05"),
-    ("skydrone-06", (-7.0, 22.0, 88.5), "ad_drone_06"),
-    ("skydrone-07", (8.0, 18.5, 88.5), "ad_drone_07"),
-    ("skydrone-08", (-6.5, 26.0, 115.0), "ad_drone_08"),
+    ("skydrone-01", (-5.0, 11.5, 2.0)),
+    ("skydrone-02", (5.5, 9.5, 1.0)),
+    ("skydrone-03", (-4.0, 14.5, 27.0)),
+    ("skydrone-04", (4.5, 16.0, 46.0)),
+    ("skydrone-05", (-4.5, 15.0, 64.0)),
+    ("skydrone-06", (-7.0, 22.0, 88.5)),
+    ("skydrone-07", (8.0, 18.5, 88.5)),
+    ("skydrone-08", (-6.5, 26.0, 115.0)),
 )
 WIGGLE_SPEED = (0.35, 0.25, 0.3)
 WIGGLE_MAGNITUDE = (8.0, 25.0, 8.0)     # degrees about each axis
@@ -98,20 +99,18 @@ def lane(name: str, axis: g.Vec3, radius: float, count: int, scale: float, tris:
     return out
 
 
-def drone(name: str, pivot: g.Vec3, panel: str) -> list[g.Assembly]:
-    """A pivot hub, the Meshy drone hanging with its middle ``HANG`` below it and an LED panel under the drone."""
+def _panel_y() -> tuple[float, float]:
+    """Heights below the pivot of the drone's feet and of the middle of its panel."""
     lo, hi = meshy_bounds(DRONE)
     feet = -HANG - (hi[1] - lo[1]) / 2
-    top = feet - HANGER
-    centre_y = top - PANEL[1] / 2
-    screen = signage.board(f"{name}-screen", (0.0, centre_y, PANEL[2] / 2),
-                           PANEL[0], PANEL[1], 0.0, (0.0, 0.0, 1.0, 1.0), panel, depth=PANEL[2])
-    # A board's default back mirrors the front. Read U in the opposite direction
-    # on the rear, so the advert reads normally from either side of the drone.
-    uvs = tuple(((PANEL[0] / 2 - x) / PANEL[0] if z > 0 else (x + PANEL[0] / 2) / PANEL[0],
-                 (y - (top - PANEL[1])) / PANEL[1]) for x, y, z in screen.vertices)
-    screen = g.MeshData(screen.name, screen.vertices, screen.faces, screen.material, uvs)
-    parts = [g.box(f"{name}-hanger", (0.0, feet - HANGER / 2, 0.0), (0.03, HANGER, 0.03), "rail"), screen]
+    return feet, feet - HANGER - PANEL[1] / 2
+
+
+def drone(name: str, pivot: g.Vec3) -> list[g.Assembly]:
+    """A pivot hub, the Meshy drone hanging with its middle ``HANG`` below it and an LED panel's frame under the
+    drone; the panel's screen is an AR device (``drone_screen``)."""
+    feet, centre_y = _panel_y()
+    parts = [g.box(f"{name}-hanger", (0.0, feet - HANGER / 2, 0.0), (0.03, HANGER, 0.03), "rail")]
     # Keep the full artwork visible: the opaque frame sits outside the display rectangle.
     rim = 0.008
     for side in (-1, 1):
@@ -131,16 +130,24 @@ def traffic_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     for name, centre, radius, height, count, scale, tris, speed in LANES:
         cx, cy, cz = lane_centre(data, centre)
         out += lane(name, (cx, cy + height, cz), radius, count, scale, tris, speed)
-    for name, pivot, panel in DRONES:
-        out += drone(name, pivot, panel)
+    for name, pivot in DRONES:
+        out += drone(name, pivot)
     return out
+
+
+def drone_screen(name: str) -> Screen:
+    """The AR advert device of a drone's panel (#288; a child of ``<name>-panel``, round the pivot): a face to the
+    north and one to the south, where the old board's front and back stood inside the panel's frame."""
+    _, centre_y = _panel_y()
+    return device(f"drone-{name.removeprefix('skydrone-')}", "drone", f"{name}-panel",
+                  two_sided((0.0, centre_y, PANEL[2] / 2), 0.0, PANEL[2]), PANEL[0], PANEL[1])
 
 
 def drivers() -> list[dict[str, Any]]:
     """The drive of every traffic hub for ``pipeline.attach_drivers``: a Spinner per lane, a Wiggler per drone."""
     out: list[dict[str, Any]] = [{"owner": name, "kind": "spin", "speed": [0.0, speed, 0.0]}
                                  for name, *_, speed in LANES]
-    for name, _, _ in DRONES:
+    for name, _ in DRONES:
         rng = _rng(f"wiggle-{name}")
         out.append({"owner": name, "kind": "wiggle", "speed": list(WIGGLE_SPEED), "magnitude": list(WIGGLE_MAGNITUDE),
                     "seed": [round(rng.uniform(0.0, 100.0), 3) for _ in range(3)]})

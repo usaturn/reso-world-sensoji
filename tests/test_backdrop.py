@@ -7,20 +7,22 @@ import sys
 import numpy as np
 import pytest
 
-from modeling.asakusa01 import PROJECT_ROOT, cards, far_ads
+from modeling.asakusa01 import PROJECT_ROOT, cards
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01.backdrop import (ADS, AD_PROUD, FACES, RIVERFRONT_FINE_X, ROKKU_SCREENS, ROOF_HEADROOM, SKYTREE_ASSET,
-                                         facing)
+from modeling.asakusa01.ar_atlas import CELL_SIZE
+from modeling.asakusa01.ar_screens import normal
+from modeling.asakusa01.backdrop import (FACES, RIVERFRONT_FINE_X, ROKKU_EDGE_SHARE, ROKKU_LIFT, ROOF_HEADROOM, SKY_ADS,
+                                         SKY_CLEAR, SKYTREE_ASSET, facing)
 from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, CORRIDOR_CLEAR_DEG,
                                        CORRIDOR_HALF_DEG, EYE, PARK_LINE_TURN, PROMENADE_TOP, SITE_CENTRE, SKYTREE,
                                        SKYTREE_BASE, TOWER_VIEW, bearing_from, build_layout, line_face,
                                        promenade_viewpoints)
-from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
+from tests import ar_faces
 
 PARK_CARDS = ("backdrop-park-trees", "backdrop-park-treeline")     # Ruling 15: their own budget line
-PART = re.compile(r"^(.+?)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|led|ad|stub-\d)(-top)?$")
+PART = re.compile(r"^(.+?)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|frame|post-\d|stub-\d)(-top)?$")
 
 
 def _rising_into(eye, centre, half_deg, floor_deg, reach, parts):
@@ -46,7 +48,7 @@ def _rising_into(eye, centre, half_deg, floor_deg, reach, parts):
 def test_far_fittings_stay_on_their_own_roof():
     # Stage 6: plant rooms, masts, tanks and broken crowns keep inside their box's footprint (so they never cut
     # into a neighbour that the layout cut flush against it) and below its headroom (the view wedges). Neon signs
-    # stand 5 cm proud of the north face; the giant adverts and the Rokku blocks' LED screens AD_PROUD off their wall.
+    # stand 5 cm proud of the north face. #288: the Rokku blocks' rooftop advert frames and posts stay on their roofs.
     data = build_layout()
     boxes = {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
     groups = {f"backdrop-{item['id']}" for item in data["backdrop"] if item["kind"] == "boxes"}
@@ -61,7 +63,7 @@ def test_far_fittings_stay_on_their_own_roof():
             b, kind = boxes[m.group(1)], m.group(2)
             seen.add(b["id"])
             lo, hi = g.bounds([p])
-            pad = {"neon": 0.05, "ad": AD_PROUD, "led": AD_PROUD}.get(kind, 0.0) + 1e-6
+            pad = {"neon": 0.05}.get(kind, 0.0) + 1e-6
             assert b["min"][0] - pad <= lo[0] and hi[0] <= b["max"][0] + pad, p.name
             assert b["min"][2] - pad <= lo[2] and hi[2] <= b["max"][2] + pad, p.name
             assert lo[1] >= b["min"][1] - 1e-6, p.name
@@ -147,8 +149,9 @@ def test_far_scenery_leaves_the_skytree_over_the_hozomon_in_view():
     base = _span_at(eye, centre, trunk, foot + 0.01)  # the trunk is widest at its foot
     lo, hi = base[0] - step, base[1] + step
     roof = _outline(eye, centre, _edges(sector_assemblies(data, "hozomon"), lambda a, p: True), lo, hi, step, 0.1)
-    far = _outline(eye, centre, _edges(backdrop, lambda a, p: a.name != "backdrop-skytree"), lo, hi, step, 1.0,
-                   reach)
+    sky_ads = g.Assembly("sky", "sky-ads", "backdrop", (0.0, 0.0, 0.0), [ar_faces.sweep(s) for s in ar_faces.of("sky")])
+    far = _outline(eye, centre, _edges(backdrop + [sky_ads], lambda a, p: a.name != "backdrop-skytree"), lo, hi, step,
+                   1.0, reach)                        # #288: and the discs the sky adverts sweep turning
     shown, hiding = [], []
     for k in sorted(roof):
         line = min(roof[j][0] for j in (k - 1, k, k + 1) if j in roof)     # the roof's lowest, bin and neighbours
@@ -163,7 +166,8 @@ def test_far_scenery_leaves_the_skytree_over_the_hozomon_in_view():
 
 
 def test_far_scenery_keeps_the_tokyo_tower_corridor_open():
-    # V7 (Spec 4.2): the layout keeps the corridor's buildings low; their roof fittings must not rise into it.
+    # V7 (Spec 4.2): the layout keeps the corridor's buildings low; their roof fittings must not rise into it, nor the
+    # discs the sky adverts sweep turning over their towers (#288).
     data = build_layout()
     eye = (TOWER_VIEW[0], PROMENADE_TOP + EYE, TOWER_VIEW[1])
     tower = next(item for item in data["backdrop"] if item["id"] == "tokyo-tower")
@@ -171,79 +175,77 @@ def test_far_scenery_keeps_the_tokyo_tower_corridor_open():
     reach = math.hypot(tx - eye[0], tz - eye[2]) - 40.0
     centre = bearing_from(TOWER_VIEW, tx, tz)
     parts = [p for a in sector_assemblies(data, "backdrop") if a.name != "backdrop-tokyo-tower" for p in a.parts]
+    parts += [ar_faces.sweep(s) for s in ar_faces.of("sky")]
     assert _rising_into(eye, centre, 1.0, CORRIDOR_CLEAR_DEG + 0.5, reach, parts) == []
 
 
-def _ads(data, suffix="-ad"):
-    """Each giant advert (or, with ``suffix`` "-led", each Rokku screen) with its box and the walls of its tower (the
-    body, and the base below a setback)."""
-    boxes = {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
-    out = []
-    for a in sector_assemblies(data, "backdrop"):
-        for p in a.parts:
-            if p.name.endswith(suffix):
-                bid = p.name[:-len(suffix)]
-                walls = [q for q in a.parts if q.name in (f"{bid}-body", f"{bid}-base")]
-                out.append((p, boxes[bid], walls))
-    return out
+def _boxes(data):
+    return {b["id"]: b for item in data["backdrop"] for b in item.get("boxes", [])}
 
 
-def test_giant_adverts_hang_on_their_wall_facing_the_site_and_read_left_to_right():
-    # Wave 2 (Spec 4.2, 5.1-1): each advert stands AD_PROUD off the wall it hangs on (a body or a setback base, which
-    # may sit inside the box), inside that wall's face, at the aspect of its sheet's frames (else the art stretches),
-    # and its front shows the frame unmirrored: U to the right as seen from outside, V up (stage 2b mirrored once).
+def _own(data, bid):
+    """A far box's own parts: its walls, cap and roof fittings, and a Rokku block's rooftop advert frame and posts."""
+    return [p for a in sector_assemblies(data, "backdrop") for p in a.parts
+            if (m := PART.match(p.name)) and m.group(1) == bid]
+
+
+def test_sky_adverts_float_over_their_towers_facing_the_site():
+    # #288 (Spec 4.5): the wave-2 adverts left their towers' walls for the sky over them. Each turns about the vertical
+    # through its tower's middle, its lower edge SKY_CLEAR over the tower's highest point (its roof fittings), at the
+    # creative frame's aspect (else the art stretches), with a face each way, the front first towards the site. One
+    # left inside its tower or its fittings, stretched, or with a single face would show wrong with no error.
     data = build_layout()
-    ads = _ads(data)
-    assert sorted(p.name for p, _, _ in ads) == sorted(f"{bid}-ad" for bid, _ in ADS)
-    for p, b, walls in ads:
-        _hangs_on_its_wall_and_reads_left_to_right(p, b, walls)
+    boxes = _boxes(data)
+    sky = ar_faces.of("sky")
+    assert [s.key for s in sky] == [f"sky-{bid}" for bid in SKY_ADS]
+    for s in sky:
+        b = boxes[s.key.removeprefix("sky-")]
+        assert s.spin > 0 and s.parent == "Asakusa01_Backdrop", s.key
+        assert s.origin[0] == pytest.approx((b["min"][0] + b["max"][0]) / 2), s.key
+        assert s.origin[2] == pytest.approx((b["min"][2] + b["max"][2]) / 2), s.key
+        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-9), s.key
+        bottom = min(c[1] for q in ar_faces.world_faces(s) for c in q)
+        assert bottom == pytest.approx(g.bounds(_own(data, b["id"]))[1][1] + SKY_CLEAR), s.key
+        front, back = s.faces
+        assert (back.yaw - front.yaw) % 360.0 == pytest.approx(180.0), s.key
+        assert front.yaw == FACES[facing(b)][1], s.key
 
 
-def test_rokku_screens_hang_on_the_face_towards_the_site_and_read_left_to_right():
-    # Stage 7 (D): the Rokku blocks' big LED screens (Spec 4.2 東) show a campaign where stage 1 left a bare white
-    # panel. Each hangs like a giant advert on the face its layout box names (``led``), the one towards the site.
+def test_rokku_adverts_stand_on_their_roofs_facing_the_site():
+    # #288 (Spec 4.5): each Rokku block (layout ``led``, the side towards the site) shows its advert on its roof instead
+    # of its wall: one face at the creative frame's aspect looking out of the roof's edge on that side, over the roof
+    # and inside it, on a frame (``signage.billboard``'s shape) whose front it stands in front of and whose outline
+    # holds it, at most ROKKU_EDGE_SHARE of that edge wide, its lower edge at least ROKKU_LIFT over the roof; the frame
+    # and its posts cut into no roof fitting (rokku-4's plant room runs along its west edge: the screen rises over it).
     data = build_layout()
-    screens = _ads(data, "-led")
-    assert sorted(p.name for p, _, _ in screens) == sorted(f"{bid}-led" for bid in ROKKU_SCREENS)
-    for p, b, walls in screens:
-        assert b["led"] == facing(b), p.name
-        _hangs_on_its_wall_and_reads_left_to_right(p, b, walls)
-
-
-def _hangs_on_its_wall_and_reads_left_to_right(p, b, walls):
-    """An advert ``p`` stands AD_PROUD off exactly one of its tower's walls, inside that wall's face, at its sheet's
-    frame aspect, and its front shows the frame unmirrored (U to the right as seen from outside, V up)."""
-    side = facing(b)
-    (nx, nz), _ = FACES[side]
-    axis, across = (2, 0) if side in "ns" else (0, 2)
-    sign = nz if side in "ns" else nx
-    lo, hi = g.bounds([p])
-    front = hi[axis] if sign > 0 else lo[axis]
-    back = lo[axis] if sign > 0 else hi[axis]
-    hosts = []
-    for w in walls:
-        wlo, whi = g.bounds([w])
-        face = whi[axis] if sign > 0 else wlo[axis]
-        if (abs(front - face - sign * AD_PROUD) < 1e-6 and (back - face) * sign > 0
-                and wlo[across] <= lo[across] and hi[across] <= whi[across] and wlo[1] <= lo[1] and hi[1] <= whi[1]):
-            hosts.append(w.name)
-    assert len(hosts) == 1, (p.name, hosts)
-    fw, fh = far_ads.frame_size(MATERIALS[p.material].image)
-    assert math.isclose((hi[across] - lo[across]) / (hi[1] - lo[1]), fw / fh, rel_tol=1e-6), p.name
-    right = (-nz, nx)                          # seen from outside (looking along -normal), the viewer's right
-    for f in p.faces:
-        pts = [p.vertices[i] for i in f]
-        if not all(abs(q[axis] - front) < 1e-9 for q in pts):
-            continue
-        uv = [p.uv[i] for i in f]
-        along = [q[0] * right[0] + q[2] * right[1] for q in pts]
-        for i in range(len(f)):
-            for j in range(len(f)):
-                if along[i] < along[j] - 1e-6:
-                    assert uv[i][0] < uv[j][0], p.name
-                if pts[i][1] < pts[j][1] - 1e-6:
-                    assert uv[i][1] < uv[j][1], p.name
-        assert {round(u, 6) for u, _ in uv} == {0.0, 1.0} and {round(v, 6) for _, v in uv} == {0.0, 1.0}, p.name
+    boxes = _boxes(data)
+    rokku = ar_faces.of("rokku")
+    assert sorted(s.key for s in rokku) == sorted(bid for bid, b in boxes.items() if b.get("led"))
+    for s in rokku:
+        b = boxes[s.key]
+        side = facing(b)
+        assert b["led"] == side and s.parent == "Asakusa01_Backdrop", s.key
+        (f,) = s.faces
+        n = normal(f.yaw)
+        assert f.yaw == FACES[side][1], s.key
+        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-9), s.key
+        along = 2 if side in "ew" else 0
+        assert s.width <= ROKKU_EDGE_SHARE * (b["max"][along] - b["min"][along]) + 1e-9, s.key
+        (lo, hi) = g.bounds(ar_faces.quads([s]))
+        assert all(b["min"][k] <= lo[k] and hi[k] <= b["max"][k] for k in (0, 2)), s.key
+        assert lo[1] >= b["max"][1] + ROKKU_LIFT - 1e-9, s.key
+        own = _own(data, b["id"])
+        flo, fhi = g.bounds([p for p in own if p.name == f"{b['id']}-frame"])
+        centre = [(flo[k] + fhi[k]) / 2 for k in range(3)]
+        assert g.dot(g.sub(lo, centre), n) > abs(g.dot(g.sub(fhi, centre), n)), s.key      # in front of the frame
+        assert flo[along] <= lo[along] and hi[along] <= fhi[along] and flo[1] <= lo[1] and hi[1] <= fhi[1], s.key
+        fittings = [g.bounds([p]) for p in own if PART.match(p.name).group(2) in ("plant", "mast", "beacon",
+                                                                                   "cooling", "tank")]
+        for p in own:
+            if PART.match(p.name).group(2) in ("frame", "post-0", "post-1"):
+                plo, phi = g.bounds([p])
+                for qlo, qhi in fittings:
+                    assert not all(plo[k] < qhi[k] and qlo[k] < phi[k] for k in range(3)), p.name
 
 
 def _world_boxes(data):
@@ -270,8 +272,10 @@ def test_every_giant_advert_is_seen_from_the_walkable_area():
     # "every sightline is closed" test; the Hondo's core stops at 10.6 m of 30.1 m, the gates, pagoda and stalls are
     # none), which is how ring-a-078, hidden behind the Hondo's roof, slipped through. r13 決めたこと 3: the promenade is
     # walkable out to the lookouts, so its points count as well (決めたこと 13 re-hangs the adverts on towers north of
-    # the river that they see).
+    # the river that they see). #288: the adverts are AR devices, the towers' floating over them (their front as it
+    # first faces the site) and the Rokku blocks' on their roofs; the rays pass all but the box's own parts (its frame).
     data = build_layout()
+    boxes = _boxes(data)
     names, los, his = _world_boxes(data)
     walkable = data["viewpoints"] + promenade_viewpoints()
 
@@ -287,17 +291,19 @@ def test_every_giant_advert_is_seen_from_the_walkable_area():
         tmax = np.nanmin(np.maximum(a, b), axis=1)
         return not ((tmax >= np.maximum(tmin, 0.0)) & (tmin < dist - 0.5)).any()
 
-    for p, b, _ in _ads(data):
-        assert "headroom" not in b, p.name
-        (nx, nz), _ = FACES[facing(b)]
-        lo, hi = g.bounds([p])
-        c = [(lo[i] + hi[i]) / 2 for i in range(3)]
-        targets = [c] + [[c[0] + (x - c[0]) * 0.8, c[1] + (y - c[1]) * 0.8, c[2] + (z - c[2]) * 0.8]
-                         for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+    ads = ar_faces.of("rokku", "sky")
+    assert len(ads) == len(SKY_ADS) + sum(1 for b in boxes.values() if b.get("led"))
+    for s in ads:
+        b = boxes[s.key.removeprefix("sky-")]
+        assert "headroom" not in b, s.key
+        nx, _, nz = normal(s.faces[0].yaw)
+        corners = ar_faces.world_faces(s)[0]
+        c = [sum(q[i] for q in corners) / 4 for i in range(3)]
+        targets = [c] + [[c[i] + (q[i] - c[i]) * 0.8 for i in range(3)] for q in corners]
         targets = [[t[0] + nx * 0.1, t[1], t[2] + nz * 0.1] for t in targets]
         keep = ~np.char.startswith(names, f"{b['id']}-")
         fronts = [v for v in walkable if (v[0] - c[0]) * nx + (v[2] - c[2]) * nz > 0]
-        assert any(all(seen(v, t, keep) for t in targets) for v in fronts), p.name
+        assert any(all(seen(v, t, keep) for t in targets) for v in fronts), s.key
 
 
 def test_the_sectors_build_without_pillow():
@@ -306,7 +312,7 @@ def test_the_sectors_build_without_pillow():
     code = ("import sys; sys.modules['PIL'] = None\n"
             "from modeling.asakusa01.layout import build_layout\n"
             "from modeling.asakusa01.sectors import SECTORS, sector_assemblies\n"
-            "assert any(p.name.endswith('-ad') for a in sector_assemblies(build_layout(), 'backdrop') for p in a.parts)\n")
+            "assert any(p.name.endswith('-frame') for a in sector_assemblies(build_layout(), 'backdrop') for p in a.parts)\n")
     subprocess.run([sys.executable, "-c", code], check=True, cwd=PROJECT_ROOT)
 
 

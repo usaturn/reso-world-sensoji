@@ -21,8 +21,8 @@ def test_the_street_stays_clear_below_head_height():
 
 def test_mixed_use_buildings_keep_out_of_every_other_mass():
     # Windows, lips and pipes on a face hidden by a building in front are left out, so nothing cuts into
-    # the buildings behind the shops or the walls by the Hondo. A fitting set into its owner (the LED screens
-    # in the shop fronts) names the owner's mass as ``inside``.
+    # the buildings behind the shops or the walls by the Hondo. A fitting set into its owner would name the owner's
+    # mass as ``inside`` (the LED screens in the shop fronts did until #288 made them AR devices).
     data = build_layout()
     for a in sector_assemblies(data, "nakamise"):
         others = [m for m in data["masses"] if m["id"] not in a.meta["masses"] + a.meta.get("inside", [])]

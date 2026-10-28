@@ -10,9 +10,12 @@ import pytest
 
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import pipeline, traffic
+from modeling.asakusa01.ar_atlas import CELL_SIZE
+from modeling.asakusa01.ar_screens import face_corners
 from modeling.asakusa01.layout import RANGE_MARKERS, build_layout
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
+from tests import ar_faces
 from tests.air_lanes import MARGIN
 from tests.air_lanes import hung as _hung
 from tests.air_lanes import lane_hits as _lane_hits
@@ -193,6 +196,26 @@ def test_traffic_triangle_budget():
     tree = {name for name, centre, *_ in traffic.LANES if centre == "skytree"}
     far = sum(tris[a.name] for a in assemblies if a.meta.get("parent") in tree)
     assert far and resource_report(sector_assemblies(data, "backdrop"), "backdrop")["triangles"] + far <= 50_000
+
+
+def test_drone_screens_read_on_both_faces_without_stretching():
+    # Mirrored rear faces, a stretched frame or opaque framing over the picture all silently corrupt the artwork. #288:
+    # each drone panel's AR device shows the creative frame's aspect on a face to the north and one turned half round to
+    # the south (it reads unmirrored from behind), and the panel's rails stay outside the faces.
+    panels = {a.name: a for a in _traffic("drone-panel")}
+    devices = ar_faces.of("drone")
+    assert sorted(s.parent for s in devices) == sorted(panels) == sorted(f"{name}-panel" for name, _ in traffic.DRONES)
+    for s in devices:
+        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-9), s.key
+        front, back = s.faces
+        assert (front.yaw, back.yaw) == (0.0, 180.0), s.key
+        lo, hi = g.bounds([g.mesh("face", face_corners(s, f), [(0, 1, 2, 3)], "rail") for f in s.faces])
+        rails = [p for p in panels[s.parent].parts if "-rail-" in p.name]
+        assert len(rails) == 4, s.key
+        for rail in rails:
+            rlo, rhi = g.bounds([rail])
+            assert (rhi[0] <= lo[0] + 1e-9 or rlo[0] >= hi[0] - 1e-9 or rhi[1] <= lo[1] + 1e-9
+                    or rlo[1] >= hi[1] - 1e-9), (s.key, rail.name)
 
 
 def test_panels_and_stand_ins_are_closed_outward_shells():

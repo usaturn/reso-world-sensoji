@@ -110,3 +110,86 @@ worktree の `artifacts/asakusa01/{nakamise,hozomon,traffic,riverside,backdrop}.
 - `riverside.py`: ブイの柱を面の裏から四隅の隙間（面の外側）に移し、上の板と灯火を支える。riverside だけビルドと export をやり直し、`pipeline world`・offline `resoloop validate`（問題 0）・数の検査（失敗 0）・`git diff --exit-code flux/`（差分なし）を確かめた
 - テスト: 縦横比の検査を `test_ar_screens.py` の 1 件（`screens()` 全体）にまとめ、`SHUTTER_ADS` の同語反復と固定値の写しを削除。`test_ar_runtime.py` の driven 集合に `TextureScale`・`TextureOffset` を追加
 - 未使用の `frame_at` と riverside の「cabinet」の語を削除
+
+## 本番の切り替えと受け入れ（Task 8、controller）
+
+2026-10-28 20:37 〜 2026-10-29 01:48 JST。Resonite 2026.10.27.1325・ResoniteLink 0.13.1.0。ResoniteLink のポートは、Resonite のワールドを開き直すたびに 10372 → 50414 → 26745 と変わった。
+
+### 控えとマージ
+
+- `main` の宣言・state・変わる 5 セクタの bundle を、セッションの作業領域（`tmp/agents/asakusa01-ar288.p_xely94/backup/`、sha256 は `backup-sha256.txt`）に控えた
+- `si/ar288` を `main` にマージした（`e92103e`）。worktree で作った 5 セクタの bundle と `ar-atlas-v1`・`ar-effects-v1` を `content/asakusa01/` へ写し、`pipeline world` で作り直した。結果は worktree のものと一致した
+- diff は作成 783・更新 29・削除 83 だった。削除はすべて旧広告の面・素材・絵・時計と、共有になった skydrone のパネルのメッシュ。除外の 2 素材と所有ルートの外には差分が無い
+
+### apply（2 回）
+
+- 1 回目（10372）: `apply --prune --yes` は終了コード 0。スロットは +269/−76、コンポーネントは +495/~23/−21、取り込んだアセットは 33。同じ apply の書き込みは 0
+- その後の Flux の配備でワールドが落ち（下記）、apply の結果は保存前に失われた。開き直したワールドは apply の前に保存した状態だった。旧の広告の部品が残り、新しい装置は無かった
+- apply 後の state には旧の部品が載っていないので、prune で消せない。apply の前に控えた state を `.resoloop/asakusa01/state/asakusa01.json` に戻した（apply 後の state も作業領域に控えた）。その state で diff を取り、1 回目と同じ 895 件の操作（783/29/83）であることを確かめてから、apply をやり直した（50414）。件数は 1 回目と同じで、同じ apply の書き込みは 0
+- 枠のメッシュ 14 個の URL は、新しい state が記録した URL と一致した。1 回目の確認は「控えの state の URL と違う」を見ていた。保存したワールドでは `local://` の URL が `resdb:///` に書き換わるので、この確認は必ず通り、何も確かめていなかった。2 回目からは一致を見た
+- 利用者がワールドを保存した
+
+### Flux の配備: ワールドが落ちた原因と、module の分割
+
+- 1 つの module `ARAds`（34 台・binding 376・ノード 7,984）の配備で、アサクサ01 のワールドが 2 回落ちた（21:08:25 と 0:29:28）
+  - Flux-SDK の書き込みが約 4 分続いた直後に、resoloop の次の `slot.get` が 300 秒でタイムアウトした（終了コード 8）
+  - その後、ResoniteLink には接続できなかった
+  - 利用者の画面では、ワールドから追い出され、ワールドが無くなっていた
+- Resonite のログ（`PHOENIX - 2026.10.27.1325 - 2026-10-28 17_51_47.log`）には、2 回とも同じ例外が出ている
+  - 例外は `Unhandled Exception when updating world: アサクサ01 … Refresh Stage: ProtoFluxRebuild` と `System.InvalidOperationException: Runtime mismatch, cannot EndStackFrame for another runtime!`
+  - 呼び出しは `ExecutionRuntime.MapGlobals` ← `ProtoFluxNodeGroup.Rebuild`
+  - Resonite はそのたびにワールドを Cache に退避している
+- ProtoFlux.Core（managed data 2026.9.18.82）を逆コンパイルして確かめた
+  - `MapGlobals` は `try { BeginStackFrame; MapGlobalsInternal } finally { EndStackFrame }` の形をしている
+  - 入れ子の runtime の中で例外が起きると frame が閉じない。そのため finally がこの例外を投げ、最初の例外を隠す
+  - 最初の例外はログに残っていないので、根本の原因は特定できていない
+  - 3 台分の試作（同じ生成器・同じ `ARState.pg`）は同じ Resonite で配備できた。前の版（2026.9.18.82）で slum02 の 6,900 ノードを配備したログには、この例外が無い
+- 対処: 方法変更として、module を試作と同じ大きさに分けた（Task 8a、`264162b`・`ee6cf93`、マージ `4cf0d02`）
+  - `make_flux_artifacts(…, devices_per_module=3)` が 3 台ずつの 12 module（`flux/ARAds00.pg`〜`ARAds11.pg`、各 712 ノード、最後は 240）を作る
+  - 各 module は、4 つの制御の入力と自分の時計のノードを持つ
+  - ポート・対象・mode・式は変えていない。装置の binding 372 件は、分割前と 1 件ずつ一致する
+  - テストに、端数の module で装置が欠けない・分かれないことの検査を足した（S）
+- 分割した配備（26745）: 00:56:35〜01:00:36。12/12 module を作成し、その間 Resonite は応答し続けた
+  - 配備後の diff は 0（変更なし 3,019）
+  - binding 420 件はすべて、今の state で解決したメンバーと一致した
+  - 利用者がワールドを保存した
+
+### 凍結時刻の照合と排他
+
+`UseTestClock=true`・`PlaybackEnabled=true` で時刻を止めた。34 台の値を observe し、`ar_runtime_verify.verify_runtime_sample` で照合した。
+
+| t | 結果 | D00〜D23 で見えるコマ | 重複 |
+| --- | --- | --- | --- |
+| 3・4.9・5・6・60・1000005.5 | 34 台とも一致 | 24 | 0 |
+| 5.5・5.999・59.9・65.5（切り替わり中） | 34 台とも一致 | 48 | 0 |
+
+- 最初は `PlaybackEnabled` を宣言の既定（false）のまま取った。その標本で食い違ったのは表示の有無だけで、アトラス・コマ・色・マスク・ディゾルブの閾値・走査線の位置は一致していた
+- 照合の後、`UseTestClock=false`・`TestSeconds=0`・`PlaybackEnabled=true` にした。controller の値は `initialFields` なので diff は 0 のまま。同じ apply の書き込みも 0。利用者が保存した
+- 新しいワールドに作り直すと `PlaybackEnabled` は false（slum02 と同じ）。配備と照合の後に true にする
+
+### 撮影
+
+作業領域の `proto/captures-prod/` に保存した（コミットしない）。bookmark は `content/asakusa01/ar288-capture.json`。
+
+- 実時間: 次の 10 か所で、広告が読める向きで表示されていた
+  - 仲見世のシャッター（D00）
+  - 裏のビルの屋上（back-w2）
+  - 宝蔵門の協賛ホロ 3 面
+  - 六区の屋上（rokku-2 と、奥の rokku の屋上）
+  - ドローン（drone-04）
+  - 広告船
+  - ブイ（buoy-1 と隣のブイ）
+  - 空中の広告 3 台（回転していて、撮った時刻の角度で写る）
+- t=5.5 で止めた効果:
+  - D00 クロスフェードは 2 枚が重なる
+  - D01 ディゾルブはブロック状に入れ替わる
+  - D02 ネオンワイプは面の中ほどにシアンの線が入り、左が新しい広告、右が古い広告になる
+
+### 未検証（利用者に頼む項目）
+
+- 保存→再読み込みの後の再生。Flux を配備した状態のワールドは、読み込み直していない
+- 途中参加・複数ユーザでの見え方。各ユーザが同じ `WorldTimeDouble` から計算する設計だが、実機では確かめていない
+- 性能（12 module・ノード 8,072 の負荷、描画）
+- 同じ面に重なる 2 枚の半透明（Alpha）のちらつき。静止画では見えない
+- 夜の見え方。このワールドには夜の空が無い
+- `resoloop validate` の参照の数が 3,190 → 3,189 に変わった理由は確かめていない。本番の diff は、確認済みの操作と 1 件ずつ一致した

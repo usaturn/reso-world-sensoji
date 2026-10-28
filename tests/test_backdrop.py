@@ -22,7 +22,7 @@ from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assembli
 from tests import ar_faces
 
 PARK_CARDS = ("backdrop-park-trees", "backdrop-park-treeline")     # Ruling 15: their own budget line
-PART = re.compile(r"^(.+?)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|frame|post-\d|stub-\d)(-top)?$")
+PART = re.compile(r"^(.+?)-(body|base|cap|plant|mast|beacon|cooling|tank|neon|frame|post-\d|stub-\d)(-top|-bottom|-side-\d)?$")
 
 
 def _rising_into(eye, centre, half_deg, floor_deg, reach, parts):
@@ -235,7 +235,7 @@ def test_rokku_adverts_stand_on_their_roofs_facing_the_site():
         assert all(b["min"][k] <= lo[k] and hi[k] <= b["max"][k] for k in (0, 2)), s.key
         assert lo[1] >= b["max"][1] + ROKKU_LIFT - 1e-9, s.key
         own = _own(data, b["id"])
-        flo, fhi = g.bounds([p for p in own if p.name == f"{b['id']}-frame"])
+        flo, fhi = g.bounds([p for p in own if p.name.startswith(f"{b['id']}-frame-")])
         centre = [(flo[k] + fhi[k]) / 2 for k in range(3)]
         assert g.dot(g.sub(lo, centre), n) > abs(g.dot(g.sub(fhi, centre), n)), s.key      # in front of the frame
         assert flo[along] <= lo[along] and hi[along] <= fhi[along] and flo[1] <= lo[1] and hi[1] <= fhi[1], s.key
@@ -312,7 +312,7 @@ def test_the_sectors_build_without_pillow():
     code = ("import sys; sys.modules['PIL'] = None\n"
             "from modeling.asakusa01.layout import build_layout\n"
             "from modeling.asakusa01.sectors import SECTORS, sector_assemblies\n"
-            "assert any(p.name.endswith('-frame') for a in sector_assemblies(build_layout(), 'backdrop') for p in a.parts)\n")
+            "assert any('-frame-' in p.name for a in sector_assemblies(build_layout(), 'backdrop') for p in a.parts)\n")
     subprocess.run([sys.executable, "-c", code], check=True, cwd=PROJECT_ROOT)
 
 

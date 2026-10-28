@@ -220,14 +220,21 @@ def adship_parts(x: float, z: float) -> list[g.MeshData]:
             px = x - h + 4.0 + k * (HULL_LENGTH - 8.5) / 7
             parts.append(_box(f"stanchion-{side}-{k}", (px - 0.025, deck, sz - 0.025),
                               (px + 0.025, deck + 0.96, sz + 0.025), "far_plant"))
-    # The screen's cabinet on two legs amidships, braced to the deck behind it; the screen faces north (the levee).
+    # The screen's frame on two legs amidships, braced to the deck behind it (to its lower bar); the screen faces
+    # north (the levee).
     top = deck + lift + sh
-    parts.append(_box("cabinet", (x - sw / 2 - 0.2, deck + lift - 0.2, z - 0.25),
-                      (x + sw / 2 + 0.2, top + 0.2, z + 0.25), "far_plant"))
+    # (a border of four 0.2 m bars round the screen's rectangle, nothing behind it: the translucent advert shows the
+    # sky through, Spec revision 1)
+    y0 = deck + lift
+    for n, lo, hi in (("top", (x - sw / 2 - 0.2, top, z - 0.25), (x + sw / 2 + 0.2, top + 0.2, z + 0.25)),
+                      ("bottom", (x - sw / 2 - 0.2, y0 - 0.2, z - 0.25), (x + sw / 2 + 0.2, y0, z + 0.25)),
+                      ("side-w", (x - sw / 2 - 0.2, y0, z - 0.25), (x - sw / 2, top, z + 0.25)),
+                      ("side-e", (x + sw / 2, y0, z - 0.25), (x + sw / 2 + 0.2, top, z + 0.25))):
+        parts.append(_box(f"frame-{n}", lo, hi, "far_plant"))
     for side, lx in (("w", x - sw / 2 + 0.6), ("e", x + sw / 2 - 0.6)):
         parts.append(_box(f"leg-{side}", (lx - 0.15, deck - 0.02, z - 0.15), (lx + 0.15, deck + lift - 0.18, z + 0.15),
                           "far_plant"))
-        parts.append(g.beam(f"brace-{side}", (lx, deck, z - 2.2), (lx, top, z - 0.26), 0.12, 0.12, "far_plant"))
+        parts.append(g.beam(f"brace-{side}", (lx, deck, z - 2.2), (lx, y0 - 0.1, z - 0.26), 0.12, 0.12, "far_plant"))
     # The wheelhouse at the stern, with a band of windows, a roof and a mast with a red light.
     cx = x - h + 2.0
     parts += [_box("wheelhouse", (cx - 1.5, deck - 0.02, z - 2.0), (cx + 1.5, deck + 2.4, z + 2.0), "cam_body"),
@@ -252,7 +259,11 @@ def buoy_parts(x: float, z: float) -> list[g.MeshData]:
     parts = [g.cylinder("float", (x, w + (BUOY_FREEBOARD - BUOY_DRAFT) / 2, z), BUOY_RADIUS,
                         BUOY_FREEBOARD + BUOY_DRAFT, 16, "crane"),
              g.cylinder("fender", (x, w + 0.33, z), BUOY_RADIUS + 0.05, 0.12, 16, "rail"),
-             _box("cabinet", (x - side / 2 - 0.05, w + lift - 0.05, z - side / 2 - 0.05),
+             # Open on all four sides (the translucent adverts show what is behind them, Spec revision 1): only a
+             # thin plate under the screens, on the posts, and one over them, under the beacon.
+             _box("plate-bottom", (x - side / 2 - 0.05, w + lift - 0.05, z - side / 2 - 0.05),
+                  (x + side / 2 + 0.05, w + lift, z + side / 2 + 0.05), "far_plant"),
+             _box("plate-top", (x - side / 2 - 0.05, top, z - side / 2 - 0.05),
                   (x + side / 2 + 0.05, top + 0.05, z + side / 2 + 0.05), "far_plant"),
              g.cylinder("beacon", (x, top + 0.17, z), 0.1, 0.24, 10, "neon_red")]
     for k, (dx, dz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):

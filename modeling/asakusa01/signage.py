@@ -307,7 +307,12 @@ def billboard(name: str, m: dict) -> g.Assembly:
     y1 = m["max"][1]
     w, h = BILLBOARD
     x, _, zc, yc, bottom = _billboard_at(m)
-    parts = [g.box("frame", (x, yc, zc), (0.08, h + 0.2, w + 0.2), "bldg_metal")]
+    # A border of four bars round the screen's rectangle, nothing behind it: the translucent advert shows the sky
+    # through (Spec revision 1). The bars are 0.1 m wide, as far as the old box stuck out, and 0.08 m deep.
+    parts = [g.box("frame-top", (x, bottom + h + 0.05, zc), (0.08, 0.1, w + 0.2), "bldg_metal"),
+             g.box("frame-bottom", (x, bottom - 0.05, zc), (0.08, 0.1, w + 0.2), "bldg_metal"),
+             *(g.box(f"frame-side-{k}", (x, yc, zc + d * (w + 0.1) / 2), (0.08, h, 0.1), "bldg_metal")
+               for k, d in enumerate((-1, 1)))]
     for k, z in enumerate((zc - w / 2 + 0.4, zc + w / 2 - 0.4)):
         parts.append(g.box(f"post-{k}", (x, (y1 + bottom) / 2, z), (0.2, bottom - y1, 0.2), "bldg_metal"))
     return g.Assembly("billboard", f"{name}-billboard", "nakamise", (0.0, 0.0, 0.0), parts,

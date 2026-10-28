@@ -230,6 +230,7 @@ def _rokku_at(b: dict[str, Any], parts: list[g.MeshData]) -> dict[str, Any]:
     centre = (lo[along] + hi[along]) / 2
     frame = (0.08 * scale, w + 0.2 * scale)                     # depth, length along the edge
     post = 0.2 * scale
+    rim = 0.1 * scale                                           # the border's width: how far the old box stuck out
     posts = (centre - w / 2 + 0.4 * scale, centre + w / 2 - 0.4 * scale)
 
     def plan(a: float, half_across: float, half_along: float) -> tuple[float, float, float, float]:
@@ -255,15 +256,20 @@ def _rokku_at(b: dict[str, Any], parts: list[g.MeshData]) -> dict[str, Any]:
 
     return {"w": w, "h": h, "yaw": yaw, "frame_at": at(mid, bottom + h / 2, centre),
             "face_at": at(mid + out * 0.06 * scale, bottom + h / 2, centre),
-            "frame_size": at(frame[0], h + 0.2 * scale, frame[1]),
+            "bars": [(name, at(mid, y, a), at(frame[0], bh, bl)) for name, y, a, bh, bl in (
+                ("top", bottom + h + rim / 2, centre, rim, frame[1]),
+                ("bottom", bottom - rim / 2, centre, rim, frame[1]),
+                ("side-0", bottom + h / 2, centre - (w + rim) / 2, h, rim),
+                ("side-1", bottom + h / 2, centre + (w + rim) / 2, h, rim))],
             "posts": [(at(mid, (base + bottom) / 2, a), at(post, bottom - base, post)) for a, base in zip(posts, bases)]}
 
 
 def rokku_frame(b: dict[str, Any], parts: list[g.MeshData]) -> list[g.MeshData]:
-    """A Rokku block's rooftop advert frame and its two posts (#288), named for the block (``<id>-frame``,
-    ``<id>-post-<k>``) so the far fittings' checks hold them to its roof."""
+    """A Rokku block's rooftop advert frame and its two posts (#288), named for the block (``<id>-frame-<bar>``,
+    ``<id>-post-<k>``) so the far fittings' checks hold them to its roof. The frame is a border of four bars round
+    the screen's rectangle, nothing behind it, so the translucent advert shows the sky through (Spec revision 1)."""
     at = _rokku_at(b, parts)
-    return [g.box(f"{b['id']}-frame", at["frame_at"], at["frame_size"], "bldg_metal"),
+    return [*(g.box(f"{b['id']}-frame-{n}", c, sz, "bldg_metal") for n, c, sz in at["bars"]),
             *(g.box(f"{b['id']}-post-{k}", c, s, "bldg_metal") for k, (c, s) in enumerate(at["posts"]))]
 
 

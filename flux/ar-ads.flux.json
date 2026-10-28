@@ -6,9 +6,9 @@
   "deployState": "../.resoloop/asakusa01/flux/ar-ads.json",
   "modules": [
     {
-      "name": "ar-ads",
-      "source": "ARAds.pg",
-      "module": "ARAds",
+      "name": "ar-ads-00",
+      "source": "ARAds00.pg",
+      "module": "ARAds00",
       "bindings": {
         "UseTestClock": {
           "target": "$member:ar-ads-use-test-clock.Value",
@@ -157,6 +157,29 @@
         "D02LineVisible": {
           "target": "$member:ar-shutter-nakamise-w4-1-line-f0-renderer.Enabled",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-01",
+      "source": "ARAds01.pg",
+      "module": "ARAds01",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D03ID": {
           "target": "$member:ar-shutter-nakamise-e1-4-display-id.Value",
@@ -289,6 +312,29 @@
         "D05LineVisible": {
           "target": "$member:ar-shutter-nakamise-e3-2-line-f0-renderer.Enabled",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-02",
+      "source": "ARAds02.pg",
+      "module": "ARAds02",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D06ID": {
           "target": "$member:ar-shutter-nakamise-e4-1-display-id.Value",
@@ -421,6 +467,29 @@
         "D08LineVisible": {
           "target": "$member:ar-billboard-back-w2-line-f0-renderer.Enabled",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-03",
+      "source": "ARAds03.pg",
+      "module": "ARAds03",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D09ID": {
           "target": "$member:ar-billboard-back-w3-display-id.Value",
@@ -553,6 +622,29 @@
         "D11LineVisible": {
           "target": "$member:ar-sponsor-0-line-visible.Value",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-04",
+      "source": "ARAds04.pg",
+      "module": "ARAds04",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D12ID": {
           "target": "$member:ar-sponsor-1-display-id.Value",
@@ -685,6 +777,29 @@
         "D14LineVisible": {
           "target": "$member:ar-rokku-1-line-f0-renderer.Enabled",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-05",
+      "source": "ARAds05.pg",
+      "module": "ARAds05",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D15ID": {
           "target": "$member:ar-rokku-2-display-id.Value",
@@ -817,6 +932,29 @@
         "D17LineVisible": {
           "target": "$member:ar-rokku-4-line-f0-renderer.Enabled",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-06",
+      "source": "ARAds06.pg",
+      "module": "ARAds06",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D18ID": {
           "target": "$member:ar-drone-01-display-id.Value",
@@ -949,6 +1087,29 @@
         "D20LineVisible": {
           "target": "$member:ar-drone-03-line-visible.Value",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-07",
+      "source": "ARAds07.pg",
+      "module": "ARAds07",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D21ID": {
           "target": "$member:ar-drone-04-display-id.Value",
@@ -1081,6 +1242,29 @@
         "D23LineVisible": {
           "target": "$member:ar-drone-06-line-visible.Value",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-08",
+      "source": "ARAds08.pg",
+      "module": "ARAds08",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D24ID": {
           "target": "$member:ar-drone-07-display-id.Value",
@@ -1213,6 +1397,29 @@
         "D26LineVisible": {
           "target": "$member:ar-adship-line-f0-renderer.Enabled",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-09",
+      "source": "ARAds09.pg",
+      "module": "ARAds09",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D27ID": {
           "target": "$member:ar-buoy-1-display-id.Value",
@@ -1345,6 +1552,29 @@
         "D29LineVisible": {
           "target": "$member:ar-buoy-3-line-visible.Value",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-10",
+      "source": "ARAds10.pg",
+      "module": "ARAds10",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D30ID": {
           "target": "$member:ar-buoy-4-display-id.Value",
@@ -1477,6 +1707,29 @@
         "D32LineVisible": {
           "target": "$member:ar-sky-ring-a-063-line-visible.Value",
           "mode": "drive"
+        }
+      }
+    },
+    {
+      "name": "ar-ads-11",
+      "source": "ARAds11.pg",
+      "module": "ARAds11",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:ar-ads-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:ar-ads-test-seconds.Value",
+          "mode": "source"
+        },
+        "PlaybackEnabled": {
+          "target": "$member:ar-ads-playback-enabled.Value",
+          "mode": "source"
+        },
+        "HoloTint": {
+          "target": "$member:ar-ads-holo-tint.Value",
+          "mode": "source"
         },
         "D33ID": {
           "target": "$member:ar-sky-ring-b-078-display-id.Value",

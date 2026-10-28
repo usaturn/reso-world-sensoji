@@ -20,7 +20,7 @@ Use `resoloop` as the only mutation interface for Resonite content in this proje
 
 - テスト: このディレクトリで `uv run pytest` を実行する
 - ワールド: asakusa01（トーキョーN◎VA のアサクサ、雷門〜仲見世〜宝蔵門）。所有キーは `asakusa01`、所有ルートスロットは `Asakusa01_Asakusa`（root slot key `root`）。slum02〜04 を含む所有範囲外のコンテンツは変更しない
-- `modeling/asakusa01/ar_displays.json` の mode を書き換えたら `uv run python -m modeling.asakusa01.pipeline world` を実行する（`flux/ARAds.pg` と `flux/ar-ads.flux.json` も同時に再生成される。apply 後は flux の再デプロイも必要）
+- `modeling/asakusa01/ar_displays.json` の mode を書き換えたら `uv run python -m modeling.asakusa01.pipeline world` を実行する（`flux/ARAds*.pg` と `flux/ar-ads.flux.json` も同時に再生成される。apply 後は flux の再デプロイも必要）
 - state ファイル: `.resoloop/asakusa01/state/asakusa01.json`。描画距離の確認用の目印は所有キー `asakusa01-range-test`、state `.resoloop/asakusa01/state/range-test.json` で、確認後に削除する
 - 設計: `docs/superpowers/specs/2026-10-10-asakusa01-nova-asakusa-design.md`（create-reso-world）
 - 進捗と次の作業: create-reso-world の Issue #69（https://github.com/usaturn/create-reso-world/issues/69）。作業を始める前に読み、終えたらチェックと「次の作業」を更新する

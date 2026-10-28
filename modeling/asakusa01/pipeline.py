@@ -381,7 +381,7 @@ def main() -> None:
     args = p.parse_args()
     if args.target == "world":
         write(build_world_manifest(), CONTENT_DIR / WORLD_NAME)
-        # flux/ARAds.pg drives what ar_displays.json says (mode, DisplayID): regenerate it with the manifest so a
+        # flux/ARAds*.pg drive what ar_displays.json says (mode, DisplayID): regenerate it with the manifest so a
         # mode edited there cannot reach the material and leave the old Flux driving the old mode.
         ar_runtime.main()
     else:

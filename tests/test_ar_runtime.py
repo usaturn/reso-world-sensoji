@@ -64,8 +64,10 @@ def test_world_extension_binds_each_device_to_its_own_layers():
     doc = _doc()
     before = deepcopy(doc)
     ar_runtime.extend_world_manifest(doc, screens, registry)
-    artifacts = ar_runtime.make_flux_artifacts(screens, registry)
-    bindings = json.loads(artifacts["flux/ar-ads.flux.json"])["modules"][0]["bindings"]
+    artifacts = ar_runtime.make_flux_artifacts(screens, registry, devices_per_module=1)
+    bindings = {}
+    for module in json.loads(artifacts["flux/ar-ads.flux.json"])["modules"]:
+        bindings |= module["bindings"]
     nodes = {n["slot"]["key"]: n for n in _walk(doc)}
     named = {n["slot"]["name"]: n for n in _walk(doc)}
     components = [c for n in _walk(doc) for c in n.get("components", [])]
@@ -131,3 +133,24 @@ def test_world_extension_binds_each_device_to_its_own_layers():
     assert "rotation" not in sky["slot"]
     spinners = [c for c in sky["components"] if c["type"] == "FrooxEngine.Spinner"]
     assert [s["fields"] for s in spinners] == [{"_target": "$slot-member:ar-sky-a.Rotation", "_speed": [0.0, 9.0, 0.0]}]
+
+
+def test_flux_modules_keep_every_device_whole_when_the_last_chunk_is_partial():
+    # 3 devices at 2 per module: modules of 2 and 1. Dropping the partial chunk, or splitting a device's ID binding
+    # from its outputs, would leave an advert dark with no error.
+    screens = [Screen(f"s{i}", "sky", "Asakusa01_Backdrop", (float(i), 0.0, 0.0), 6.0, 3.0,
+                      (Face((0.0, 0.0, 0.0), 0.0),)) for i in range(3)]
+    registry = {"schemaVersion": 1, "displays": [
+        {"device": f"s{i}", "displayID": i, "mode": ("crossfade", "dissolve", "neon-wipe")[i]} for i in range(3)]}
+    modules = json.loads(ar_runtime.make_flux_artifacts(screens, registry, devices_per_module=2)[
+        "flux/ar-ads.flux.json"])["modules"]
+    controls = {name for name, _, _, _ in ar_runtime.CONTROLS}
+    assert len(modules) == 2
+    seen = []
+    for module in modules:
+        assert controls <= module["bindings"].keys()    # each module is self-contained: it declares the controls
+        device_ports = module["bindings"].keys() - controls
+        ids = sorted(port[:3] for port in device_ports if port.endswith("ID"))
+        assert {port[:3] for port in device_ports} == set(ids)    # every output sits with its device's ID binding
+        seen += ids
+    assert seen == ["D00", "D01", "D02"]

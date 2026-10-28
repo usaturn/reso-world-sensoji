@@ -66,8 +66,6 @@ ATLASES: dict[str, Atlas] = {
     "holo-sponsors": Atlas("holo-sponsors", (1024, 1024), (1, 4)),   # 1024 x 256 cells, 4:1; the last is spare
     "holo-prices": Atlas("holo-prices", (1024, 512), (2, 4)),        # 512 x 128 cells, 4:1 price tags (B4)
 }
-SPRITES = ({f"ad-square-{k}": (1024, 1280) for k in range(1, 9)}
-           | {f"ad-wide-{k}": (1024, 1280) for k in (1, 2, 3)})
 STRIPS = {
     "ticker": (8192, 128),
     "band-kaminarimon": (2048, 128),

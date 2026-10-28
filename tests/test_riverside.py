@@ -1,5 +1,6 @@
 """River adverts (stage 6, Spec 5.2): an advert ship and advert buoys afloat south of the parapet, their LED screens
-showing whole sprite frames towards the levee, and the forest across the river (r11) still in view from V6."""
+showing whole sprite frames towards the levee, and the forest across the river (r11) still in view from V6. #288: the
+screens are AR advert devices (``riverside.river_screens``) on the hulls and floats."""
 import math
 
 import numpy as np
@@ -8,8 +9,9 @@ import pytest
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import riverside, signs
 from modeling.asakusa01 import layout
+from modeling.asakusa01.ar_screens import normal
 from modeling.asakusa01.layout import PROMENADE_TOP, RIVER_Z, build_layout
-from modeling.asakusa01.materials import MATERIALS
+from tests import ar_faces
 from tests.test_wa import _paired_edges
 
 # Share of the V6 rays reaching the forest that the river adverts may stop. r11: the ship hides the same area as before,
@@ -23,57 +25,30 @@ def _adverts():
 
 
 def _screens():
-    return [a for a in _adverts() if a.meta.get("parent")]
+    screens = ar_faces.of("adship", "buoy")
+    assert {s.parent for s in screens} == {name for name, *_ in (riverside.ADSHIP, *riverside.BUOYS)}
+    return screens
 
 
 def test_adverts_float_on_the_river_clear_of_the_parapet():
     # Hulls and floats cross the water surface; nothing comes within RIVER_CLEAR of the parapet's river face (the
-    # rail and the steps stay free) or leaves the river.
+    # rail and the steps stay free) or leaves the river, the screens' faces included.
     data = build_layout()
     parapet = data["levee"]["parapet"]["min"][2]
     for a in _adverts():
         lo, hi = g.bounds(a.parts)
         assert hi[2] <= parapet - riverside.RIVER_CLEAR and lo[2] >= RIVER_Z[0] + 10.0, a.name
-        if not a.meta.get("parent"):
-            centre = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
-            assert lo[1] < riverside.water_level(*centre) < hi[1], a.name
-
-
-def _front(part):
-    """A screen board's front face as {uv: corner} and its outward normal: of the two faces carrying all four UV
-    corners, the one where U runs to the right and V up for a viewer facing it (the back reads mirrored)."""
-    for f in part.faces:
-        face = {part.uv[i]: part.vertices[i] for i in f}
-        if len(face) != 4:
-            continue
-        p00, p10, p01 = face[(0.0, 0.0)], face[(1.0, 0.0)], face[(0.0, 1.0)]
-        normal = g.face_normal([part.vertices[i] for i in f])
-        if g.dot(g.cross(g.sub(p01, p00), g.sub(p10, p00)), normal) > 0:
-            return face, normal
-    raise AssertionError(f"{part.name}: no face reads left to right")
-
-
-def test_screens_show_whole_frames_undistorted():
-    # A sprite material steps whole frames over faces mapping the full 0..1 UV range; the face's width over height
-    # matches one frame of the sheet, so the advert is neither cut nor stretched.
-    for a in _screens():
-        for p in a.parts:
-            spec = MATERIALS[p.material]
-            assert spec.sprite and spec.image in signs.RIVER_ADS, p.name
-            assert {uv for uv in p.uv} == {(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)}, p.name
-            face, _ = _front(p)
-            width = math.dist(face[(0.0, 0.0)], face[(1.0, 0.0)])
-            height = math.dist(face[(0.0, 0.0)], face[(0.0, 1.0)])
-            cols, rows = spec.sprite[:2]
-            frame = (signs.RIVER_SPRITE[0] / cols) / (signs.RIVER_SPRITE[1] / rows)
-            assert math.isclose(width / height, frame, rel_tol=1e-6), p.name
+        centre = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
+        assert lo[1] < riverside.water_level(*centre) < hi[1], a.name
+    for q in ar_faces.quads(_screens()):
+        lo, hi = g.bounds([q])
+        assert hi[2] <= parapet - riverside.RIVER_CLEAR and lo[2] >= RIVER_Z[0] + 10.0, q.name
 
 
 def test_every_screen_has_a_face_towards_the_levee():
     # The promenade is north of the river: each screen shows a face whose front looks north, reading left to right.
-    for a in _screens():
-        normals = [_front(p)[1] for p in a.parts]
-        assert any(n[2] > 0.99 for n in normals), a.name
+    for s in _screens():
+        assert any(normal(f.yaw)[2] > 0.99 for f in s.faces), s.key
 
 
 def test_adverts_are_closed_outward_shells():
@@ -129,7 +104,7 @@ def test_the_forest_across_the_river_stays_in_view_from_v6():
     with np.errstate(divide="ignore"):
         t_water = np.where(dirs[:, 1] < 0, (water - origin[1]) / dirs[:, 1], np.inf)
     seen = np.isfinite(t_forest) & (t_forest < t_water)
-    boxes = [g.bounds([p]) for a in _adverts() for p in a.parts]
+    boxes = [g.bounds([p]) for a in _adverts() for p in a.parts] + [g.bounds([q]) for q in ar_faces.quads(_screens())]
     t_ads = _hits(origin, dirs, np.array([lo for lo, _ in boxes]), np.array([hi for _, hi in boxes])).min(axis=1)
     hidden = seen & (t_ads < t_forest)
     assert seen.sum() > 1000
@@ -152,6 +127,7 @@ def test_flotsam_floats_in_the_river_clear_of_the_adverts():
     data = build_layout()
     (flot,) = [a for a in riverside.river_flotsam(data) if a.name == "river-flotsam"]
     boxes = [g.bounds([a_p]) for a in riverside.river_adverts(data) for a_p in a.parts]
+    boxes += [g.bounds([q]) for q in ar_faces.quads(_screens())]          # #288: the screens' faces
     assert flot.parts
     for p in flot.parts:
         lo, hi = g.bounds([p])

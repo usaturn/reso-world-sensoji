@@ -4,7 +4,8 @@ A two-storey gate (二重門) about 1.2 times the real one: five bays on three r
 the middle bay, guardian bays behind screens on the south face, a skirt roof around the lower storey, a
 balcony with a railing, and a hip-and-gable roof (入母屋造) on the upper storey. The great sandals (大わらじ)
 hang on the north face. The lanterns are their own object. Stage 4 adds the cameras, the eave LEDs and the
-sponsors' holograms over the street south of the gate (A3), each hung on the gate.
+sponsors' holograms over the street south of the gate (A3), each hung on the gate (#288: AR devices,
+``sponsor_screens``).
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from typing import Any
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import fittings, signage
 from modeling.asakusa01 import wa
+from modeling.asakusa01.ar_screens import Screen, device, two_sided
 from modeling.asakusa01.layout import centre_x
 from modeling.asakusa01.sectors import register
 
@@ -32,8 +34,9 @@ GABLE = 10.5
 LANTERN_H, LANTERN_R = 4.6, 1.75
 SANDAL = (1.8, 5.4)             # width, height
 VERMILION = "wa_vermilion"
-SPONSOR_W = 4.8         # the sponsors' holo panels (4:1): their centre height, distance south of the gate, offsets
+SPONSOR_W = 4.8         # the sponsors' holo panels (2:1): their centre height, distance south of the gate, offsets
 SPONSOR_Y, SPONSOR_OUT = 13.0, 3.2
+SPONSOR_DEPTH = 0.02    # their front and back faces stand this far apart (the old boards' thickness)
 SPONSOR_DX = (-5.4, 0.0, 5.4)
 
 
@@ -171,16 +174,15 @@ def sandal_parts(m: dict[str, Any]) -> list[g.MeshData]:
     return parts
 
 
-SPONSOR_MATS = ("holo_sponsor", "holo_sponsor_2", "holo_sponsor_3")
-
-
-def sponsor_parts(m: dict[str, Any]) -> list[g.MeshData]:
+def sponsor_screens(m: dict[str, Any]) -> list[Screen]:
     """Stage 4b: the sponsors' holograms over the end of Nakamise, above the lower roof (Spec 5.2: a cultural
-    asset as a corporate billboard), one panel per sponsor of ``signage.SPONSORS``."""
+    asset as a corporate billboard), one per sponsor of ``signage.SPONSORS``. #288: AR advert devices hung on the
+    gate, a face to the south and one to the north (read from the precinct too)."""
     y0, z0 = m["min"][1], m["min"][2]
-    return [signage.board(f"sponsor-{k}", (centre_x(m) + dx, y0 + SPONSOR_Y, z0 - SPONSOR_OUT), SPONSOR_W,
-                          SPONSOR_W / 2, 180.0, (0.0, 0.0, 1.0, 1.0), mat, depth=0.02)
-            for k, (dx, mat) in enumerate(zip(SPONSOR_DX, SPONSOR_MATS, strict=True))]
+    return [device(f"sponsor-{k}", "sponsor", "hozomon",
+                   two_sided((centre_x(m) + dx, y0 + SPONSOR_Y, z0 - SPONSOR_OUT), 180.0, SPONSOR_DEPTH),
+                   SPONSOR_W, SPONSOR_W / 2)
+            for k, dx in enumerate(SPONSOR_DX)]
 
 
 @register("hozomon")
@@ -202,5 +204,4 @@ def hozomon_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             band,
             g.Assembly("sandals", "hozomon-sandals", "hozomon", origin, sandal_parts(m), {"masses": []}),
             g.Assembly("leds", "hozomon-leds", "hozomon", origin, fittings.eave_leds(parts, "led"), dict(meta)),
-            g.Assembly("holo", "hozomon-sponsors", "hozomon", origin, sponsor_parts(m), dict(meta)),
             *cameras]

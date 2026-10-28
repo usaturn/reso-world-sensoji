@@ -1,4 +1,3 @@
-import hashlib
 import json
 
 import pytest
@@ -63,6 +62,8 @@ def no_lights(monkeypatch):
     # The fixture bundles hold no buildings to hang the layout's lights on; attach_lights has its own tests.
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])   # nor traffic slots (test_traffic.py)
+    # nor the AR devices' parents (test_ar_runtime.py)
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
 
 
 @pytest.fixture
@@ -195,12 +196,12 @@ def test_a_light_without_its_owner_is_an_error(bundles):
 
 
 TICKER = "mat_material_Asakusa01_ticker_0a1b2c3d"
-AD = "mat_material_Asakusa01_ad_square_1_4e5f6a7b"
+AD = "mat_material_Asakusa01_offering_screen_4e5f6a7b"     # a sprite sheet (#288: the adverts are AR devices)
 HOLO = "mat_material_Asakusa01_holo_text_8c9d0e1f"
 
 
 def _add_signs(bundles):
-    """The first bundle gets a ticker, a sprite advert and a hologram material, as the exporter writes them."""
+    """The first bundle gets a ticker, a sprite sheet and a hologram material, as the exporter writes them."""
     path = bundles / f"{SECTORS[0]}-v1" / "model.apply.json"
     bundle = json.loads(path.read_text(encoding="utf-8"))
     renderer = bundle["children"][0]["components"][1]
@@ -215,7 +216,7 @@ def _add_signs(bundles):
 
 def test_sign_materials_become_unlit_and_get_their_drivers(bundles):
     # Unlit signs keep their texture under a new key; a scrolling one gets a Panner2D on its TextureOffset and a
-    # sprite advert an atlas, an animator and a clock. The driven members are not declared on the material.
+    # sprite sheet an atlas, an animator and a clock. The driven members are not declared on the material.
     # Opaque signs write depth; an additive hologram does not (it would hide what is behind its black).
     _add_signs(bundles)
     doc = pipeline.build_world_manifest(bundles, build_layout())
@@ -232,7 +233,7 @@ def test_sign_materials_become_unlit_and_get_their_drivers(bundles):
     panner = comps[f"ul_{TICKER}-panner"]
     assert panner["type"] == "FrooxEngine.Panner2D" and panner["fields"]["_target"] == f"$member:ul_{TICKER}.TextureOffset"
     atlas, animator, clock = (comps[f"ul_{AD}-{s}"] for s in ("atlas", "animator", "clock"))
-    cols, rows, frames, _seconds = MATERIALS["ad_square_1"].sprite
+    cols, rows, frames, _seconds = MATERIALS["offering_screen"].sprite
     assert atlas["fields"] == {"GridSize": [cols, rows], "GridFrames": frames}
     assert animator["fields"]["OffsetField"] == f"$member:ul_{AD}.TextureOffset"
     assert animator["fields"]["AtlasInfo"] == f"$component:ul_{AD}-atlas"
@@ -292,64 +293,3 @@ def test_a_world_without_signs_is_left_as_it_was(bundles, monkeypatch):
     doc = pipeline.build_world_manifest(bundles, build_layout())
     monkeypatch.setattr(pipeline, "unlit_materials", lambda doc: None)
     assert pipeline.build_world_manifest(bundles, build_layout()) == doc
-
-
-def test_advert_content_changes_refresh_texture_and_display_mesh_without_rekeying_the_world(bundles):
-    # S: reusing either old asset key can silently keep the old image/geometry in Resonite's saved state.
-    # Removing content versioning, guessing provider names, or rekeying every asset must fail this regression.
-    directory = bundles / f"{SECTORS[0]}-v1"
-    path = directory / "model.apply.json"
-    bundle = json.loads(path.read_text(encoding="utf-8"))
-    sources = {"sheet_data": ("panel.png", "texture"), "panel_data": ("panel.mesh.json", "mesh"),
-               "housing_data": ("housing.mesh.json", "mesh")}
-    for key, (source, kind) in sources.items():
-        bundle["assets"][key] = {"kind": kind, "source": source}
-        (directory / source).write_bytes(f"old {key}".encode())
-    bundle["children"].append({
-        "slot": {"key": "housing", "name": "river-buoy-7"},
-        "components": [{"key": "housing_renderer", "type": "FrooxEngine.MeshRenderer",
-                        "fields": {"Mesh": "$component:housing_geometry", "Materials": ["$component:mat_shared"]}}],
-        "children": [{"slot": {"key": "display", "name": "display"}, "components": [
-            {"key": "display_renderer", "type": "FrooxEngine.MeshRenderer",
-             "fields": {"Mesh": "$component:display_geometry", "Materials": [f"$component:{AD}"]}}]}],
-    })
-    bundle["children"][1]["children"].append({
-        "slot": {"key": "display_providers", "name": "providers"}, "components": [
-            {"key": AD, "type": "FrooxEngine.PBS_Metallic",
-             "fields": {**MAT, "AlbedoTexture": "$component:image_provider"}},
-            {"key": "image_provider", "type": "FrooxEngine.StaticTexture2D", "fields": {"URL": "$asset:sheet_data"}},
-            {"key": "display_geometry", "type": "FrooxEngine.StaticMesh", "fields": {"URL": "$asset:panel_data"}},
-            {"key": "housing_geometry", "type": "FrooxEngine.StaticMesh", "fields": {"URL": "$asset:housing_data"}},
-        ],
-    })
-    path.write_text(json.dumps(bundle), encoding="utf-8")
-    layout = build_layout()
-    before = pipeline.build_world_manifest(bundles, layout)
-    for key, (source, _kind) in sources.items():
-        (directory / source).write_bytes(f"new {key}".encode())
-    after = pipeline.build_world_manifest(bundles, layout)
-    old_components = {c["key"]: c for c in _components(before)}
-    new_components = {c["key"]: c for c in _components(after)}
-    selected_before, selected_after = set(), set()
-    providers = {"image_provider", "display_geometry", "housing_geometry"}
-    for provider, asset in (("image_provider", "sheet_data"), ("display_geometry", "panel_data"),
-                            ("housing_geometry", "housing_data")):
-        old_ref = old_components[provider]["fields"]["URL"]
-        new_ref = new_components[provider]["fields"]["URL"]
-        assert new_ref != old_ref
-        for doc, ref, version in ((before, old_ref, "old"), (after, new_ref, "new")):
-            expected_key = f"{asset}_sha256_{hashlib.sha256(f'{version} {asset}'.encode()).hexdigest()}"
-            assert ref == f"$asset:{expected_key}"
-            assert doc["assets"][expected_key] == bundle["assets"][asset] | {
-                "source": f"{SECTORS[0]}-v1/{sources[asset][0]}"}
-        selected_before.add(old_ref.removeprefix("$asset:"))
-        selected_after.add(new_ref.removeprefix("$asset:"))
-    assert _keys(before, []) == _keys(after, [])
-    assert {k: c for k, c in old_components.items() if k not in providers} == {
-        k: c for k, c in new_components.items() if k not in providers}
-    unrelated = {k: a for k, a in after["assets"].items() if k not in selected_after}
-    assert unrelated == {k: a for k, a in before["assets"].items() if k not in selected_before}
-    for key in ("tex_stone", "mesh_a"):
-        assert unrelated[key] == bundle["assets"][key] | {
-            "source": f"{SECTORS[0]}-v1/{bundle['assets'][key]['source']}"}
-    assert pipeline.build_world_manifest(bundles, layout) == after

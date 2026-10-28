@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from modeling.asakusa01 import PROJECT_ROOT
+from modeling.asakusa01 import PROJECT_ROOT, ar_displays, ar_runtime, ar_screens
 from modeling.asakusa01.geometry import rotate_y
 from modeling.asakusa01.layout import build_layout
 from modeling.asakusa01.lights import lights as layout_lights
@@ -230,58 +230,6 @@ def unlit_materials(doc: dict[str, Any]) -> None:
                 component["fields"] = _rewrite_references(component.get("fields", {}), {}, renames)
 
 
-def version_advert_assets(doc: dict[str, Any], bundle_dir: Path) -> None:
-    """Give advert images and display meshes content keys instead of inheriting old saved asset URLs.
-
-    Follow the converted material and renderer references, not exporter filenames/provider names. Only
-    asset keys and their references change; slots, components and source paths remain stable. This is a
-    recovery path for stale asset state, not a fix for ResoLoop's saved-URL migration itself.
-    """
-    nodes = list(_walk(doc))
-    components = {c["key"]: c for node in nodes for c in node.get("components", [])}
-    parents = {id(child): node for node in nodes for child in node.get("children", [])}
-    adverts: set[str] = set()
-    selected: set[str] = set()
-
-    def add_provider_asset(reference: Any) -> None:
-        if not isinstance(reference, str) or not reference.startswith("$component:"):
-            return
-        provider = components.get(reference[len("$component:"):], {})
-        url = provider.get("fields", {}).get("URL", "")
-        if isinstance(url, str) and url.startswith("$asset:"):
-            selected.add(url[len("$asset:"):])
-
-    for key, component in components.items():
-        match = MATERIAL_KEY.search(key)
-        if (component.get("type") == UNLIT and match and match.group(1) in MATERIALS
-                and match.group(1).startswith(("ad_", "far_ad_", "holo_sponsor"))):
-            adverts.add(f"$component:{key}")
-            add_provider_asset(component.get("fields", {}).get("Texture"))
-    for node in nodes:
-        for component in node.get("components", []):
-            fields = component.get("fields", {})
-            if component.get("type") != "FrooxEngine.MeshRenderer" or not any(
-                    material in adverts for material in fields.get("Materials", [])):
-                continue
-            add_provider_asset(fields.get("Mesh"))
-            parent = parents.get(id(node), {})
-            if re.fullmatch(r"river-(?:adship|buoy-[0-9]+)", parent.get("slot", {}).get("name", "")):
-                for housing in parent.get("components", []):
-                    if housing.get("type") == "FrooxEngine.MeshRenderer":
-                        add_provider_asset(housing.get("fields", {}).get("Mesh"))
-    renames: dict[str, str] = {}
-    for key in selected:
-        asset = doc["assets"][key]
-        source = asset.get("source", "")
-        if asset.get("kind") in ("texture", "mesh") and source and "://" not in source:
-            digest = hashlib.sha256((Path(bundle_dir) / source).read_bytes()).hexdigest()
-            renames[key] = f"{key}_sha256_{digest}"
-    if renames:
-        doc["assets"] = {renames.get(key, key): asset for key, asset in doc["assets"].items()}
-        for component in components.values():
-            component["fields"] = _rewrite_references(component.get("fields", {}), renames, {})
-
-
 def attach_lights(children: list[dict[str, Any]], specs: list[dict[str, Any]]) -> None:
     """Put one ``FrooxEngine.Light`` slot per spec under the slot named by its owner (Spec 6.2)."""
     owners: dict[str, dict[str, Any]] = {}
@@ -395,7 +343,7 @@ def build_world_manifest(bundle_dir: Path = CONTENT_DIR, layout: dict[str, Any] 
     share_meshes(doc, bundle_dir)
     vertex_colour_materials(doc)
     unlit_materials(doc)
-    version_advert_assets(doc, bundle_dir)
+    ar_runtime.extend_world_manifest(doc, ar_screens.screens(layout), ar_displays.load_registry())
     tests = [{"name": "root-exists", "assertions": [{"target": "$slot:root", "exists": True}]},
              {"name": "colliders-exist", "assertions": [{"target": "$slot:colliders", "exists": True}]}]
     tests += [{"name": f"sector-{s}-exists", "assertions": [{"target": f"$slot:sector-{s}", "exists": True}]}
@@ -433,6 +381,9 @@ def main() -> None:
     args = p.parse_args()
     if args.target == "world":
         write(build_world_manifest(), CONTENT_DIR / WORLD_NAME)
+        # flux/ARAds.pg drives what ar_displays.json says (mode, DisplayID): regenerate it with the manifest so a
+        # mode edited there cannot reach the material and leave the old Flux driving the old mode.
+        ar_runtime.main()
     else:
         write(build_range_manifest(), CONTENT_DIR / RANGE_NAME)
 

@@ -12,8 +12,10 @@ Stage 6 dresses the boxes (Spec 4.2, 5.1-1) while keeping their layout footprint
 water tanks on the mid-rise. Every fitting stays on its own box's roof, below the box's ``headroom`` (the layout keeps
 the Tokyo Tower corridor and the Sky Tree over the Hozomon clear), and draws from a string seed of its box.
 
-Wave 2 hangs the giant LED adverts (Spec 4.2 全周, 5.1-1): one sprite-sheet screen (``far_ads.py``) on the wall
-of each tower in ``ADS``, on the face that looks towards the site, standing ``AD_PROUD`` off it.
+Wave 2 hung the giant LED adverts (Spec 4.2 全周, 5.1-1) on the wall of each tower in ``SKY_ADS`` that looks towards the
+site, and stage 7 the Rokku blocks' big screens. #288 makes them AR advert devices (``ar_screens``) and moves them: the
+towers' adverts float over their roofs, turning (``sky_screen``), and the Rokku blocks' stand on their roofs on a frame
+like ``signage.billboard``'s (``rokku_screen``, ``rokku_frame``).
 """
 from __future__ import annotations
 
@@ -23,15 +25,15 @@ import random
 from typing import Any
 
 from modeling.asakusa01 import SEED
-from modeling.asakusa01 import cards, far_ads
+from modeling.asakusa01 import cards
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import shapes
+from modeling.asakusa01.ar_screens import SKY_SPIN, Screen, device, single, two_sided
 from modeling.asakusa01.layout import (AVENUE_ACROSS, AVENUE_HALF, AVENUE_SLOPE, AVENUE_Z0, PARK_PATH_LIFT,
                                       SKYTREE, lawn_y, park_edge_z)
-from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.props import MESHY_DIR, PROXY
 from modeling.asakusa01.sectors import register
-from modeling.asakusa01.signage import board
+from modeling.asakusa01.signage import BILLBOARD
 
 ROOF_HEADROOM = 40.0           # roof fittings rise at most this far above a box outside the view wedges
 CAP = 1.2                      # roof slab (parapet) on top of a high-rise
@@ -39,7 +41,7 @@ SETBACK_MIN_H = 140.0          # only towers taller than this may step back
 TOWER_FACADES = (("far_glass", 0.45), ("far_ribbon", 0.35), ("far_grid", 0.2))
 TANK_SHARE = 0.4               # mid-rise blocks with a water tank on the roof
 
-# Wave 2: the towers that carry a giant advert, and its sheet. They hang only where the whole screen is seen from the
+# Wave 2: the towers that carry a giant advert. They hung only where the whole screen is seen from the
 # walkable area against the real buildings (part bounding boxes; test_backdrop casts the rays). No tower north, east or
 # west of the site qualifies (its own buildings and the north-bank mid-rise hide them), so all of them face the site
 # from across the river. r11 (R-12): the seven on the ring-a towers inside Mayoigamori's footprint went with their
@@ -48,21 +50,30 @@ TANK_SHARE = 0.4               # mid-rise blocks with a water tank on the roof
 # their adverts went (the user accepted fewer adverts). r13 決めたこと 13: no tower stands across the river any more, so
 # ring-b-072's advert went with it; three hang on high-rises north of the river instead, east and west of the site,
 # which the promenade sees (its points out to the lookouts count as walkable since 決めたこと 3): ring-a-019 from X 100,
-# ring-a-063 from the west lookout, ring-b-078 from X -100. They show the three sheets no screen used.
-ADS: tuple[tuple[str, str], ...] = (
-    ("ring-a-019", "far_ad_wide_1"),
-    ("ring-a-063", "far_ad_tall_3"),
-    ("ring-b-078", "far_ad_wide_2"),
-)
-# Stage 7 (D): the Rokku blocks (layout ``led``) show a big LED screen on the face towards the site (Spec 4.2 東の
-# 大型 LED 画面). Stage 1 left a bare ``led`` panel there, a blank white plane from the levee; the screens hang like
-# the giant adverts (two Rokku campaigns of ``far_ads``, the casino and Terraware ones besides).
-ROKKU_SCREENS = {"rokku-1": "far_ad_rokku_wide", "rokku-2": "far_ad_rokku_tall", "rokku-3": "far_ad_wide_3",
-                 "rokku-4": "far_ad_tall_2"}
-AD_PROUD = 0.05                # the screen's face stands this far off its wall
-AD_DEPTH = 0.03                # thickness of the screen (its back stays off the wall)
-AD_WIDE_SHARE = 0.85           # a wide screen spans this share of its wall; at most half the wall's height
-AD_TALL_SHARE = 0.55           # a tall screen is this share of its wall wide; at most 0.6 of the wall's height
+# ring-a-063 from the west lookout, ring-b-078 from X -100. #288 (Spec 4.5): the adverts float over the towers instead,
+# in this (DisplayID) order, SKY_SCALE times their wall size, their lower edge SKY_CLEAR over the tower's highest roof
+# fitting, turning SKY_SPIN degrees a second about the vertical through the tower's middle. Spec 4.5 moves one sideways
+# if its turning disc reaches into a view wedge (V2's Sky Tree, V7's Tokyo Tower corridor): none does (offset 0 m for
+# all three; test_backdrop's V2 and V7 checks see the discs).
+SKY_ADS = ("ring-a-019", "ring-a-063", "ring-b-078")
+SKY_SCALE = 1.5
+SKY_CLEAR = 10.0
+# Stage 7 (D): the Rokku blocks (layout ``led``) showed a big LED screen on the face towards the site (Spec 4.2 東の
+# 大型 LED 画面). #288 (Spec 4.5): it stands on the roof instead, a little in from the roof's edge on that side, on a
+# frame and two posts shaped like ``signage.billboard``'s (scaled to the screen): 2:1, as wide as the wall screen was or
+# ROKKU_EDGE_SHARE of the edge, whichever is less, its lower edge ROKKU_LIFT over the roof, clear of the roof fittings.
+ROKKU_EDGE_SHARE = 0.8
+ROKKU_LIFT = 2.0
+FITTING_CLEAR = 0.5            # the rooftop advert's frame and posts keep this far off the roof fittings in plan
+# Where a roof fitting stands under the advert, its lower edge clears the fitting by this much instead. Only rokku-4's
+# plant room (along its whole west edge, 6.5 m tall) does: at ROKKU_LIFT over it, the advert's lower 1.5 m hid behind
+# rokku-2's rooftop advert from every walkable viewpoint (test_backdrop's view rays); at 4 m it shows whole from the
+# promenade (X -250). Its lower edge is 10.5 m over its roof, not Spec 4.5's 2 m (recorded in #288's Task 3 report).
+ROKKU_LIFT_OVER_FITTINGS = 4.0
+AD_ASPECT = 2.0                # every creative frame is 2:1 (512 x 256 px)
+AD_DEPTH = 0.03                # a sky advert's front and back faces stand this far apart
+AD_WIDE_SHARE = 0.85           # the wall screens spanned this share of their wall; at most half the wall's height
+BACKDROP_SLOT = "Asakusa01_Backdrop"    # the sector's Slot (``pipeline``): the parent of the far adverts' devices
 SKYTREE_ASSET = "skytree"      # #93: assets/meshy/skytree, the Meshy web app's N◎VA Sky Tree
 SKYTREE_PLAN = 0.716           # finish.py --plan-scale: its 181.5 m base squeezed to the procedural trunk's 130 m
 # Heights (m, on the finished model) of its two decks. The V2 checks guard the trunk, not the decks (stage 1's decks
@@ -189,29 +200,111 @@ def facing(b: dict[str, Any]) -> str:
     return max(FACES, key=lambda k: -(FACES[k][0][0] * cx + FACES[k][0][1] * cz))
 
 
-def ad_screen(b: dict[str, Any], parts: list[g.MeshData], material: str, suffix: str = "ad") -> g.MeshData:
-    """A giant advert on the taller wall (the base or the body) of a tower: centred on the face towards the site,
-    its top a little below the wall's top, the frame's aspect (2:1 wide, 1:2 tall), front ``AD_PROUD`` off the wall
-    and its U running to the right as seen from outside."""
+def wall_advert(b: dict[str, Any], parts: list[g.MeshData]) -> tuple[float, float]:
+    """The size (width, height) of the 2:1 advert that hung on the taller wall (the base or the body) of a tower or a
+    Rokku block, on its face towards the site (wave 2, stage 7): what #288's sky and rooftop adverts are sized by."""
     walls = [g.bounds([p]) for p in parts if p.name in (f"{b['id']}-body", f"{b['id']}-base")]
     lo, hi = max(walls, key=lambda w: w[1][1] - w[0][1])
+    span = hi[0] - lo[0] if facing(b) in "ns" else hi[2] - lo[2]
+    w = min(AD_WIDE_SHARE * span, 0.5 * (hi[1] - lo[1]) * AD_ASPECT)
+    return w, w / AD_ASPECT
+
+
+FITTINGS = ("plant", "mast", "beacon", "cooling", "tank")      # a far box's roof fittings (``_roof``, ``midrise_parts``)
+
+
+def _rokku_at(b: dict[str, Any], parts: list[g.MeshData]) -> dict[str, Any]:
+    """Where a Rokku block's rooftop advert stands: ``signage.billboard``'s shape scaled to the screen (``scale``),
+    centred on the roof's edge towards the site and ``0.7 * scale`` in from it. Where a roof fitting comes within
+    FITTING_CLEAR of the frame or the posts in plan (rokku-4's plant room runs along its whole west edge), the screen
+    rises until its lower edge is ROKKU_LIFT_OVER_FITTINGS over the highest such fitting, and a post over a fitting
+    stands on it."""
     side = facing(b)
     (nx, nz), yaw = FACES[side]
-    span = hi[0] - lo[0] if side in "ns" else hi[2] - lo[2]
-    height = hi[1] - lo[1]
-    fw, fh = far_ads.frame_size(MATERIALS[material].image)
-    if fw >= fh:
-        w = AD_WIDE_SHARE * span
-        w = min(w, 0.5 * height * fw / fh)
-    else:
-        w = AD_TALL_SHARE * span
-        w = min(w, 0.6 * height * fw / fh)
-    h = w * fh / fw
-    top = hi[1] - max(3.0, 0.04 * height)
-    x = (lo[0] + hi[0]) / 2 if side in "ns" else (hi[0] if side == "e" else lo[0]) + AD_PROUD * nx
-    z = (lo[2] + hi[2]) / 2 if side in "ew" else (hi[2] if side == "n" else lo[2]) + AD_PROUD * nz
-    return board(f"{b['id']}-{suffix}", (x, top - h / 2, z), w, h, yaw, (0.0, 0.0, 1.0, 1.0), material,
-                 depth=AD_DEPTH)
+    across, along = (2, 0) if side in "ns" else (0, 2)          # the axes of the edge's normal and of the edge
+    out = nz if side in "ns" else nx                            # +1: the edge is the box's high side on ``across``
+    lo, hi = b["min"], b["max"]
+    w = min(wall_advert(b, parts)[0], ROKKU_EDGE_SHARE * (hi[along] - lo[along]))
+    h, scale = w / AD_ASPECT, w / BILLBOARD[0]
+    mid = (hi[across] if out > 0 else lo[across]) - out * 0.7 * scale
+    centre = (lo[along] + hi[along]) / 2
+    frame = (0.08 * scale, w + 0.2 * scale)                     # depth, length along the edge
+    post = 0.2 * scale
+    rim = 0.1 * scale                                           # the border's width: how far the old box stuck out
+    posts = (centre - w / 2 + 0.4 * scale, centre + w / 2 - 0.4 * scale)
+
+    def plan(a: float, half_across: float, half_along: float) -> tuple[float, float, float, float]:
+        return (mid - half_across, mid + half_across, a - half_along, a + half_along)
+
+    fittings = [g.bounds([p]) for p in parts if p.name.rsplit("-", 1)[-1] in FITTINGS]
+
+    def under(box: tuple[float, float, float, float]) -> list[float]:
+        a0, a1, b0, b1 = box
+        return [fhi[1] for flo, fhi in fittings
+                if flo[across] < a1 + FITTING_CLEAR and a0 - FITTING_CLEAR < fhi[across]
+                and flo[along] < b1 + FITTING_CLEAR and b0 - FITTING_CLEAR < fhi[along]]
+
+    roof = hi[1]
+    bottom = max([roof + ROKKU_LIFT, *(top + ROKKU_LIFT_OVER_FITTINGS
+                                       for top in under(plan(centre, max(frame[0], post) / 2, frame[1] / 2)))])
+    bases = [max([roof, *under(plan(a, post / 2, post / 2))]) for a in posts]
+
+    def at(a_across: float, y: float, a_along: float) -> g.Vec3:
+        p = [0.0, y, 0.0]
+        p[across], p[along] = a_across, a_along
+        return tuple(p)  # type: ignore[return-value]
+
+    return {"w": w, "h": h, "yaw": yaw, "face_at": at(mid + out * 0.06 * scale, bottom + h / 2, centre),
+            "bars": [(name, at(mid, y, a), at(frame[0], bh, bl)) for name, y, a, bh, bl in (
+                ("top", bottom + h + rim / 2, centre, rim, frame[1]),
+                ("bottom", bottom - rim / 2, centre, rim, frame[1]),
+                ("side-0", bottom + h / 2, centre - (w + rim) / 2, h, rim),
+                ("side-1", bottom + h / 2, centre + (w + rim) / 2, h, rim))],
+            "posts": [(at(mid, (base + bottom) / 2, a), at(post, bottom - base, post)) for a, base in zip(posts, bases)]}
+
+
+def rokku_frame(b: dict[str, Any], parts: list[g.MeshData]) -> list[g.MeshData]:
+    """A Rokku block's rooftop advert frame and its two posts (#288), named for the block (``<id>-frame-<bar>``,
+    ``<id>-post-<k>``) so the far fittings' checks hold them to its roof. The frame is a border of four bars round
+    the screen's rectangle, nothing behind it, so the translucent advert shows the sky through (Spec revision 1)."""
+    at = _rokku_at(b, parts)
+    return [*(g.box(f"{b['id']}-frame-{n}", c, sz, "far_plant") for n, c, sz in at["bars"]),
+            *(g.box(f"{b['id']}-post-{k}", c, s, "far_plant") for k, (c, s) in enumerate(at["posts"]))]
+
+
+def rokku_screen(b: dict[str, Any], parts: list[g.MeshData]) -> Screen:
+    """A Rokku block's rooftop AR advert device (#288): one face in front of its frame, facing the site."""
+    at = _rokku_at(b, parts)
+    return device(b["id"], "rokku", BACKDROP_SLOT, single(at["face_at"], at["yaw"]), at["w"], at["h"])
+
+
+def sky_screen(b: dict[str, Any], parts: list[g.MeshData]) -> Screen:
+    """A tower's sky AR advert device (#288): SKY_SCALE times its wall advert, its lower edge SKY_CLEAR over the
+    tower's highest point (its roof fittings'), a face each way about the vertical through the tower's middle (the
+    spin axis), the front first turned to the site."""
+    w, h = (SKY_SCALE * v for v in wall_advert(b, parts))
+    bottom = g.bounds(parts)[1][1] + SKY_CLEAR
+    (nx, nz), yaw = FACES[facing(b)]
+    axis = ((b["min"][0] + b["max"][0]) / 2, bottom + h / 2, (b["min"][2] + b["max"][2]) / 2)
+    front = (axis[0] + nx * AD_DEPTH / 2, axis[1], axis[2] + nz * AD_DEPTH / 2)
+    return device(f"sky-{b['id']}", "sky", BACKDROP_SLOT, two_sided(front, yaw, AD_DEPTH), w, h, SKY_SPIN)
+
+
+def _far_boxes(data: dict[str, Any]) -> list[tuple[dict[str, Any], list[g.MeshData]]]:
+    """Every far box with its own parts (``_far_parts``)."""
+    return [(b, _far_parts(item["id"], b)) for item in data["backdrop"] if item["kind"] == "boxes"
+            for b in item["boxes"]]
+
+
+def rokku_screens(data: dict[str, Any]) -> list[Screen]:
+    """The Rokku blocks' rooftop advert devices, in layout order (rokku-1..4)."""
+    return [rokku_screen(b, own) for b, own in _far_boxes(data) if b.get("led")]
+
+
+def sky_screens(data: dict[str, Any]) -> list[Screen]:
+    """The sky advert devices, in ``SKY_ADS`` order."""
+    boxes = {b["id"]: (b, own) for b, own in _far_boxes(data) if b["id"] in SKY_ADS}
+    return [sky_screen(*boxes[bid]) for bid in SKY_ADS]
 
 
 def skytree(item: dict[str, Any]) -> g.Assembly:
@@ -414,7 +507,7 @@ SPECIAL = {"tokyo-tower": tokyo_tower_parts, "arcology": arcology_parts, "church
 
 @register("backdrop")
 def backdrop_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
-    out, ads = [], dict(ADS)
+    out = []
     for item in data["backdrop"]:
         if item["kind"] == "skytree":
             out.append(skytree(item))
@@ -428,9 +521,7 @@ def backdrop_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             parts = []
             for b in item["boxes"]:
                 own = _far_parts(item["id"], b)
-                parts += own + ([ad_screen(b, own, ads[b["id"]])] if b["id"] in ads else [])
-                if b.get("led"):
-                    parts.append(ad_screen(b, own, ROKKU_SCREENS[b["id"]], "led"))
+                parts += own + (rokku_frame(b, own) if b.get("led") else [])
             meta = {"occludes": [b["id"] for b in item["boxes"] if b.get("occluder")]}
         else:
             parts = SPECIAL[item["kind"]](item)

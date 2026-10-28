@@ -4,18 +4,22 @@ import pytest
 
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import signage
+from modeling.asakusa01.ar_screens import normal
 from modeling.asakusa01.layout import build_layout, skytree_limit
 from modeling.asakusa01.materials import MATERIALS
 from modeling.asakusa01.nakamise import shop_row
 from modeling.asakusa01.sectors import SECTORS, sector_assemblies
+from tests import ar_faces
 from tests.test_wa import _paired_edges
 
 # The Nakamise signs (A2) by the ends of their object names, and those that face the street with their text on the
-# side towards it (blade signs stand across the street's axis and carry the text on both faces).
-SIGNS = ("-signs", "-screens", "-ticker", "-blades", "-billboard")
-FACING = ("-signs", "-screens", "-ticker", "-billboard")
+# side towards it (blade signs stand across the street's axis and carry the text on both faces). #288: the LED screens
+# over the shutters and on the rooftop frames (``-billboard``: the frame and posts) are AR devices (``STREET_DEVICES``).
+SIGNS = ("-signs", "-ticker", "-blades", "-billboard")
+FACING = ("-signs", "-ticker")
+STREET_DEVICES = ("shutter", "billboard")
 
-FLOATING = ("plaza-guide", "nakamise-holo", "hozomon-sponsors")     # the free-standing holograms (stage 4b, A3)
+FLOATING = ("plaza-guide", "nakamise-holo")     # the free-standing holograms (stage 4b, A3); and the sponsors' devices
 HOLO_CLEARANCE = 0.05
 
 
@@ -89,6 +93,13 @@ def test_nakamise_signs_read_left_to_right_from_the_street():
     # to the right of a visitor looking at them and V upwards, so no text shows mirrored or turned to the wall.
     data = build_layout()
     seen = set()
+    for s in ar_faces.of(*STREET_DEVICES):
+        for f, (bl, br, _, tl) in zip(s.faces, ar_faces.world_faces(s), strict=True):
+            n = normal(f.yaw)
+            assert n[0] * bl[0] < -0.99 * abs(bl[0]), s.key                 # its front looks at the centre line
+            right = (-n[2], 0.0, n[0])                                       # of a visitor looking along -n
+            assert g.dot(g.sub(br, bl), right) > 0 and tl[1] > bl[1], s.key
+        seen.add(s.group)
     for a in (a for a in _nakamise_signs(data)[1] if a.name.endswith(FACING)):
         for p in (p for p in a.parts if MATERIALS[p.material].image):
             near = min(abs(v[0]) for v in p.vertices)
@@ -100,15 +111,16 @@ def test_nakamise_signs_read_left_to_right_from_the_street():
             assert max(uv[0] for _, uv in across[:2]) < min(uv[0] for _, uv in across[2:]), (a.name, p.name)
             assert max(uv[1] for _, uv in up[:2]) < min(uv[1] for _, uv in up[2:]), (a.name, p.name)
             seen.add(a.name.rsplit("-", 1)[1])
-    assert seen == {f.lstrip("-") for f in FACING}
+    assert seen == {f.lstrip("-") for f in FACING} | set(STREET_DEVICES)
 
 
 def test_every_shop_shows_its_own_name_and_every_closed_shop_a_screen():
     # One name board per shop, over its own shop, and no name twice along the street (each board its own cell).
-    # Every closed shop's shutter, and only those, has an LED screen in front: within the shutter's width, over
-    # most of its height, its face on the row's street face and the shutter behind it.
+    # Every closed shop's shutter, and only those, has an LED screen in front (#288: an AR device of the row): within
+    # the shutter's width, over most of its height, its face on the row's street face and the shutter behind it.
     data = build_layout()
     asm = {a.name: a for a in sector_assemblies(data, "nakamise")}
+    devices = ar_faces.of("shutter")
     cells, shops = set(), 0
     for m in (m for m in data["masses"] if m["kind"] == "shop-row"):
         name = m["id"].replace("shops-", "nakamise-")
@@ -124,8 +136,8 @@ def test_every_shop_shows_its_own_name_and_every_closed_shop_a_screen():
         street = abs(m["min"][0] if m["min"][0] > 0 else m["max"][0])
         shutters = {p.name.removeprefix("shutter"): g.bounds([p]) for p in asm[name].parts
                     if p.name.startswith("shutter") and "box" not in p.name}
-        screens = asm[f"{name}-screens"].parts if f"{name}-screens" in asm else []
-        at = {p.name.removeprefix("screen-"): g.bounds([p]) for p in screens}
+        at = {s.key.rsplit("-", 1)[1]: g.bounds([q]) for s in devices if s.parent == name
+              for q in ar_faces.quads([s])}
         assert at.keys() == shutters.keys(), name
         for k, (lo, hi) in at.items():
             slo, shi = shutters[k]
@@ -134,14 +146,6 @@ def test_every_shop_shows_its_own_name_and_every_closed_shop_a_screen():
             assert min(abs(lo[0]), abs(hi[0])) == pytest.approx(street), (name, k)
             assert max(abs(lo[0]), abs(hi[0])) < min(abs(slo[0]), abs(shi[0])), (name, k)
     assert len(cells) == shops
-
-
-def test_closed_shutter_adverts_do_not_repeat_or_omit_assigned_sheets():
-    # S: a bay-index mismatch silently falls back to a repeated advert and omits another requested image.
-    screens = [p for a in sector_assemblies(build_layout(), "nakamise") if a.name.endswith("-screens")
-               for p in a.parts]
-    assert screens
-    assert len({MATERIALS[p.material].image for p in screens}) == len(screens)
 
 
 def test_nakamise_signs_keep_out_of_everything_around_them():
@@ -156,14 +160,19 @@ def test_nakamise_signs_keep_out_of_everything_around_them():
     lanterns = [a for a in sector_assemblies(data, "overhead") if a.name.startswith("lanterns-")]
     around = [(b, q.name, g.bounds([q])) for b in asm + lanterns for q in b.parts]
     assert {a.name.rsplit("-", 1)[1] for a in signs} == {k.lstrip("-") for k in SIGNS}
-    for a in signs:
-        for p in a.parts:
-            lo, hi = g.bounds([p])
-            for b, q, (qlo, qhi) in around:
-                if b is a or (b.name == a.meta["parent"] and q.startswith(("pent", "roof-", "soffit-"))):
-                    continue
-                assert not all(lo[k] < qhi[k] - 0.01 and qlo[k] < hi[k] - 0.01 for k in range(3)), \
-                    (a.name, p.name, b.name, q)
+    # Each part with its own sign object and the object that sign hangs on. #288: an LED screen's face (an AR device)
+    # hangs on its shop row, or on its rooftop frame (``-billboard``, a sign of its building).
+    held = [(a.name, a.meta["parent"], p) for a in signs for p in a.parts]
+    for s in ar_faces.of(*STREET_DEVICES):
+        own, parent = (None, s.parent) if s.group == "shutter" else (s.parent, s.parent.removesuffix("-billboard"))
+        held += [(own, parent, q) for q in ar_faces.quads([s])]
+    for own, parent, p in held:
+        lo, hi = g.bounds([p])
+        for b, q, (qlo, qhi) in around:
+            if b.name == own or (b.name == parent and q.startswith(("pent", "roof-", "soffit-"))):
+                continue
+            assert not all(lo[k] < qhi[k] - 0.01 and qlo[k] < hi[k] - 0.01 for k in range(3)), \
+                (own, p.name, b.name, q)
 
 
 def test_name_boards_stand_on_their_pent_roofs():
@@ -202,26 +211,30 @@ def test_signs_leave_the_skytree_over_the_hozomon_in_view():
     data = build_layout()
     sky = next(item for item in data["backdrop"] if item["id"] == "skytree")
     limit = skytree_limit(sky, data["masses"])
-    for a in _nakamise_signs(data)[1]:
-        for p in a.parts:
-            lo, hi = g.bounds([p])
-            nx, nz = (max(1, math.ceil((hi[k] - lo[k]) / 0.5)) for k in (0, 2))
-            for i in range(nx + 1):
-                for j in range(nz + 1):
-                    cap = limit(lo[0] + (hi[0] - lo[0]) * i / nx, lo[2] + (hi[2] - lo[2]) * j / nz, 0.0)
-                    assert cap is None or hi[1] <= cap, (a.name, p.name, round(cap, 2))
+    parts = [p for a in _nakamise_signs(data)[1] for p in a.parts]
+    for p in parts + ar_faces.quads(ar_faces.of(*STREET_DEVICES)):         # #288: and the LED screens' faces
+        lo, hi = g.bounds([p])
+        nx, nz = (max(1, math.ceil((hi[k] - lo[k]) / 0.5)) for k in (0, 2))
+        for i in range(nx + 1):
+            for j in range(nz + 1):
+                cap = limit(lo[0] + (hi[0] - lo[0]) * i / nx, lo[2] + (hi[2] - lo[2]) * j / nz, 0.0)
+                assert cap is None or hi[1] <= cap, (p.name, round(cap, 2))
 
 
 def test_floating_holograms_touch_nothing():
     # Stage 3 M-4: the free-standing holograms (the guide over its stand on the plaza, the Nakamise sign behind the
     # Kaminarimon, the sponsors in front of the Hozomon) keep 5 cm clear of every part of every sector, their own
-    # stand and their neighbours included, so none cuts into a roof, a lantern row or a cable.
+    # stand and their neighbours included, so none cuts into a roof, a lantern row or a cable. #288: the sponsors'
+    # are AR devices; each of their faces keeps clear.
     data = build_layout()
     parts = [(a.name, p, g.bounds([p])) for s in SECTORS for a in sector_assemblies(data, s) for p in a.parts]
     holos = [(n, p, b) for n, p, b in parts if n in FLOATING]
     assert {n for n, _, _ in holos} == set(FLOATING)
+    assert all(holo.material.startswith("holo") for _, holo, _ in holos)
+    sponsors = ar_faces.of("sponsor")
+    assert len(sponsors) == len(signage.SPONSORS)
+    holos += [("hozomon", q, g.bounds([q])) for q in ar_faces.quads(sponsors)]
     for name, holo, (lo, hi) in holos:
-        assert holo.material.startswith("holo"), (name, holo.name)
         for other, p, (olo, ohi) in parts:
             if p is holo:
                 continue

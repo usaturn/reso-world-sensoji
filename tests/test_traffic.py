@@ -10,9 +10,11 @@ import pytest
 
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import pipeline, traffic
+from modeling.asakusa01.ar_screens import face_corners
 from modeling.asakusa01.layout import RANGE_MARKERS, build_layout
 from modeling.asakusa01.props import MESHY_DIR
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
+from tests import ar_faces
 from tests.air_lanes import MARGIN
 from tests.air_lanes import hung as _hung
 from tests.air_lanes import lane_hits as _lane_hits
@@ -195,6 +197,25 @@ def test_traffic_triangle_budget():
     assert far and resource_report(sector_assemblies(data, "backdrop"), "backdrop")["triangles"] + far <= 50_000
 
 
+def test_drone_screens_read_on_both_faces():
+    # Mirrored rear faces or opaque framing over the picture all silently corrupt the artwork. #288:
+    # each drone panel's AR device shows a face to the north and one turned half round to
+    # the south (it reads unmirrored from behind), and the panel's rails stay outside the faces.
+    panels = {a.name: a for a in _traffic("drone-panel")}
+    devices = ar_faces.of("drone")
+    assert sorted(s.parent for s in devices) == sorted(panels)
+    for s in devices:
+        front, back = s.faces
+        assert (back.yaw - front.yaw) % 360.0 == pytest.approx(180.0), s.key
+        lo, hi = g.bounds([g.mesh("face", face_corners(s, f), [(0, 1, 2, 3)], "rail") for f in s.faces])
+        rails = [p for p in panels[s.parent].parts if "-rail-" in p.name]
+        assert len(rails) == 4, s.key
+        for rail in rails:
+            rlo, rhi = g.bounds([rail])
+            assert (rhi[0] <= lo[0] + 1e-9 or rlo[0] >= hi[0] - 1e-9 or rhi[1] <= lo[1] + 1e-9
+                    or rlo[1] >= hi[1] - 1e-9), (s.key, rail.name)
+
+
 def test_panels_and_stand_ins_are_closed_outward_shells():
     for a in _traffic():
         for p in a.parts:
@@ -245,6 +266,7 @@ def test_the_world_manifest_drives_a_traffic_slot_under_its_merged_key(tmp_path,
     bundle["children"][0]["slot"]["name"] = "lane"
     path.write_text(json.dumps(bundle), encoding="utf-8")
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [{"owner": "lane", "kind": "spin", "speed": [0.0, 5.5, 0.0]}])
     doc = pipeline.build_world_manifest(tmp_path, build_layout())
     lane = next(n for n in pipeline._walk(doc) if n["slot"].get("name") == "lane")
@@ -278,6 +300,7 @@ def test_the_world_manifest_shares_one_mesh_among_a_lanes_cars(tmp_path, monkeyp
                                "components": [], "children": [car(0), car(1)]})
     path.write_text(json.dumps(bundle), encoding="utf-8")
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [{"owner": "hub", "kind": "spin", "speed": [0.0, 5.5, 0.0]}])
     doc = pipeline.build_world_manifest(tmp_path, build_layout())
     hub = next(n for n in pipeline._walk(doc) if n["slot"].get("name") == "hub")

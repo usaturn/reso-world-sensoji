@@ -552,7 +552,8 @@ def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
             led = "led_magenta" if int(m["id"][-1]) % 2 else "led"
             out.append(g.Assembly("leds", f"{name}-leds", "nakamise", origin,
                                   fittings.eave_leds(parts, led, prefixes=("pent",)), {"masses": [], "parent": name}))
-            # Stage 4b: shop-name boards, LED screens on the closed shops and a ticker under the eave beam.
+            # Stage 4b: shop-name boards and a ticker under the eave beam (#288: the closed shops' advert screens are
+            # AR devices, ``signage.shutter_screens``).
             out += signage.shop_signs(name, m, bays, shops)
             shops += len(bays)
         else:
@@ -567,5 +568,5 @@ def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
                 out += signage.blade_signs(f"bldg-{m['id']}", m, parts, blades)
                 blades += 2
                 if m["id"] in signage.BILLBOARDS:
-                    out.append(signage.billboard(f"bldg-{m['id']}", m, signage.BILLBOARDS[m["id"]]))
+                    out.append(signage.billboard(f"bldg-{m['id']}", m))
     return out

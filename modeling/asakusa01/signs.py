@@ -2,8 +2,8 @@
 
 Text is drawn with the OFL fonts in ``assets/fonts`` (Dela Gothic One for bold signs, Yuji Syuku for brushed
 shop names, Noto Sans SC / KR for Chinese and Korean runs). Each texture is drawn deterministically from
-``signage``'s catalogue, so the same build always writes the same pixels. Adverts are drawn from text and
-shapes only (no outside images).
+``signage``'s catalogue, so the same build always writes the same pixels. The advert sheets are not baked here
+(#288: the AR advert devices show the shared atlases of ``ar_atlas``).
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from modeling.asakusa01 import PROJECT_ROOT, cards_bake, mayoiga_bake
 from modeling.asakusa01.materials import MATERIALS, SIGN_DIR
 from modeling.asakusa01.signage import (ATLASES, BAND_TEXTS, BLADE_TEXTS, CYBER_LANTERNS, GARLAND, HOLO_TEXTS,
-                                        SHOP_NAMES, SPONSORS, SPRITES, STRIPS, TICKER_TEXT)
+                                        SHOP_NAMES, SPONSORS, STRIPS, TICKER_TEXT)
 from modeling.asakusa01.signage import PRICE_NOTE, PRICE_TAGS
 
 FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
@@ -282,96 +282,6 @@ def _frames(size: tuple[int, int], grid: tuple[int, int], draw_frame: Callable[[
     return img
 
 
-SQUARE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
-    "ad-square-1": ((20, 0, 40), (255, 60, 200), [("電脳木刀", "CYBER KATANA"), ("刀身が光る", "LIGHT BLADE"),
-                                                   ("限定入荷", "LIMITED"), ("¥9,800", "TAX FREE"),
-                                                   ("仲見世", "NAKAMISE"), ("NEW", "新型"), ("体験", "TRY IT"),
-                                                   ("雷", "KAMINARI")]),
-    "ad-square-2": ((40, 8, 0), (255, 170, 40), [("人形焼", "NINGYO-YAKI"), ("焼きたて", "FRESH"),
-                                                 ("8個入", "8 PCS"), ("¥500", "ONLY"), ("雷おこし", "OKOSHI"),
-                                                 ("老舗", "SINCE 1890"), ("ホロ包装", "HOLO WRAP"), ("浅草", "ASAKUSA")]),
-    "ad-square-3": ((0, 24, 40), (60, 236, 255), [("人力車", "RICKSHAW"), ("ドロイド", "DROID"),
-                                                  ("1区間", "1 RIDE"), ("¥2,000", "PER RIDE"), ("予約", "BOOK NOW"),
-                                                  ("欢迎", "WELCOME"), ("환영", "WELCOME"), ("N◎VA", "TOKYO")]),
-    "ad-square-4": ((20, 0, 40), (255, 60, 200), [("電脳木刀", "CYBER KATANA")]),
-    "ad-square-5": ((40, 8, 0), (255, 170, 40), [("人形焼", "NINGYO-YAKI")]),
-    "ad-square-6": ((0, 24, 40), (60, 236, 255), [("人力車", "RICKSHAW")]),
-    "ad-square-7": ((20, 0, 40), (255, 60, 200), [("雷おこし", "OKOSHI")]),
-    "ad-square-8": ((40, 8, 0), (255, 170, 40), [("浅草", "ASAKUSA")]),
-}
-WIDE_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
-    "ad-wide-1": ((0, 10, 30), (90, 200, 255), [("イワサキ・グループ", "IWASAKI GROUP"), ("未来を、あなたの手に", "YOUR FUTURE"),
-                                                 ("N◎VA を支える", "SINCE 2XXX"), ("IWASAKI", "イワサキ"),
-                                                 ("義体・電脳・金融", "CYBER / FINANCE"), ("信頼の重工", "HEAVY INDUSTRY"),
-                                                 ("イワサキ", "IWASAKI"), ("ASAKUSA", "浅草")]),
-    "ad-wide-2": ((30, 0, 10), (255, 80, 120), [("テラウェア", "TERRAWARE"), ("義体のことなら", "CYBERWARE"),
-                                                ("新型義手", "NEW ARM"), ("TERRAWARE", "テラウェア"),
-                                                ("ヤオヨロズ", "YAOYOROZU"), ("八百万の神に", "ALL GODS"),
-                                                ("電脳参拝", "E-PRAYER"), ("浅草寺 協賛", "SPONSOR")]),
-    "ad-wide-3": ((10, 0, 30), (255, 180, 80), [("千早グループ", "CHIHAYA GROUP")]),
-}
-
-# The river adverts (stage 6): their own catalogue, so a choice made over ``SQUARE_ADS`` / ``WIDE_ADS`` (the shop
-# screens) never shifts when they are added. "ad-river-wide" is the advert ship's screen, "ad-river-square" and
-# "ad-river-sq-2" the buoys'.
-RIVER_ADS: dict[str, tuple[RGB, RGB, list[tuple[str, str]]]] = {
-    "ad-river-wide": ((0, 22, 20), (40, 255, 190), [("隅田川リバークルーズ", "SUMIDA RIVER CRUISE"),
-                                                    ("屋形船で電脳宴会", "YAKATABUNE VR PARTY"),
-                                                    ("水上タクシー 24時間", "WATER TAXI 24H"),
-                                                    ("イワサキ海運", "IWASAKI MARINE"),
-                                                    ("義体の防水加工", "WATERPROOF CYBERWARE"),
-                                                    ("浄水カートリッジ", "CLEAN WATER"),
-                                                    ("N◎VA SKYTREE", "展望台 営業中"), ("欢迎", "WELCOME")]),
-    "ad-river-square": ((16, 0, 30), (170, 120, 255), [("屋形船", "YAKATABUNE"), ("乗船受付", "BOARDING"),
-                                                      ("水上バス", "WATER BUS"), ("¥1,200", "ONE WAY"),
-                                                      ("遊泳禁止", "NO SWIMMING"), ("ドローン便", "DRONE DELIVERY"),
-                                                      ("浅草", "ASAKUSA"), ("환영", "WELCOME")]),
-    "ad-river-sq-2": ((0, 16, 30), (120, 220, 255), [("水上バス", "WATER BUS")]),
-}
-RIVER_SPRITE = (1024, 1280)                         # the size of each river sprite sheet (2 x 5 frames of 512 x 256)
-NOVA_DIR = PROJECT_ROOT / "assets" / "nova_creative"
-NOVA_SHEETS: dict[str, str] = {
-    "holo-sponsors": "nova_sprite_08.png",
-    "holo-sponsor-2": "nova_sprite_09.png",
-    "holo-sponsor-3": "nova_sprite_10.png",
-    "ad-wide-1": "nova_sprite_11.png",
-    "ad-wide-2": "nova_sprite_12.png",
-    "ad-wide-3": "nova_sprite_13.png",
-    "ad-square-1": "nova_sprite_14.png",
-    "ad-square-2": "nova_sprite_15.png",
-    "ad-square-3": "nova_sprite_16.png",
-    "ad-square-4": "nova_sprite_17.png",
-    "ad-square-5": "nova_sprite_18.png",
-    "ad-square-6": "nova_sprite_19.png",
-    "ad-square-7": "nova_sprite_20.png",
-    "ad-square-8": "nova_sprite_21.png",
-    "ad-river-wide": "nova_sprite_22.png",
-    "ad-river-square": "nova_sprite_23.png",
-    "ad-river-sq-2": "nova_sprite_24.png",
-}
-
-
-def _ad_frame(bg: RGB, fg: RGB, texts: list[tuple[str, str]]) -> Callable[[Image.Image, int], None]:
-    def draw_frame(frame: Image.Image, k: int) -> None:
-        w, h = frame.size
-        d = ImageDraw.Draw(frame)
-        for y in range(h):                             # a soft vertical wave that moves on each frame
-            t = y / h
-            light = 0.55 + 0.45 * math.sin(math.tau * (t + k / 8))
-            d.line((0, y, w, y), fill=tuple(int(c * light) for c in bg))
-        r = min(w, h)
-        cx, cy = (k % 4 + 0.5) * w / 4, h * (0.3 + 0.1 * (k % 3))
-        d.ellipse((cx - r * 0.18, cy - r * 0.18, cx + r * 0.18, cy + r * 0.18), outline=fg, width=max(2, r // 60))
-        big, small = texts[k % len(texts)]
-        layer = Image.new("RGB", (w, h), (0, 0, 0))
-        ld = ImageDraw.Draw(layer)
-        centred(ld, (0, 0, w, int(h * 0.7)), big, fit(big, script(big, "dela"), (int(w * 0.88), int(h * 0.42)), 200), fg)
-        centred(ld, (0, int(h * 0.68), w, h), small, fit(small, script(small, "dela"), (int(w * 0.8), int(h * 0.18)), 90),
-                (240, 240, 240))
-        frame.paste(glow(frame, layer, 4))
-    return draw_frame
-
-
 class Placed(NamedTuple):
     run: str
     x: float                                           # left edge of the run's ink
@@ -447,21 +357,12 @@ def scrolling_strips() -> dict[str, tuple]:
 
 
 def textures() -> dict[str, Image.Image]:
+    # #288: the adverts' sheets are the shared AR atlases (``ar_atlas``), no longer baked here.
     out = {"sign-boards": sign_boards(), "sign-blades": sign_blades(), "holo": holo()}
-    for name in ("holo-sponsors", "holo-sponsor-2", "holo-sponsor-3"):
-        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
     out["holo-prices"] = price_tags()
-    for name in SQUARE_ADS:
-        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
     out[GARLAND.name] = holo_garland()
-    for name in WIDE_ADS:
-        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
-    for name in RIVER_ADS:
-        out[name] = Image.open(NOVA_DIR / NOVA_SHEETS[name]).convert("RGB")
     for name, args in scrolling_strips().items():
         out[name] = strip(*args)
-    from modeling.asakusa01 import far_ads             # stage 6: the far adverts draw with this module's helpers
-    out |= far_ads.textures()
     out["incense-smoke"] = incense_smoke()             # stage 7 (D)
     out["holo-goldfish"] = holo_goldfish()
     out["offering-plaque"] = offering_plaque()          # #87
@@ -478,8 +379,6 @@ def textures() -> dict[str, Image.Image]:
     out["haze"] = river_haze()                           # r13 決めたこと 14: the mist over the river vistas' feet
     out["cyber-lanterns"] = cyber_lanterns()             # cyberpunk giant lantern emblems (Kaminarimon, Hozomon, Hondo)
     out["cyber-lantern-holo"] = cyber_lantern_holo()     # additive floating holographic halo rings on the giant lanterns
-    from modeling.asakusa01 import drone_ads
-    out |= drone_ads.textures()
     return out
 
 

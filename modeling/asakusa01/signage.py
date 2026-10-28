@@ -5,12 +5,12 @@ Pillow, and the geometry here maps each sign's front face onto its cell with exp
 right, V up). Every sign is a child of the object it hangs on (Spec 6.2), built in that object's sector:
 
 * ``<row>-signs``: a shop-name board on the outer edge of each shop's pent roof (lit, like painted wood);
-* ``<row>-screens``: an LED screen over each closed shutter (a sprite-sheet advert, unlit);
+* an AR advert device over each closed shutter (``shutter_screens``; #288: its faces are built in Resonite, not here);
 * ``<row>-ticker``: a scrolling LED strip under the eave beam;
 * ``bldg-back-*-blades``: vertical blade signs between the window columns of the buildings behind the shops;
-* ``bldg-back-*-billboard``: a rooftop advert screen on a frame;
+* ``bldg-back-*-billboard``: the frame of a rooftop advert, its AR device on the frame (``billboard_screen``);
 * ``kaminarimon-lantern-band`` / ``hondo-lantern-band``: an e-paper band scrolling round the great lanterns;
-* ``hozomon-sponsors``: sponsors' holograms in front of the Hozomon; ``plaza-guide``: a multilingual guide.
+* the sponsors' AR holograms in front of the Hozomon (``hozomon.sponsor_screens``); ``plaza-guide``: a guide.
 
 Sign choices use their own random streams (``{SEED}:signs:{owner}``), so the buildings keep theirs.
 """
@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 from modeling.asakusa01 import SEED
 from modeling.asakusa01 import geometry as g
+from modeling.asakusa01.ar_screens import Screen, device, single
 from modeling.asakusa01.materials import MATERIALS
 
 UV = tuple[float, float, float, float]          # u0, v0, u1, v1
@@ -65,8 +66,6 @@ ATLASES: dict[str, Atlas] = {
     "holo-sponsors": Atlas("holo-sponsors", (1024, 1024), (1, 4)),   # 1024 x 256 cells, 4:1; the last is spare
     "holo-prices": Atlas("holo-prices", (1024, 512), (2, 4)),        # 512 x 128 cells, 4:1 price tags (B4)
 }
-SPRITES = ({f"ad-square-{k}": (1024, 1280) for k in range(1, 9)}
-           | {f"ad-wide-{k}": (1024, 1280) for k in (1, 2, 3)})
 STRIPS = {
     "ticker": (8192, 128),
     "band-kaminarimon": (2048, 128),
@@ -74,16 +73,11 @@ STRIPS = {
     "band-hondo": (2048, 128),
 }
 CYBER_LANTERNS = Atlas("cyber-lanterns", (1536, 1024), (3, 2))   # 512 x 512 cells: (kaminarimon, hozomon, hondo) x (front, back)
-SHUTTER_ADS: dict[tuple[str, int], str] = {
-    ("nakamise-w3", 0): "ad_square_1",
-    ("nakamise-w4", 0): "ad_square_2",
-    ("nakamise-w4", 1): "ad_square_3",
-    ("nakamise-e1", 4): "ad_square_4",
-    ("nakamise-e2", 1): "ad_square_5",
-    ("nakamise-e3", 2): "ad_square_6",
-    ("nakamise-e4", 1): "ad_square_7",
-    ("nakamise-e4", 2): "ad_square_8",
-}
+# The closed shutters (row, bay) that carry an AR advert device, in DisplayID order (#288, Spec 5): every closed one.
+SHUTTER_ADS: tuple[tuple[str, int], ...] = (
+    ("nakamise-w3", 0), ("nakamise-w4", 0), ("nakamise-w4", 1), ("nakamise-e1", 4), ("nakamise-e2", 1),
+    ("nakamise-e3", 2), ("nakamise-e4", 1), ("nakamise-e4", 2),
+)
 
 # Shop names on the pent-roof boards (cell k of ``sign-boards``): souvenirs and N◎VA's cyber goods (Spec F-6, 5.2).
 SHOP_NAMES: tuple[tuple[str, str], ...] = (
@@ -200,36 +194,32 @@ def shop_cell(first: int, k: int) -> int:
     return (first + k) % len(SHOP_NAMES)
 
 
+def _street(m: dict) -> tuple[float, float, float]:
+    """A shop row's side (+1: the east row, its street on its low-x face), its street face's x and the yaw that
+    faces the street's centre line."""
+    s = 1.0 if m["min"][0] > 0 else -1.0
+    return s, (m["min"][0] if s > 0 else m["max"][0]), (270.0 if s > 0 else 90.0)
+
+
 def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], first: int) -> list[g.Assembly]:
     """A shop row's name boards (one per shop, cells ``first``.. of ``sign-boards``, standing on the pent roof's
-    street edge), 2:1 LED screens in front of its closed shutters and a ticker under its eave beam. ``bays``
-    are the shops' (z from, z to, closed) along the row, as ``nakamise.shop_row`` collects them."""
+    street edge) and a ticker under its eave beam. ``bays`` are the shops' (z from, z to, closed) along the row, as
+    ``nakamise.shop_row`` collects them. The closed shops' advert screens are AR devices (``shutter_screens``)."""
     from modeling.asakusa01.nakamise import GROUND, PENT, UPPER    # the row's storeys (nakamise imports this module)
 
-    (x0, y0, z0), (x1, _, z1) = m["min"], m["max"]
-    s = 1.0 if x0 > 0 else -1.0                     # +1: east row (street on its low-x face)
-    street = x0 if s > 0 else x1
-    facing = 270.0 if s > 0 else 90.0               # towards the street's centre line
+    (_, y0, z0), (_, _, z1) = m["min"], m["max"]
+    s, street, facing = _street(m)
     pent_lo = y0 + GROUND + 0.4                     # the pent roof's street edge (nakamise.pent_roof)
     meta = {"masses": [], "parent": name}
-    boards, screens = [], []
+    boards = []
     atlas = ATLASES["sign-boards"]
-    for k, (za, zb, closed) in enumerate(bays):
+    for k, (za, zb, _) in enumerate(bays):
         cell = shop_cell(first, k)
         material = "sign_board_neon" if SHOP_NAMES[cell][1] == "neon" else "sign_board"
         width = min(4 * BOARD_H, (zb - za) - 0.3)
         boards.append(board(f"board-{k}", (street - s * (PENT - 0.06), pent_lo + 0.03 + BOARD_H / 2, (za + zb) / 2),
                             width, BOARD_H, facing, atlas.cell_uv(cell, 0.01), material))
-        if closed:              # the screen is the shop's street face; the shutter stands 3 cm behind it
-            bottom, top = y0 + 0.13, y0 + GROUND - 0.47     # over the shop floor (12 cm), under the shutter box
-            side = top - bottom                             # 2:1 creative frame across the shutter
-            ad_mat = SHUTTER_ADS[(name, k)]
-            screens.append(board(f"screen-{k}", (street, (bottom + top) / 2, (za + zb) / 2), side, side / 2, facing,
-                                 (0.0, 0.0, 1.0, 1.0), ad_mat, depth=0.025))
     out = [g.Assembly("signs", f"{name}-signs", "nakamise", (0.0, 0.0, 0.0), boards, dict(meta))]
-    if screens:                 # set 2.5 cm into the row's mass (``inside``), in front of the shutters
-        out.append(g.Assembly("screens", f"{name}-screens", "nakamise", (0.0, 0.0, 0.0), screens,
-                              {**meta, "inside": [m["id"]]}))
     length = (z1 - z0) - 0.6
     u0, u1 = strip_uv(length, TICKER_H, TICKER_ASPECT)
     ticker = board("ticker", (street - s * 0.03, y0 + UPPER - 0.34 - TICKER_H / 2, (z0 + z1) / 2), length, TICKER_H,
@@ -238,12 +228,31 @@ def shop_signs(name: str, m: dict, bays: Sequence[tuple[float, float, bool]], fi
     return out
 
 
+def shutter_key(row: str, bay: int) -> str:
+    return f"shutter-{row}-{bay}"
+
+
+def shutter_screens(name: str, m: dict, bays: Sequence[tuple[float, float, bool]]) -> list[Screen]:
+    """The AR advert devices in front of a shop row's closed shutters (#288; children of the row ``name``): a 2:1
+    face on the row's street face across each shutter, over the shop floor and under the shutter box (the shutter
+    stands 3 cm behind it)."""
+    from modeling.asakusa01.nakamise import GROUND  # nakamise imports this module
+
+    y0 = m["min"][1]
+    _, street, facing = _street(m)
+    bottom, top = y0 + 0.13, y0 + GROUND - 0.47     # over the shop floor (12 cm), under the shutter box
+    side = top - bottom                             # 2:1 creative frame across the shutter
+    return [device(shutter_key(name, k), "shutter", name, single((street, (bottom + top) / 2, (za + zb) / 2), facing),
+                   side, side / 2)
+            for k, (za, zb, closed) in enumerate(bays) if closed]
+
+
 # --------------------------------------------------------------------------- mixed-use buildings (A2)
 
 BLADE = (0.9, 3.6)        # blade signs: width out from the wall and height (1:4 like their cells)
 BLADE_GAP = 0.15          # clear of the slab lips (0.12 deep)
-BILLBOARD = (6.0, 3.0)    # rooftop advert screens (2:1, the frames of the ``ad-wide`` sheets)
-BILLBOARDS = {"back-w2": "ad_wide_1", "back-w3": "ad_wide_2", "back-e3": "ad_wide_3"}
+BILLBOARD = (6.0, 3.0)    # rooftop advert screens (2:1 like the creative frames)
+BILLBOARDS = ("back-w2", "back-w3", "back-e3")      # the buildings with one, in DisplayID order (#288, Spec 5)
 
 
 def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> list[g.Assembly]:
@@ -281,23 +290,41 @@ def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> 
     return [g.Assembly("blades", f"{name}-blades", "nakamise", (0.0, 0.0, 0.0), out, {"masses": [], "parent": name})]
 
 
-def billboard(name: str, m: dict, material: str) -> g.Assembly:
-    """A rooftop advert screen on two posts behind the parapet on the roof's street edge, facing the street over
-    the shop roofs (a screen facing down the street would hide behind the next building)."""
+def _billboard_at(m: dict) -> tuple[float, float, float, float, float]:
+    """A rooftop advert's frame: its centre x, which way the street lies (+1: +X), its centre z, its centre height
+    and its lower edge."""
     (x0, _, z0), (x1, y1, z1) = m["min"], m["max"]
     inward = 1.0 if x0 < 0 else -1.0                # towards the street
     face = x1 if inward > 0 else x0
-    w, h = BILLBOARD
-    x, zc = face - inward * 0.7, (z0 + z1) / 2      # 0.5 m behind the parapet (0.2 m thick)
     bottom = y1 + 1.8                               # the lower edge shows over the parapet from across the street
-    yc = bottom + h / 2
-    parts = [board("screen", (x + inward * 0.06, yc, zc), w, h, 90.0 if inward > 0 else 270.0,
-                   (0.0, 0.0, 1.0, 1.0), material, depth=0.03),
-             g.box("frame", (x, yc, zc), (0.08, h + 0.2, w + 0.2), "bldg_metal")]
+    return face - inward * 0.7, inward, (z0 + z1) / 2, bottom + BILLBOARD[1] / 2, bottom   # 0.5 m behind the parapet
+
+
+def billboard(name: str, m: dict) -> g.Assembly:
+    """A rooftop advert's frame on two posts behind the parapet on the roof's street edge, facing the street over
+    the shop roofs (a screen facing down the street would hide behind the next building); its screen is an AR
+    device (``billboard_screen``)."""
+    y1 = m["max"][1]
+    w, h = BILLBOARD
+    x, _, zc, yc, bottom = _billboard_at(m)
+    # A border of four bars round the screen's rectangle, nothing behind it: the translucent advert shows the sky
+    # through (Spec revision 1). The bars are 0.1 m wide, as far as the old box stuck out, and 0.08 m deep.
+    parts = [g.box("frame-top", (x, bottom + h + 0.05, zc), (0.08, 0.1, w + 0.2), "bldg_metal"),
+             g.box("frame-bottom", (x, bottom - 0.05, zc), (0.08, 0.1, w + 0.2), "bldg_metal"),
+             *(g.box(f"frame-side-{k}", (x, yc, zc + d * (w + 0.1) / 2), (0.08, h, 0.1), "bldg_metal")
+               for k, d in enumerate((-1, 1)))]
     for k, z in enumerate((zc - w / 2 + 0.4, zc + w / 2 - 0.4)):
         parts.append(g.box(f"post-{k}", (x, (y1 + bottom) / 2, z), (0.2, bottom - y1, 0.2), "bldg_metal"))
     return g.Assembly("billboard", f"{name}-billboard", "nakamise", (0.0, 0.0, 0.0), parts,
                       {"masses": [], "parent": name})
+
+
+def billboard_screen(name: str, m: dict) -> Screen:
+    """The AR advert device on a rooftop advert's frame (#288; a child of ``<name>-billboard``): one face 6 cm in
+    front of the frame's middle, facing the street."""
+    x, inward, zc, yc, _ = _billboard_at(m)
+    return device(f"billboard-{name.removeprefix('bldg-')}", "billboard", f"{name}-billboard",
+                  single((x + inward * 0.06, yc, zc), 90.0 if inward > 0 else 270.0), *BILLBOARD)
 
 
 # --------------------------------------------------------------------------- lanterns and holograms

@@ -10,16 +10,18 @@ from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.layout import build_layout
 from modeling.asakusa01.nakamise import GROUND
 from modeling.asakusa01.sectors import SECTORS, resource_report, sector_assemblies
+from tests import ar_faces
 from tests.test_fair import _walk
 from tests.test_pipeline import _bundle
 from tests.test_sectors import _area
 from tests.test_wa import _paired_edges
 
 # What the props keep 5 cm clear of: the signs of A2, the free-standing holograms of A3, the garlands of A4, the
-# lantern rows and cables over the streets, and the drones (their own Wiggler sway is checked in test_traffic).
+# lantern rows and cables over the streets, and the drones (their own Wiggler sway is checked in test_traffic). #288:
+# and the faces of the AR advert devices (the LED screens over the shutters, the rooftop adverts, the sponsors' holos,
+# the drones' panels).
 CLEARANCE = 0.05
-HANGING = ("-signs", "-screens", "-ticker", "-blades", "-billboard", "plaza-guide", "nakamise-holo",
-           "hozomon-sponsors")
+HANGING = ("-signs", "-ticker", "-blades", "-billboard", "plaza-guide", "nakamise-holo")
 HANGING_PREFIX = ("holo-garland-", "lanterns-", "cables-", "skydrone-")
 # Spec 6.7: 600-800k in all. #87 (Spec r8) gave the near Meshy models more triangles: props about 389k of 758k.
 PROPS_BUDGET = 400_000
@@ -211,8 +213,11 @@ def test_props_keep_clear_of_the_signs_holograms_and_wires():
     hanging = [(a.name, p.name, g.bounds([g.transformed(p, 0.0, a.origin)])) for s in SECTORS if s != "props"
                for a in sector_assemblies(data, s) if a.name.endswith(HANGING) or a.name.startswith(HANGING_PREFIX)
                for p in a.parts]                    # a drone's parts are round its pivot (``a.origin``)
-    assert {n.rsplit("-", 1)[1] for n, _, _ in hanging if n.endswith(HANGING[:5])} == {"signs", "screens", "ticker",
-                                                                                         "blades", "billboard"}
+    assert {n.rsplit("-", 1)[1] for n, _, _ in hanging if n.endswith(HANGING[:4])} == {"signs", "ticker", "blades",
+                                                                                         "billboard"}
+    faces = ar_faces.quads()
+    assert {q.name.split("-")[0] for q in faces} >= {"shutter", "billboard", "sponsor", "drone"}
+    hanging += [(q.name, q.name, g.bounds([q])) for q in faces]
     for prefix in HANGING_PREFIX:                    # a renamed kind would drop out unnoticed (C2's drone- prefix did)
         assert any(n.startswith(prefix) for n, _, _ in hanging), prefix
     for a in _props():
@@ -340,6 +345,7 @@ def shared(tmp_path, monkeypatch):
     _props_bundle(tmp_path, {"cat-1": [0.0, 1.0, 2.0], "cat-2": [0.0, 1.0, 2.0], "car": [0.0, 1.0, 3.0],
                              "cat-3": [0.0, 1.0, 2.0]})
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])
     return pipeline.build_world_manifest(tmp_path, build_layout())
 
@@ -384,6 +390,7 @@ def test_a_sector_shares_only_its_own_meshes(tmp_path, monkeypatch):
         (tmp_path / f"{s}-v1" / "mesh_a.mesh.json").write_text(json.dumps(mesh), encoding="utf-8")
     _props_bundle(tmp_path, {"cat-1": [0.0, 1.0, 2.0], "cat-2": [0.0, 1.0, 2.0]})
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
+    monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])
     monkeypatch.setattr(pipeline, "SHARED_MESH_SECTORS", ("traffic", "props"))
     doc = pipeline.build_world_manifest(tmp_path, build_layout())

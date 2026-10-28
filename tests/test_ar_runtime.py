@@ -64,8 +64,25 @@ def test_world_extension_binds_each_device_to_its_own_layers():
     doc = _doc()
     before = deepcopy(doc)
     ar_runtime.extend_world_manifest(doc, screens, registry)
-    artifacts = ar_runtime.make_flux_artifacts(screens, registry)
-    bindings = json.loads(artifacts["flux/ar-ads.flux.json"])["modules"][0]["bindings"]
+    # One device per module, so the two screens land in two modules; a device must stay whole inside its module.
+    artifacts = ar_runtime.make_flux_artifacts(screens, registry, devices_per_module=1)
+    flux_modules = json.loads(artifacts["flux/ar-ads.flux.json"])["modules"]
+    controls = {name for name, _, _, _ in ar_runtime.CONTROLS}
+    assert len(flux_modules) == 2
+    bindings = {}
+    for module in flux_modules:
+        ports = module["bindings"]
+        assert controls <= ports.keys()           # each module is self-contained: it declares the 4 controls
+        device_ports = ports.keys() - controls
+        assert len({port[:3] for port in device_ports}) == 1       # one device's ID binding and outputs together
+        assert sum(port.endswith("ID") for port in device_ports) == 1
+        assert not bindings.keys() & ports.keys() - controls      # no device repeated across modules
+        bindings |= ports
+    assert {m["module"] for m in flux_modules} == {m["source"].removesuffix(".pg") for m in flux_modules}
+    for module in flux_modules:
+        text = artifacts[f"flux/{module['source']}"]
+        declared = [line.split()[1].rstrip(":") for line in text.splitlines() if line.startswith(("in ", "out "))]
+        assert len(declared) == len(set(declared)) and set(declared) == set(module["bindings"])
     nodes = {n["slot"]["key"]: n for n in _walk(doc)}
     named = {n["slot"]["name"]: n for n in _walk(doc)}
     components = [c for n in _walk(doc) for c in n.get("components", [])]

@@ -114,7 +114,8 @@ def test_world_extension_binds_each_device_to_its_own_layers():
                 assert face_node["slot"]["rotation"] == list(face_rotation(face))
             materials.append(material["key"])
             driven |= {f"{mux['key']}.Index", f"{animator['key']}.Frame", f"{material['key']}.TintColor",
-                       f"{material['key']}.Texture"} | {t.removeprefix("$member:") for t in enabled}
+                       f"{material['key']}.Texture", f"{material['key']}.TextureScale",
+                       f"{material['key']}.TextureOffset"} | {t.removeprefix("$member:") for t in enabled}
         assert materials[0] != materials[1]
         for port, binding in bindings.items():
             if port.startswith(prefix) and binding["mode"] == "drive":

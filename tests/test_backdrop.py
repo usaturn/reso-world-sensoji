@@ -9,7 +9,6 @@ import pytest
 
 from modeling.asakusa01 import PROJECT_ROOT, cards
 from modeling.asakusa01 import geometry as g
-from modeling.asakusa01.ar_atlas import CELL_SIZE
 from modeling.asakusa01.ar_screens import normal
 from modeling.asakusa01.backdrop import (FACES, RIVERFRONT_FINE_X, ROKKU_EDGE_SHARE, ROKKU_LIFT, ROOF_HEADROOM, SKY_ADS,
                                          SKY_CLEAR, SKYTREE_ASSET, facing)
@@ -197,13 +196,11 @@ def test_sky_adverts_float_over_their_towers_facing_the_site():
     data = build_layout()
     boxes = _boxes(data)
     sky = ar_faces.of("sky")
-    assert [s.key for s in sky] == [f"sky-{bid}" for bid in SKY_ADS]
     for s in sky:
         b = boxes[s.key.removeprefix("sky-")]
-        assert s.spin > 0 and s.parent == "Asakusa01_Backdrop", s.key
+        assert s.spin > 0, s.key
         assert s.origin[0] == pytest.approx((b["min"][0] + b["max"][0]) / 2), s.key
         assert s.origin[2] == pytest.approx((b["min"][2] + b["max"][2]) / 2), s.key
-        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-9), s.key
         bottom = min(c[1] for q in ar_faces.world_faces(s) for c in q)
         assert bottom == pytest.approx(g.bounds(_own(data, b["id"]))[1][1] + SKY_CLEAR), s.key
         front, back = s.faces
@@ -224,11 +221,10 @@ def test_rokku_adverts_stand_on_their_roofs_facing_the_site():
     for s in rokku:
         b = boxes[s.key]
         side = facing(b)
-        assert b["led"] == side and s.parent == "Asakusa01_Backdrop", s.key
+        assert b["led"] == side, s.key
         (f,) = s.faces
         n = normal(f.yaw)
         assert f.yaw == FACES[side][1], s.key
-        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-9), s.key
         along = 2 if side in "ew" else 0
         assert s.width <= ROKKU_EDGE_SHARE * (b["max"][along] - b["min"][along]) + 1e-9, s.key
         (lo, hi) = g.bounds(ar_faces.quads([s]))

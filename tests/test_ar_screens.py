@@ -133,3 +133,12 @@ def test_framed_screens_have_nothing_behind():
         seen.add(s.group)
     assert not hits, (sorted({h[0] for h in hits}), sorted({h[0:2] + h[3:] for h in hits}))
     assert seen == set(depth)                        # the rule must not pass by having no device of a group
+
+
+def test_every_device_shows_the_creative_frame_undistorted():
+    # S: a device whose width over height differs from the creative frame stretches its advert with no error.
+    from modeling.asakusa01.ar_atlas import CELL_SIZE
+    from modeling.asakusa01.ar_screens import screens
+
+    for s in screens(build_layout()):
+        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-6), s.key

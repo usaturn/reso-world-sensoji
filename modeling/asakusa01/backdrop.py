@@ -254,8 +254,7 @@ def _rokku_at(b: dict[str, Any], parts: list[g.MeshData]) -> dict[str, Any]:
         p[across], p[along] = a_across, a_along
         return tuple(p)  # type: ignore[return-value]
 
-    return {"w": w, "h": h, "yaw": yaw, "frame_at": at(mid, bottom + h / 2, centre),
-            "face_at": at(mid + out * 0.06 * scale, bottom + h / 2, centre),
+    return {"w": w, "h": h, "yaw": yaw, "face_at": at(mid + out * 0.06 * scale, bottom + h / 2, centre),
             "bars": [(name, at(mid, y, a), at(frame[0], bh, bl)) for name, y, a, bh, bl in (
                 ("top", bottom + h + rim / 2, centre, rim, frame[1]),
                 ("bottom", bottom - rim / 2, centre, rim, frame[1]),

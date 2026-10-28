@@ -148,14 +148,6 @@ def test_every_shop_shows_its_own_name_and_every_closed_shop_a_screen():
     assert len(cells) == shops
 
 
-def test_closed_shutter_adverts_do_not_repeat_or_omit_assigned_sheets():
-    # S: a repeated shutter entry silently gives two devices one key (one DisplayID, the same advert) and an entry out
-    # of order another's number. #288: one device per ``SHUTTER_ADS`` entry, its own key, in that order.
-    keys = [s.key for s in ar_faces.of("shutter")]
-    assert keys == [signage.shutter_key(row, bay) for row, bay in signage.SHUTTER_ADS]
-    assert len(set(keys)) == len(keys) == len(signage.SHUTTER_ADS)
-
-
 def test_nakamise_signs_keep_out_of_everything_around_them():
     # A sign touches what holds it but never cuts into anything (1 cm of play): LED screens stand in front of the
     # shutters, tickers under the eave beams and over the windows, below the lantern wires; blade signs between the

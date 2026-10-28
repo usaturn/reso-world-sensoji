@@ -9,7 +9,6 @@ import pytest
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01 import riverside, signs
 from modeling.asakusa01 import layout
-from modeling.asakusa01.ar_atlas import CELL_SIZE
 from modeling.asakusa01.ar_screens import normal
 from modeling.asakusa01.layout import PROMENADE_TOP, RIVER_Z, build_layout
 from tests import ar_faces
@@ -44,13 +43,6 @@ def test_adverts_float_on_the_river_clear_of_the_parapet():
     for q in ar_faces.quads(_screens()):
         lo, hi = g.bounds([q])
         assert hi[2] <= parapet - riverside.RIVER_CLEAR and lo[2] >= RIVER_Z[0] + 10.0, q.name
-
-
-def test_screens_show_whole_frames_undistorted():
-    # Each face shows whole creative frames of the shared atlas (the QuadMesh maps the full 0..1 UV range to one
-    # frame); the face's width over height matches the frame, so the advert is neither cut nor stretched.
-    for s in _screens():
-        assert math.isclose(s.width / s.height, CELL_SIZE[0] / CELL_SIZE[1], rel_tol=1e-6), s.key
 
 
 def test_every_screen_has_a_face_towards_the_levee():

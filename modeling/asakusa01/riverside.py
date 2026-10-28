@@ -176,7 +176,7 @@ def camera_poles(data: dict[str, Any]) -> list[g.Assembly]:
 # Spec 5.2: advert buoys and an advert ship carrying an LED screen float on the river in front of the levee. They
 # keep RIVER_CLEAR metres south of the parapet (nothing leans on the rail or reaches the steps); the ship lies west of
 # the middle of V6, and from V6 they hide at most a tenth of the slum across the river (tests/test_riverside.py). #288:
-# every screen is an AR advert device (``adship_screen``, ``buoy_screen``) on its cabinet, a child of its hull or float
+# every screen is an AR advert device (``adship_screen``, ``buoy_screen``) on its frame, a child of its hull or float
 # (Spec 6.2).
 
 RIVER_CLEAR = 5.0                  # the adverts stay this far south of the parapet's river face
@@ -187,7 +187,7 @@ BUOYS = (("river-buoy-1", -33.0, -27.0), ("river-buoy-2", -11.0, -25.0), ("river
          ("river-buoy-4", 33.0, -25.0))
 BUOY_RADIUS, BUOY_DRAFT, BUOY_FREEBOARD = 0.9, 0.5, 0.45
 BUOY_SCREEN = (1.1, 0.85)          # width of each 2:1 face (height = width / 2), bottom above the water
-SCREEN_PROUD = 0.02                # a screen's front stands this far out of its cabinet
+SCREEN_PROUD = 0.02                # a screen's front stands this far out of its frame
 
 
 def water_level(x: float, z: float) -> float:
@@ -246,7 +246,7 @@ def adship_parts(x: float, z: float) -> list[g.MeshData]:
 
 
 def adship_screen(x: float, z: float) -> Screen:
-    """The advert ship's AR device: one face ``SCREEN_PROUD`` in front of its cabinet, facing north (the levee)."""
+    """The advert ship's AR device: one face ``SCREEN_PROUD`` in front of its frame, facing north (the levee)."""
     sw, sh, lift = SHIP_SCREEN
     centre = (x, water_level(x, z) + HULL_FREEBOARD + lift + sh / 2, z + 0.25 + SCREEN_PROUD)
     return device("adship", "adship", ADSHIP[0], single(centre, 0.0), sw, sh)
@@ -267,14 +267,16 @@ def buoy_parts(x: float, z: float) -> list[g.MeshData]:
                   (x + side / 2 + 0.05, top + 0.05, z + side / 2 + 0.05), "far_plant"),
              g.cylinder("beacon", (x, top + 0.17, z), 0.1, 0.24, 10, "neon_red")]
     for k, (dx, dz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
-        px, pz = x + dx * side * 0.4, z + dz * side * 0.4
-        parts.append(_box(f"post-{k}", (px - 0.04, w + BUOY_FREEBOARD - 0.02, pz - 0.04),
-                          (px + 0.04, w + lift - 0.03, pz + 0.04), "far_plant"))
+        # In the corner gap beside the faces (a face reaches side / 2, the post starts just outside it), so no
+        # post stands behind a face; the posts carry the bottom plate and, through it, the top plate and beacon.
+        px, pz = x + dx * (side / 2 + 0.03), z + dz * (side / 2 + 0.03)
+        parts.append(_box(f"post-{k}", (px - 0.025, w + BUOY_FREEBOARD - 0.02, pz - 0.025),
+                          (px + 0.025, top + 0.02, pz + 0.025), "far_plant"))
     return parts
 
 
 def buoy_screen(name: str, x: float, z: float) -> Screen:
-    """A buoy's AR device: one 2:1 face ``SCREEN_PROUD`` out of each side of its cabinet (north, east, south, west)."""
+    """A buoy's AR device: one 2:1 face ``SCREEN_PROUD`` out of each side of its frame (north, east, south, west)."""
     side, lift = BUOY_SCREEN
     h = side / 2
     out = side / 2 + 0.05 + SCREEN_PROUD
@@ -329,7 +331,7 @@ def flotsam_parts(data: dict[str, Any]) -> list[g.MeshData]:
     rng = layout.stream("flotsam")
     keep = [g.bounds([p]) for a in river_adverts(data) for p in a.parts]
     keep += [g.bounds([g.mesh("face", face_corners(s, f), [(0, 1, 2, 3)], "rail")]) for s in river_screens()
-             for f in s.faces]                     # #288: the screens' faces (AR devices) stand out of their cabinets
+             for f in s.faces]                     # #288: the screens' faces (AR devices) stand out of their frames
 
     def spot(margin: float) -> tuple[float, float]:
         while True:

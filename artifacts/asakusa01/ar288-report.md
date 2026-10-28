@@ -90,7 +90,7 @@ resoloop blender export artifacts/asakusa01/<s>.blend --output content/asakusa01
 
 実機での作業（controller）への申し送り:
 
-- 実機の state（`main` の checkout の `.resoloop/asakusa01/state/asakusa01.json`、読んだだけ）には、上の 22 個（キーが戻る 12 と中身が変わる 10）のキーがすでにあり、`sourceHash` はどれも新しいファイルと違う。`diff` で 22 個とも取り込み直しになることを確かめる。取り込み直しにならないなら、`version_advert_assets` が避けていた保存済み URL の引き継ぎの問題が出ている
+- 実機の state（`main` の checkout の `.resoloop/asakusa01/state/asakusa01.json`、読んだだけ）には、上の 22 個（キーが戻る 12 と中身が変わる 10）のキーがすでにあり、`sourceHash` はどれも新しいファイルと違う。`diff` で 22 個とも取り込み直しになることを確かめる。取り込み直しにならないなら、保存済み URL の引き継ぎの問題が出ている。`version_advert_assets` は何もしない関数になったので最終修正で削除した。apply の直後に、12 個のフレームの StaticMesh の URL を observe し、backup の state と違うことを確かめる（同じなら止める）
 - `backdrop-skytree` の取り込み直しは、接線の丸めの差だけによるもので、見た目は変わらない
 
 ### Flux
@@ -103,3 +103,10 @@ resoloop blender export artifacts/asakusa01/<s>.blend --output content/asakusa01
 ### 成果物
 
 worktree の `artifacts/asakusa01/{nakamise,hozomon,traffic,riverside,backdrop}.blend`・`<s>-report.json`、`content/asakusa01/` の 18 セクタの bundle と `asakusa01.json`（どれも git の追跡対象外）。
+
+### 最終レビュー後の修正
+
+- `pipeline.py`: 何もしない `version_advert_assets` と呼び出しを削除（出力は変わらない）。`pipeline world` が `ar_runtime.main()` も実行し、`flux/ARAds.pg`・`flux/ar-ads.flux.json` を同時に再生成する（`ar_displays.json` の mode を書き換えたときの食い違いを防ぐ）。`AGENTS.md` にその手順を 1 行足した。mode を変えたら apply に加えて flux の再デプロイが要る
+- `riverside.py`: ブイの柱を面の裏から四隅の隙間（面の外側）に移し、上の板と灯火を支える。riverside だけビルドと export をやり直し、`pipeline world`・offline `resoloop validate`（問題 0）・数の検査（失敗 0）・`git diff --exit-code flux/`（差分なし）を確かめた
+- テスト: 縦横比の検査を `test_ar_screens.py` の 1 件（`screens()` 全体）にまとめ、`SHUTTER_ADS` の同語反復と固定値の写しを削除。`test_ar_runtime.py` の driven 集合に `TextureScale`・`TextureOffset` を追加
+- 未使用の `frame_at` と riverside の「cabinet」の語を削除

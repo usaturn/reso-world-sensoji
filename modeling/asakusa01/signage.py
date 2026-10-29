@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from modeling.asakusa01 import SEED
 from modeling.asakusa01 import geometry as g
 from modeling.asakusa01.ar_screens import Screen, device, single
+from modeling.asakusa01.blade_runtime import SIZE as BLADE
 from modeling.asakusa01.materials import MATERIALS
 
 UV = tuple[float, float, float, float]          # u0, v0, u1, v1
@@ -249,14 +250,14 @@ def shutter_screens(name: str, m: dict, bays: Sequence[tuple[float, float, bool]
 
 # --------------------------------------------------------------------------- mixed-use buildings (A2)
 
-BLADE = (0.9, 3.6)        # blade signs: width out from the wall and height (1:4 like their cells)
+# BLADE preserves the aspect ratio of one half of the supplied two-column shop sheets.
 BLADE_GAP = 0.15          # clear of the slab lips (0.12 deep)
 BILLBOARD = (6.0, 3.0)    # rooftop advert screens (2:1 like the creative frames)
 BILLBOARDS = ("back-w2", "back-w3", "back-e3")      # the buildings with one, in DisplayID order (#288, Spec 5)
 
 
-def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> list[g.Assembly]:
-    """One or two blade signs (cells ``first``.. of ``sign-blades``) on the street face of a building behind the
+def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData]) -> list[g.Assembly]:
+    """Open rims and brackets for one or two blade signs on the street face of a building behind the
     shops, above the shop roofs, each on a seam between window columns (``nakamise.window_columns``: nothing else
     is fitted there) away from the downspout; both faces carry the text, read along the street."""
     from modeling.asakusa01 import STOREY
@@ -275,19 +276,23 @@ def blade_signs(name: str, m: dict, parts: Sequence[g.MeshData], first: int) -> 
         return []
     pick = rng(name)
     chosen = sorted(pick.sample(seams, min(len(seams), pick.choice((1, 2)))))
-    atlas = ATLASES["sign-blades"]
     out: list[g.MeshData] = []
+    centres = []
     for j, z in enumerate(chosen):
-        uv = atlas.cell_uv((first + j) % len(BLADE_TEXTS), 0.01)
         xc, yc = face + inward * (BLADE_GAP + BLADE[0] / 2), yb + BLADE[1] / 2
-        out.append(g.box(f"blade-{j}-frame", (xc, yc, z), (BLADE[0] + 0.06, BLADE[1] + 0.06, 0.06), "bldg_metal"))
-        for side, yaw, dz in (("s", 180.0, -0.032), ("n", 0.0, 0.032)):
-            out.append(board(f"blade-{j}-{side}", (xc, yc, z + dz), BLADE[0], BLADE[1], yaw, uv, "sign_blade",
-                             depth=0.01))
+        centres.append((xc, yc, z))
+        # The full old backing box blocked transparency. Only 3 cm perimeter rails remain;
+        # native runtime quads fill the aperture, with no baked opaque text faces.
+        for side in (-1, 1):
+            out.append(g.box(f"blade-{j}-frame-x{side}", (xc + side * (BLADE[0] / 2 + .015), yc, z),
+                             (.03, BLADE[1] + .06, .06), "bldg_metal"))
+            out.append(g.box(f"blade-{j}-frame-y{side}", (xc, yc + side * (BLADE[1] / 2 + .015), z),
+                             (BLADE[0], .03, .06), "bldg_metal"))
         for k, y in enumerate((yb + 0.4, yb + BLADE[1] - 0.4)):
             out.append(g.box(f"blade-{j}-arm{k}", (face + inward * BLADE_GAP / 2, y, z), (BLADE_GAP, 0.08, 0.08),
                              "bldg_metal"))
-    return [g.Assembly("blades", f"{name}-blades", "nakamise", (0.0, 0.0, 0.0), out, {"masses": [], "parent": name})]
+    return [g.Assembly("blades", f"{name}-blades", "nakamise", (0.0, 0.0, 0.0), out,
+                       {"masses": [], "parent": name, "blade_centres": centres})]
 
 
 def _billboard_at(m: dict) -> tuple[float, float, float, float, float]:

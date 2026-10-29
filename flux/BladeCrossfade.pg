@@ -1,0 +1,18 @@
+// Local presentation only: both fixed frames of a shop's own sheet share the world clock.
+// Four seconds holding, one second fading; the next transition starts every five seconds.
+// No impulses, saved deadlines, or synchronized per-update writes.
+module BladeCrossfade
+in UseTestClock: bool
+in TestSeconds: double
+out ATint: colorX
+out BTint: colorX
+where {
+    Time = if UseTestClock then TestSeconds else WorldTimeDouble;
+    Phase = Time mod 10.0d;
+    B = if Phase < 4.0d then 0.0d
+        else if Phase < 5.0d then Phase - 4.0d
+        else if Phase < 9.0d then 1.0d
+        else 10.0d - Phase;
+    ATint = Pack_ColorX(1.0, 1.0, 1.0, (1.0d - B)->as<float>);
+    BTint = Pack_ColorX(1.0, 1.0, 1.0, B->as<float>);
+}

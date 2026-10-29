@@ -193,15 +193,19 @@ def test_name_boards_stand_on_their_pent_roofs():
     assert boards
 
 
-def test_every_back_building_carries_blade_signs_with_their_own_tenants():
-    # Each building behind the shops gets blade signs (a building the seam rules leave bare is a bug, not a quiet
-    # gap), and the buildings take the next cells of ``sign-blades`` in turn, so no tenant shows twice.
+def test_every_back_building_carries_open_blade_frames():
+    # S: an opaque backing plate silently hides the scenery even when the runtime material is transparent.
+    # Every back building still carries its existing signs, and each image aperture has no backing geometry.
     data = build_layout()
     blades = [a for a in _nakamise_signs(data)[1] if a.name.endswith("-blades")]
     backs = {f"bldg-{m['id']}" for m in data["masses"] if m["id"].startswith("back-")}
     assert {a.meta["parent"] for a in blades} == backs
-    faces = [p for a in blades for p in a.parts if p.material == "sign_blade" and p.name.endswith("-s")]
-    assert len({_cell(p) for p in faces}) == len(faces)
+    for assembly in blades:
+        assert assembly.meta["blade_centres"]
+        for centre in assembly.meta["blade_centres"]:
+            for part in assembly.parts:
+                lo, hi = g.bounds([part])
+                assert not all(lo[k] < centre[k] < hi[k] for k in range(3)), (assembly.name, part.name)
 
 
 def test_signs_leave_the_skytree_over_the_hozomon_in_view():

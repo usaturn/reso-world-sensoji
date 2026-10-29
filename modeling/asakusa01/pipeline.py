@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from modeling.asakusa01 import PROJECT_ROOT, ar_displays, ar_runtime, ar_screens
+from modeling.asakusa01 import PROJECT_ROOT, ar_displays, ar_runtime, ar_screens, blade_runtime
 from modeling.asakusa01.geometry import rotate_y
 from modeling.asakusa01.layout import build_layout
 from modeling.asakusa01.lights import lights as layout_lights
@@ -344,6 +344,7 @@ def build_world_manifest(bundle_dir: Path = CONTENT_DIR, layout: dict[str, Any] 
     vertex_colour_materials(doc)
     unlit_materials(doc)
     ar_runtime.extend_world_manifest(doc, ar_screens.screens(layout), ar_displays.load_registry())
+    blade_runtime.extend_world_manifest(doc, blade_runtime.screens(layout))
     tests = [{"name": "root-exists", "assertions": [{"target": "$slot:root", "exists": True}]},
              {"name": "colliders-exist", "assertions": [{"target": "$slot:colliders", "exists": True}]}]
     tests += [{"name": f"sector-{s}-exists", "assertions": [{"target": f"$slot:sector-{s}", "exists": True}]}
@@ -384,6 +385,7 @@ def main() -> None:
         # flux/ARAds*.pg drive what ar_displays.json says (mode, DisplayID): regenerate it with the manifest so a
         # mode edited there cannot reach the material and leave the old Flux driving the old mode.
         ar_runtime.main()
+        blade_runtime.write_flux_artifacts()
     else:
         write(build_range_manifest(), CONTENT_DIR / RANGE_NAME)
 

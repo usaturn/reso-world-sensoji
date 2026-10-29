@@ -347,6 +347,7 @@ def shared(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
     monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])
+    monkeypatch.setattr(pipeline.blade_runtime, "extend_world_manifest", lambda doc, screens: None)
     return pipeline.build_world_manifest(tmp_path, build_layout())
 
 
@@ -392,6 +393,7 @@ def test_a_sector_shares_only_its_own_meshes(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "layout_lights", lambda layout: [])
     monkeypatch.setattr(pipeline.ar_runtime, "extend_world_manifest", lambda doc, screens, registry: None)
     monkeypatch.setattr(pipeline, "traffic_drivers", lambda: [])
+    monkeypatch.setattr(pipeline.blade_runtime, "extend_world_manifest", lambda doc, screens: None)
     monkeypatch.setattr(pipeline, "SHARED_MESH_SECTORS", ("traffic", "props"))
     doc = pipeline.build_world_manifest(tmp_path, build_layout())
     props_keys = {c["key"] for t in doc["children"] if t["slot"]["key"] == "sector-props" for n in pipeline._walk(t)

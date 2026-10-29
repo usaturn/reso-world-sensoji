@@ -537,7 +537,7 @@ def _tint(m: dict[str, Any], finish: str, built: dict[str, tuple[str, tuple[floa
 def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
     out = []
     origin = (0.0, 0.0, 0.0)
-    shops = blades = 0                                  # the sign cells taken so far (stage 4b)
+    shops = 0                                           # the shop-name cells taken so far (stage 4b)
     built: dict[str, tuple[str, tuple[float, float, float]]] = {}       # mass id -> finish, tint
     for m in data["masses"]:
         if m["sector"] != "nakamise":
@@ -565,8 +565,7 @@ def nakamise_assemblies(data: dict[str, Any]) -> list[g.Assembly]:
                                   {"masses": [m["id"]], "occludes": [m["id"]], "tint": {finish: tint},
                                    "refine": STOREY}))
             if m["id"].startswith("back-"):              # stage 4b: blade signs, and rooftop adverts on a few
-                out += signage.blade_signs(f"bldg-{m['id']}", m, parts, blades)
-                blades += 2
+                out += signage.blade_signs(f"bldg-{m['id']}", m, parts)
                 if m["id"] in signage.BILLBOARDS:
                     out.append(signage.billboard(f"bldg-{m['id']}", m))
     return out

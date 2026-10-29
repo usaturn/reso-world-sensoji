@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "1",
+  "projectDirectory": ".",
+  "parent": "$slot:blade-signs",
+  "worldState": "../.resoloop/asakusa01/state/asakusa01.json",
+  "deployState": "../.resoloop/asakusa01/flux/blade-signs.json",
+  "modules": [
+    {
+      "name": "blade-crossfade",
+      "source": "BladeCrossfade.pg",
+      "module": "BladeCrossfade",
+      "bindings": {
+        "UseTestClock": {
+          "target": "$member:blade-use-test-clock.Value",
+          "mode": "source"
+        },
+        "TestSeconds": {
+          "target": "$member:blade-test-seconds.Value",
+          "mode": "source"
+        },
+        "ATint": {
+          "target": "$member:blade-fade-a.Value",
+          "mode": "drive"
+        },
+        "BTint": {
+          "target": "$member:blade-fade-b.Value",
+          "mode": "drive"
+        }
+      }
+    }
+  ]
+}
